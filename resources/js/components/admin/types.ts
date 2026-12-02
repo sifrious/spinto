@@ -20,9 +20,9 @@ export interface ReadError {
 export type Outcome<T> = { state: 'ok'; value: T } | { state: 'error'; error: ReadError };
 
 /** Props every list page receives. */
-export interface ListPageProps<Row = RunSummary> {
+export interface ListPageProps<Row = RunSummary, Filters = RunFilters> {
     table: Table;
-    filters: RunFilters;
+    filters: Filters;
     /** How often the page re-reads the store, from `SPINTO_POLL_SECONDS`. `0` turns polling off. */
     pollSeconds: number;
     rows: Outcome<Paginated<Row>>;

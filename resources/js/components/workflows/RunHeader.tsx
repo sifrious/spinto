@@ -2,8 +2,10 @@ import { Badge, Breadcrumbs, Button, Callout, Heading } from '@fluxui-dev/react'
 import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
+import { BehaviorSummary } from '../verification/BehaviorResults';
+import { splitChecks } from '../verification/behaviors';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
+import { Duration, Identifier, KnownValue, Meta, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
@@ -21,6 +23,7 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
     const fixture = run.provenance.source === 'fixture';
     const wake = upcomingWake(run);
+    const { behaviors } = splitChecks(detail.evidence);
 
     return (
         <header className="space-y-5">
@@ -67,6 +70,12 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                         <span className="font-mono text-xs break-all">{run.waitingFor.join(', ')}</span>
                     </Meta>
                 )}
+                {/* Beside the run's status, never part of it: a completed run stays completed when a check fails. */}
+                {behaviors.length > 0 && (
+                    <Meta label="Expected behaviors">
+                        <BehaviorSummary checks={behaviors} noun={false} />
+                    </Meta>
+                )}
             </dl>
 
             <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
@@ -75,7 +84,7 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                         {attributes.map(([name, value]) => (
                             <li key={name}>
                                 <Badge size="sm" color="zinc">
-                                    <span className="text-zinc-500 dark:text-zinc-400">{name}</span>
+                                    <span className="text-zinc-600 dark:text-zinc-300">{name}</span>
                                     <span className="ms-1 font-mono">{value}</span>
                                 </Badge>
                             </li>
@@ -114,14 +123,5 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                 </Callout>
             )}
         </header>
-    );
-}
-
-function Meta({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="min-w-0">
-            <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
-            <dd className="mt-0.5 text-zinc-900 dark:text-zinc-100">{children}</dd>
-        </div>
     );
 }

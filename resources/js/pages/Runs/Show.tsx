@@ -97,7 +97,7 @@ function RunPage({
     }, [selected, select]);
 
     return (
-        <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8" data-run={detail.run.id}>
+        <div className="w-full" data-run={detail.run.id}>
             <Head title={`${detail.run.workflow} ${shorten(detail.run.id)}`} />
 
             <RunHeader
@@ -124,7 +124,7 @@ function RunPage({
                                 <Heading id="graph-heading" size="lg" level={2}>
                                     Execution
                                 </Heading>
-                                <Text size="sm" variant="subtle">
+                                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                                     What ran, in the order the store recorded it. Entries stacked in one column overlapped in time.
                                 </Text>
                             </div>
@@ -157,7 +157,7 @@ function RunPage({
                             <Heading id="timeline-heading" size="lg" level={2}>
                                 Timeline
                             </Heading>
-                            <Text size="sm" variant="subtle">
+                            <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                                 Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
                             </Text>
                         </div>
@@ -201,7 +201,7 @@ function RunPage({
                     )}
                 </Modal>
             )}
-        </main>
+        </div>
     );
 }
 
@@ -225,11 +225,11 @@ function RunConnection({ live, readAt, intervalMs }: { live: LiveRun; readAt: st
 
 function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem: ReadError; runsHref: string }) {
     return (
-        <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6" data-unreadable={problem.kind}>
+        <div className="mx-auto w-full max-w-3xl py-10" data-unreadable={problem.kind}>
             <Head title="Workflow store unavailable" />
             <div className="space-y-6">
                 <div className="space-y-2">
-                    <Text size="sm" variant="subtle">
+                    <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                         Run <code className="font-mono break-all">{runId}</code>
                     </Text>
                     <Heading size="xl" level={1}>
@@ -237,23 +237,23 @@ function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem:
                     </Heading>
                 </div>
                 <ReadErrorCallout error={problem} />
-                <Text size="sm" variant="subtle">
+                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                     Spinto only reads the store and changed nothing. The page will show this run once the store can be read.
                 </Text>
                 <Button href={runsHref} icon={ArrowLeftIcon} variant="outline" size="sm">
                     All runs
                 </Button>
             </div>
-        </main>
+        </div>
     );
 }
 
 function MissingRun({ runId, reason, runsHref }: { runId: string; reason: 'malformed' | 'absent'; runsHref: string }) {
     return (
-        <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6" data-missing={reason}>
+        <div className="mx-auto w-full max-w-3xl py-10" data-missing={reason}>
             <Head title="Run not found" />
             <div className="space-y-4">
-                <Text size="sm" variant="subtle">
+                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                     404
                 </Text>
                 <Heading size="xl" level={1}>
@@ -275,6 +275,6 @@ function MissingRun({ runId, reason, runsHref }: { runId: string; reason: 'malfo
                     All runs
                 </Button>
             </div>
-        </main>
+        </div>
     );
 }

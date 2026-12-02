@@ -13,7 +13,7 @@ import type { ListPageProps } from './types';
 import { useLiveReload } from './useLiveReload';
 
 export type ResourceListProps<Row extends object> = {
-    props: ListPageProps<Row>;
+    props: ListPageProps<Row, unknown>;
     title: string;
     description?: ReactNode;
     /** What the list holds, in the plural: "runs", "failed runs". */
@@ -55,7 +55,7 @@ export function ResourceList<Row extends object>({ props, title, description, no
                     {rows.value.items.length > 0 ? (
                         <ResourceTable table={table} rows={rows.value.items} caption={caption} cells={cells} />
                     ) : (
-                        <Empty table={table} noun={noun} paged={paged} url={url} />
+                        <ListEmpty table={table} noun={noun} paged={paged} url={url} />
                     )}
                     <CursorPagination page={rows.value} noun={noun} className="border-t border-zinc-800/10 pb-3 dark:border-white/15" />
                 </section>
@@ -64,7 +64,8 @@ export function ResourceList<Row extends object>({ props, title, description, no
     );
 }
 
-function Empty({ table, noun, paged, url }: { table: ListPageProps['table']; noun: string; paged: boolean; url: string }) {
+/** Why a list has no rows: nothing yet, nothing matches the filters, or the pages ran out, with the way back. */
+export function ListEmpty({ table, noun, paged, url }: { table: ListPageProps['table']; noun: string; paged: boolean; url: string }) {
     const empty = describeEmpty(table, { noun, paged });
 
     const action = empty.exhausted ? (

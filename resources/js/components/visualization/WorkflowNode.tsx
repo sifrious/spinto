@@ -83,32 +83,41 @@ export function WorkflowNode({ placed, entry, runTone, selected, focusable, chan
     }
 
     const state = entry ? entryState(entry) : (node.status ?? 'unknown');
-    const { tone, label: word } = describeStatus({ status: state, raw: entry?.statusRaw });
+    const { tone } = describeStatus({ status: state, raw: entry?.statusRaw });
     const kind = kindLabel(node.kind, entry?.kindRaw);
     const tries = entry && entry.kind === 'step' && entry.tries > 1 ? entry.tries : null;
     const duration = entry?.durationMs.state === 'value' ? formatDuration(entry.durationMs.value) : null;
-    const label = [kind, node.label, word.toLowerCase(), tries ? formatTries(tries) : null, duration].filter(Boolean).join(', ');
 
     return (
         <button
             {...common}
-            aria-label={label}
             title={node.label}
             className={`${base} ${ring} ${motion} flex flex-col justify-between rounded-lg border border-l-[3px] border-zinc-200 bg-white px-3 py-2 shadow-xs hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-800 dark:hover:border-zinc-600 ${accentBorder[tone]}`}
         >
             <span className="flex min-w-0 items-center gap-1.5">
                 <KindIcon kind={node.kind} className="size-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+                {/* The button's name is its own text, read in order: "step, charge card, completed, 3 tries, 15.1s". */}
+                <span className="sr-only">{kind}, </span>
                 <span className="truncate text-[13px] leading-5 font-medium text-zinc-900 dark:text-white">{node.label}</span>
+                <span className="sr-only">, </span>
             </span>
             <span className="flex min-w-0 items-center justify-between gap-2 text-xs leading-4">
                 <StatusWord key={state} status={state} raw={entry?.statusRaw} className={`motion-safe:transition-opacity motion-safe:duration-500 ${changed ? 'motion-safe:starting:opacity-0' : ''}`} />
                 <span className="flex shrink-0 items-center gap-1.5 text-zinc-500 tabular-nums dark:text-zinc-400">
                     {tries && (
-                        <span className="rounded bg-amber-100 px-1 font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" title={formatTries(tries)}>
-                            ×{tries}
-                        </span>
+                        <>
+                            <span aria-hidden="true" className="rounded bg-amber-100 px-1 font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" title={formatTries(tries)}>
+                                ×{tries}
+                            </span>
+                            <span className="sr-only">, {formatTries(tries)}</span>
+                        </>
                     )}
-                    {duration && <span className="font-mono">{duration}</span>}
+                    {duration && (
+                        <>
+                            <span className="sr-only">, </span>
+                            <span className="font-mono">{duration}</span>
+                        </>
+                    )}
                 </span>
             </span>
         </button>

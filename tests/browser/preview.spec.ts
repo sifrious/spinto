@@ -2,7 +2,26 @@ import { test } from '@playwright/test';
 import { capture, fixtureNow, open, themes, widths } from './check';
 
 // Every page with fixture props, through the development-only preview. These prove presentation only.
-const pages = ['Overview', 'Runs/Index', 'Runs/Index:empty', 'Failures/Index', 'Waiting/Index', 'Workflows/Index'];
+const pages = [
+    'Overview',
+    'Runs/Index',
+    'Runs/Index:empty',
+    'Failures/Index',
+    'Waiting/Index',
+    'Workflows/Index',
+    'Runs/Show:checks',
+    'Queues/Index',
+    'FailedJobs/Index',
+    'FailedJobs/Index:cloud',
+    'FailedJobs/Show',
+    'Batches/Index',
+    'Batches/Show',
+    'Batches/Show:in-progress',
+    'Environment',
+    'Environment:cloud',
+    'Design/Workers',
+    'Design/AttemptTree',
+];
 
 for (const name of pages) {
     for (const width of widths) {

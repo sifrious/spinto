@@ -95,7 +95,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     ) : (
                         <span title="Offset from when the run was created">{formatOffset(between(origin, event.at))}</span>
                     )}
-                    <Time value={event.at} format="clock" field={event.field} className="text-zinc-400 dark:text-zinc-500" />
+                    <Time value={event.at} format="clock" field={event.field} className="text-zinc-500 dark:text-zinc-400" />
                 </span>
             </li>
         );

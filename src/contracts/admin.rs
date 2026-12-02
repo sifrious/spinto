@@ -27,6 +27,9 @@ pub struct NavigationItem {
     /// A Heroicons name, such as `queue-list`.
     pub icon: String,
     pub badge: Option<NavigationBadge>,
+    /// The section the item is listed under, such as `Workflows`, as Filament's navigation groups
+    /// do. Items in the same group are adjacent; `None` lists the item on its own.
+    pub group: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -1,15 +1,21 @@
 import {
+    Bars3BottomLeftIcon,
     ChartBarIcon,
+    CheckBadgeIcon,
     CircleStackIcon,
     ClockIcon,
     CommandLineIcon,
     Cog6ToothIcon,
+    CpuChipIcon,
     DocumentTextIcon,
+    ExclamationCircleIcon,
     ExclamationTriangleIcon,
     InboxStackIcon,
     PauseCircleIcon,
     QueueListIcon,
+    RectangleGroupIcon,
     RectangleStackIcon,
+    ServerStackIcon,
     Squares2X2Icon,
 } from '@fluxui-dev/react/icons';
 import type { IconComponent } from '@fluxui-dev/react';
@@ -31,6 +37,12 @@ const icons: Record<string, IconComponent> = {
     'cog-6-tooth': Cog6ToothIcon,
     'document-text': DocumentTextIcon,
     'inbox-stack': InboxStackIcon,
+    'exclamation-circle': ExclamationCircleIcon,
+    'rectangle-group': RectangleGroupIcon,
+    'cpu-chip': CpuChipIcon,
+    'bars-3-bottom-left': Bars3BottomLeftIcon,
+    'check-badge': CheckBadgeIcon,
+    'server-stack': ServerStackIcon,
 };
 
 export function navigationIcon(name: string): IconComponent {
