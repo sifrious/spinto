@@ -1,4 +1,5 @@
 import { useLiveReload } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { QueuesTable } from '../../components/queues/QueueDepth';
 import { ConnectionStatus, PageHeader } from '../../components/ui';
 import type { QueueDepth, Table } from '../../contracts/spinto';
@@ -19,7 +20,12 @@ export default function QueuesIndex({ table, pollSeconds, rows }: QueuesPageProp
             <PageHeader
                 title="Queues"
                 description="Each configured connection’s queue, with the counts its driver reports right now. A count the driver estimates is marked approximate, and one it doesn’t keep says so instead of showing zero."
-                actions={<ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />}
+                actions={
+                    <>
+                        <ExportControl kind="queues" noun="queues" />
+                        <ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />
+                    </>
+                }
             />
             <QueuesTable table={table} rows={rows} />
         </>

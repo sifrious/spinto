@@ -14,6 +14,7 @@ pub mod checks;
 pub mod config;
 pub mod contracts;
 mod dashboard;
+pub mod exports;
 pub mod mcp;
 pub mod observations;
 mod provider;

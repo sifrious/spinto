@@ -1,4 +1,5 @@
 import { ResourceList, type ListPageProps } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { batchCells } from '../../components/queues/Batches';
 import type { BatchFilters, BatchSummary } from '../../contracts/spinto';
 
@@ -12,6 +13,7 @@ export default function BatchesIndex(props: ListPageProps<BatchSummary, BatchFil
             noun="batches"
             caption="Batches, newest first"
             cells={batchCells}
+            actions={<ExportControl kind="queues" noun="batches" sections={['batches']} />}
         />
     );
 }

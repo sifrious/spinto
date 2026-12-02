@@ -1,6 +1,7 @@
 //! Page handlers. Each page's handler lives in its own module.
 
 mod environment;
+mod exports;
 mod failures;
 mod list;
 mod observed;
@@ -35,6 +36,8 @@ pub fn routes(route: &mut Router) {
     route.get("/jobs/{job}", observed::job);
     route.get("/verification", verification::index);
     route.get("/environment", environment::show);
+    route.get("/reports/run/{run}", exports::run);
+    route.get("/reports/{report}", exports::report);
 }
 
 /// One page of the panel, as the navigation lists it.
@@ -100,6 +103,7 @@ pub fn shared(settings: &SpintoConfig) -> Panel {
         navigation: navigation(base, &SECTIONS),
         contract_version: CONTRACT_VERSION.into(),
         read_only: true,
+        payloads: crate::workflows::PayloadPolicy::from_config(settings).describe(),
     }
 }
 
