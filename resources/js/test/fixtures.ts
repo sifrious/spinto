@@ -2,8 +2,8 @@
  * Fixture props for the page tests. They prove how pages present records, never what the runtime records: the
  * values are made up, and every record says so in its provenance.
  */
-import type { Column, Filter, Overview, Panel, RunFilters, RunSummary, StatWidget, Table, WorkflowDefinition } from '@/contracts/spinto';
-import type { OverviewData } from '@/pages/Overview';
+import type { Column, Filter, Overview, Panel, RunFilters, RunSummary, StatWidget, Table, WorkflowDefinition } from '../contracts/spinto';
+import type { OverviewData } from '../pages/Overview';
 
 export const now = Date.parse('2026-12-01T12:00:00Z');
 

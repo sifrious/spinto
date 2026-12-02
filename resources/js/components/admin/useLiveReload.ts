@@ -1,6 +1,6 @@
 import { usePoll } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import type { Connection } from '@/components/ui';
+import type { Connection } from '../ui';
 
 export type LiveReload = {
     state: Connection;

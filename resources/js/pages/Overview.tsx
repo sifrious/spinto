@@ -2,9 +2,9 @@ import { Button, Heading, Radio, Skeleton, Table, Text } from '@fluxui-dev/react
 import { ArrowRightIcon } from '@fluxui-dev/react/icons';
 import { Deferred, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '@/components/admin';
-import { ConnectionStatus, Duration, EmptyState, KnownValue, labelFor, PageHeader, StatCard, StatCardSkeleton, toneDot, toneFor, cn } from '@/components/ui';
-import type { FilterOption, Overview as OverviewRecord, Panel, StatWidget, Table as TableSchema, WorkflowTotals } from '@/contracts/spinto';
+import { ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
+import { ConnectionStatus, Duration, EmptyState, KnownValue, labelFor, PageHeader, StatCard, StatCardSkeleton, toneDot, toneFor, cn } from '../components/ui';
+import type { FilterOption, Overview as OverviewRecord, Panel, StatWidget, Table as TableSchema, WorkflowTotals } from '../contracts/spinto';
 
 export type OverviewData = {
     overview: OverviewRecord;

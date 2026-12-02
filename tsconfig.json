@@ -13,9 +13,7 @@
         "isolatedModules": true,
         "skipLibCheck": true,
         "noEmit": true,
-        "types": ["vite/client", "node"],
-        "baseUrl": ".",
-        "paths": { "@/*": ["resources/js/*"] }
+        "types": ["vite/client", "node"]
     },
     "include": ["resources/js/**/*", "vite.config.ts", "playwright.config.ts", "tests/browser/**/*.ts", "tests/fixtures/**/*.json"]
 }

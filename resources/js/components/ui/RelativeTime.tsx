@@ -1,5 +1,5 @@
 import { Tooltip } from '@fluxui-dev/react';
-import type { Timestamp } from '@/contracts/spinto';
+import type { Timestamp } from '../../contracts/spinto';
 import { cn } from './cn';
 import { formatLocal, formatRelative, formatUtc, useNow } from './time';
 

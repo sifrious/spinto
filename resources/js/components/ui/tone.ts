@@ -12,7 +12,7 @@ import {
     XCircleIcon,
 } from '@fluxui-dev/react/icons';
 import type { BadgeColor, IconComponent } from '@fluxui-dev/react';
-import type { Tone } from '@/contracts/spinto';
+import type { Tone } from '../../contracts/spinto';
 
 export type { Tone };
 

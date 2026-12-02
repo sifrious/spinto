@@ -1,7 +1,7 @@
 import { Tooltip } from '@fluxui-dev/react';
 import { ArchiveBoxXMarkIcon, EyeSlashIcon, NoSymbolIcon, QuestionMarkCircleIcon } from '@fluxui-dev/react/icons';
 import type { ReactNode } from 'react';
-import type { Known } from '@/contracts/spinto';
+import type { Known } from '../../contracts/spinto';
 import { cn } from './cn';
 
 const states = new Set(['value', 'none', 'notYet', 'unavailable', 'redacted', 'unsupported', 'unknown']);

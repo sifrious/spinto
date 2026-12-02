@@ -1,8 +1,8 @@
 import { Table } from '@fluxui-dev/react';
 import { Link, router } from '@inertiajs/react';
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
-import type { Column, Table as TableSchema } from '@/contracts/spinto';
-import { cn } from '@/components/ui';
+import type { Column, Table as TableSchema } from '../../contracts/spinto';
+import { cn } from '../ui';
 import { Cell, valueAt } from './cells';
 
 export type ResourceTableProps<Row extends object> = {

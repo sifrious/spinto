@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { overviewData, readError, runsTable } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import { overviewData, readError, runsTable } from '../test/fixtures';
+import { renderPage } from '../test/render';
 import Overview, { type OverviewPageProps } from './Overview';
 
 const ranges = [

@@ -1,7 +1,7 @@
 import { Skeleton, Tooltip } from '@fluxui-dev/react';
 import { Link } from '@inertiajs/react';
 import { useId, type ReactNode } from 'react';
-import type { Tone } from '@/contracts/spinto';
+import type { Tone } from '../../contracts/spinto';
 import { cn } from './cn';
 import { toneDot } from './tone';
 

@@ -2,7 +2,7 @@
  * The props of Spinto's list pages, as src/dashboard/handlers/ renders them. Rows are spinto.v1 contracts; these
  * types only wrap them.
  */
-import type { Paginated, RunFilters, RunSummary, Table } from '@/contracts/spinto';
+import type { Paginated, RunFilters, RunSummary, Table } from '../../contracts/spinto';
 
 /** Why the store couldn't be read, written for the person looking at the page. */
 export interface ReadError {

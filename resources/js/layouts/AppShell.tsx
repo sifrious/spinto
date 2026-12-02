@@ -2,8 +2,8 @@ import { Header, Main, Navlist, Radio, Sidebar, Tooltip, useAppearance, type App
 import { Bars2Icon, ComputerDesktopIcon, LockClosedIcon, MoonIcon, SunIcon } from '@fluxui-dev/react/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import type { Panel, SharedProps } from '@/contracts/spinto';
-import { toneColor } from '@/components/ui';
+import type { Panel, SharedProps } from '../contracts/spinto';
+import { toneColor } from '../components/ui';
 import { navigationIcon } from './navigationIcons';
 
 /**

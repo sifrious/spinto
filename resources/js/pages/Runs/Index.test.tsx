@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { failedRun, noFilters, readError, run, runsTable, sleepingRun } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import { failedRun, noFilters, readError, run, runsTable, sleepingRun } from '../../test/fixtures';
+import { renderPage } from '../../test/render';
 import RunsIndex from './Index';
 
 const page = (rows: Parameters<typeof RunsIndex>[0]['rows'], values: Parameters<typeof runsTable>[0] = {}, url = '/spinto/runs') =>

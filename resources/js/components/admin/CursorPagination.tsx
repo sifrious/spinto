@@ -1,8 +1,8 @@
 import { Button } from '@fluxui-dev/react';
 import { ChevronDoubleLeftIcon, ChevronLeftIcon, ChevronRightIcon } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
-import type { Paginated } from '@/contracts/spinto';
-import { cn } from '@/components/ui';
+import type { Paginated } from '../../contracts/spinto';
+import { cn } from '../ui';
 import { currentUrl, withQuery } from './query';
 
 /**

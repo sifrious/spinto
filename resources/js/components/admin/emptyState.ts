@@ -1,4 +1,4 @@
-import type { Filter, Table } from '@/contracts/spinto';
+import type { Filter, Table } from '../../contracts/spinto';
 
 const ranges: Record<string, string> = {
     '1h': 'in the last hour',

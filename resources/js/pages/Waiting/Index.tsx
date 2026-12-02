@@ -1,7 +1,7 @@
-import { ResourceList, type ListPageProps } from '@/components/admin';
-import { knownValue, Mono, ScheduledTime } from '@/components/ui';
+import { ResourceList, type ListPageProps } from '../../components/admin';
+import { knownValue, Mono, ScheduledTime } from '../../components/ui';
 import type { ReactNode } from 'react';
-import type { RunSummary } from '@/contracts/spinto';
+import type { RunSummary } from '../../contracts/spinto';
 
 /** Runs that are suspended, and what each one is waiting for. */
 export default function WaitingIndex(props: ListPageProps) {

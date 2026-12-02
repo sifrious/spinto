@@ -1,7 +1,7 @@
 import { Tooltip } from '@fluxui-dev/react';
-import { ReadErrorCallout, ResourceTable, useLiveReload, type Outcome } from '@/components/admin';
-import { ConnectionStatus, EmptyState, Mono, PageHeader, StatusCounts } from '@/components/ui';
-import type { Table, WorkflowDefinition } from '@/contracts/spinto';
+import { ReadErrorCallout, ResourceTable, useLiveReload, type Outcome } from '../../components/admin';
+import { ConnectionStatus, EmptyState, Mono, PageHeader, StatusCounts } from '../../components/ui';
+import type { Table, WorkflowDefinition } from '../../contracts/spinto';
 
 export type WorkflowsPageProps = {
     table: Table;
