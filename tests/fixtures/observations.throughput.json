@@ -1,0 +1,55 @@
+{
+  "range": "1h",
+  "since": "2026-12-02T04:32:53.506942Z",
+  "until": "2026-12-02T05:32:53.506942Z",
+  "attempts": 5,
+  "perMinute": 0.08,
+  "byOutcome": {
+    "succeeded": 5
+  },
+  "durations": {
+    "count": 5,
+    "p50Ms": {
+      "state": "value",
+      "value": 23
+    },
+    "p95Ms": {
+      "state": "value",
+      "value": 20020
+    },
+    "maxMs": {
+      "state": "value",
+      "value": 20020
+    }
+  },
+  "jobs": [
+    {
+      "name": "laravel.workflow.advance.v1",
+      "attempts": 5,
+      "byOutcome": {
+        "succeeded": 5
+      },
+      "durations": {
+        "count": 5,
+        "p50Ms": {
+          "state": "value",
+          "value": 23
+        },
+        "p95Ms": {
+          "state": "value",
+          "value": 20020
+        },
+        "maxMs": {
+          "state": "value",
+          "value": 20020
+        }
+      }
+    }
+  ],
+  "aggregation": [
+    "attempts: job attempts a worker settled between 2026-12-02T04:32:53.506942Z and 2026-12-02T05:32:53.506942Z, as Spinto's JobProcessed listener recorded them, by the outcome the queue reported.",
+    "perMinute: attempts divided by the window's 60.0 minutes.",
+    "durations: nearest-rank percentiles of every counted attempt's duration, as the queue reported it (including each job's failed hook).",
+    "Not counted: jobs on the sync connection, payloads a worker couldn't decode, and attempts whose worker stopped before settling them."
+  ]
+}

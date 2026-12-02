@@ -56,7 +56,7 @@ pub enum ReaderError {
 }
 
 impl ReaderError {
-    fn into_error(self) -> laravel::Error {
+    pub(crate) fn into_error(self) -> laravel::Error {
         let status = match &self {
             Self::ListingUnsupported { .. } => StatusCode::NOT_IMPLEMENTED,
             Self::StoreMissing { .. } | Self::Schema { .. } => StatusCode::SERVICE_UNAVAILABLE,
@@ -94,11 +94,11 @@ impl Reader {
         Self { now: Some(now) }
     }
 
-    fn now(&self) -> Timestamp {
+    pub(crate) fn now(&self) -> Timestamp {
         self.now.unwrap_or_else(|| laravel::now().timestamp())
     }
 
-    fn policy() -> PayloadPolicy {
+    pub(crate) fn policy() -> PayloadPolicy {
         laravel::config()
             .get::<SpintoConfig>()
             .map_or_else(PayloadPolicy::default, PayloadPolicy::from_config)
@@ -283,9 +283,12 @@ impl Reader {
         let mut active_by_activity: BTreeMap<String, u64> = [
             "queued",
             "running",
+            "leaseLapsed",
             "sleeping",
             "awaitingResume",
+            "awaitingWorker",
             "retryScheduled",
+            "overdue",
             "unknown",
         ]
         .map(|activity| (activity.to_owned(), 0))
@@ -299,20 +302,25 @@ impl Reader {
                 .count()
                 .await?,
         );
-        active_by_activity.insert(
-            "running".into(),
-            store
-                .runs()
-                .filter(col("status").eq("running"))
-                .count()
-                .await?,
-        );
+        let running = store
+            .runs()
+            .filter(col("status").eq("running"))
+            .count()
+            .await?;
+        let lease_lapsed = store
+            .runs()
+            .filter(col("status").eq("running"))
+            .filter(col("leased_until").le(now))
+            .count()
+            .await?;
+        active_by_activity.insert("running".into(), running.saturating_sub(lease_lapsed));
+        active_by_activity.insert("leaseLapsed".into(), lease_lapsed);
         let waiting_total = store
             .runs()
             .filter(col("status").eq("waiting"))
             .count()
             .await?;
-        let waiting = store
+        let mut waiting = store
             .run_rows(
                 store
                     .runs()
@@ -323,9 +331,11 @@ impl Reader {
             .await?;
         let ids: Vec<String> = waiting.iter().map(|run| run.id.clone()).collect();
         let pending = self.pending_entries(store, &ids).await?;
-        for run in &waiting {
+        let resumed = store.resumed_runs(&ids).await?;
+        for run in &mut waiting {
+            run.resumed = resumed.contains(&run.id);
             let steps = pending.get(&run.id).map(Vec::as_slice).unwrap_or_default();
-            let key = activity_key(derive::activity(run, steps));
+            let key = activity_key(derive::activity(run, steps, now));
             *active_by_activity.entry(key.into()).or_default() += 1;
         }
         let unclassified = waiting_total.saturating_sub(waiting.len() as u64);
@@ -424,10 +434,11 @@ impl Reader {
         };
         let runs = &store.tables.runs;
         let steps = &store.tables.steps;
+        let waits = &store.tables.waits;
         let aggregation = vec![
             format!("createdByStatus: runs whose {runs}.created_at is {window}, by {runs}.status."),
             format!(
-                "activeByActivity: every unfinished run now, whatever the range. queued counts status pending, running counts status running, and each waiting run counts once as sleeping, awaitingResume or retryScheduled by its pending journal entry, or as unknown when no pending entry says why.{unclassified_note}"
+                "activeByActivity: every unfinished run now, whatever the range. queued counts status pending. running counts status running, except leaseLapsed: running runs whose {runs}.leased_until has passed. Each waiting run counts once: awaitingWorker when a resume delivered its value and no worker has read it ({waits}.resumed_at set), overdue when its {runs}.wake_at has passed, otherwise sleeping, awaitingResume or retryScheduled by its pending journal entry, or unknown when no pending entry says why.{unclassified_note}"
             ),
             format!(
                 "retriedSteps: {steps} rows with tries greater than 1 whose started_at is {window}. A step waiting for its second try has tries 1, and a try a crashed worker never reported isn't counted."
@@ -550,6 +561,10 @@ impl Reader {
         let ids: Vec<String> = rows.iter().map(|run| run.id.clone()).collect();
         let steps = store.step_heads(&ids).await?;
         let attributes = store.attribute_rows(&ids).await?;
+        let resumed = store.resumed_runs(&ids).await?;
+        for run in &mut rows {
+            run.resumed = resumed.contains(&run.id);
+        }
         let total = match store.bounded_count(query, COUNT_CAP).await? {
             Some(total) => Known::value(total),
             None => Known::unknown(format!(
@@ -614,6 +629,7 @@ impl Reader {
                 }
 
                 let mut detail = derive::detail(&record, &scope, &policy);
+                let observed = crate::observations::observe(&mut detail).await;
                 detail.evidence.push(agreement);
                 let schema = store.schema().await;
                 detail.evidence.push(EvidenceCheck {
@@ -635,6 +651,7 @@ impl Reader {
                 if let Some(purged) = purge_check(&record) {
                     detail.evidence.push(purged);
                 }
+                detail.evidence.push(observed);
 
                 Ok(Some(detail))
             }
@@ -651,6 +668,7 @@ impl Reader {
                 };
                 let record = from_info(&info);
                 let mut detail = derive::detail(&record, &scope, &policy);
+                let observed = crate::observations::observe(&mut detail).await;
                 detail.evidence.push(EvidenceCheck {
                     id: "runtime-agreement".into(),
                     label: "Agrees with the runtime".into(),
@@ -672,6 +690,7 @@ impl Reader {
                 if let Some(purged) = purge_check(&record) {
                     detail.evidence.push(purged);
                 }
+                detail.evidence.push(observed);
 
                 Ok(Some(detail))
             }
@@ -784,13 +803,16 @@ fn activity_key(activity: Activity) -> &'static str {
         Activity::Sleeping => "sleeping",
         Activity::AwaitingResume => "awaitingResume",
         Activity::RetryScheduled => "retryScheduled",
+        Activity::Overdue => "overdue",
+        Activity::AwaitingWorker => "awaitingWorker",
+        Activity::LeaseLapsed => "leaseLapsed",
         Activity::Finished => "finished",
         Activity::Unknown => "unknown",
     }
 }
 
 /// When a range starts, or `None` for `all`.
-fn since(range: &str, now: Timestamp) -> laravel::Result<Option<Timestamp>> {
+pub(crate) fn since(range: &str, now: Timestamp) -> laravel::Result<Option<Timestamp>> {
     let hours: i64 = match range {
         "all" => return Ok(None),
         "1h" => 1,
@@ -882,7 +904,7 @@ fn filtered(
 }
 
 /// Durations in milliseconds, with nearest-rank percentiles.
-fn duration_stats(mut durations: Vec<i64>) -> DurationStats {
+pub(crate) fn duration_stats(mut durations: Vec<i64>) -> DurationStats {
     durations.sort_unstable();
     let count = durations.len() as u64;
     let rank = |percent: u64| -> Known<i64> {
@@ -1103,6 +1125,7 @@ fn from_info(info: &RunInfo) -> RunRecord {
             created_at: info.created_at(),
             finished_at: info.finished_at(),
             purge_data: purged,
+            resumed: false,
         },
         payloads: RunPayloads {
             input: None,

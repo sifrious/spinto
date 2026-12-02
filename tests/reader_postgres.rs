@@ -24,7 +24,7 @@ use laravel::foundation::ApplicationBuilder;
 use serde_json::Value;
 use spinto::contracts::{
     Activity, AttemptOutcome, CheckOutcome, FrontierKind, GraphNodeKind, Known, RunDetail,
-    RunFilters, RunStatus, TimelineKind, WaitState,
+    RunFilters, RunStatus, Source, TimelineKind, WaitState,
 };
 use spinto::workflows::Reader;
 
@@ -395,12 +395,12 @@ async fn the_reader_matches_rows_a_real_worker_wrote() {
             && entry(detail, "step:provision workspace").status
                 == spinto::contracts::EntryStatus::Completed
         {
+            // Once the worker flushes what it observed, Spinto names the step that is running.
+            let label = &detail.graph.frontier.label;
             assert!(
-                detail
-                    .graph
-                    .frontier
-                    .label
-                    .contains("isn't recorded until its try ends")
+                label.contains("isn't recorded until its try ends")
+                    || label.contains("A worker is running build welcome pack"),
+                "{label}"
             );
             saw_unrecorded_step = true;
         }
@@ -465,14 +465,19 @@ async fn the_reader_matches_rows_a_real_worker_wrote() {
             AttemptOutcome::Succeeded
         ]
     );
-    assert!(matches!(
-        provision.attempts[0].error,
-        Known::Unsupported { .. }
-    ));
+    // The runtime keeps only the last try's error; Spinto's observer kept the earlier ones.
+    let Known::Value { value: first } = &provision.attempts[0].error else {
+        panic!(
+            "Spinto observed the first try's error: {:?}",
+            provision.attempts[0]
+        )
+    };
+    assert!(first.first_line.contains("503"), "{}", first.first_line);
     assert!(matches!(
         provision.attempts[0].finished_at,
-        Known::Unsupported { .. }
+        Known::Value { .. }
     ));
+    assert_eq!(provision.attempts[0].source, Source::Observation);
     let Known::Value { value: input } = &done.input else {
         panic!("the input is shown: {:?}", done.input)
     };

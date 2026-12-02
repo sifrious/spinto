@@ -82,6 +82,7 @@ impl ServiceProvider for Spinto {
         dashboard::register(app, &settings, self.gate.clone());
         crate::checks::register(app, &self.behaviors);
         crate::mcp::register(app, &settings);
+        crate::observations::register(app, &settings);
         app.discover(env!("CARGO_CRATE_NAME"));
     }
 

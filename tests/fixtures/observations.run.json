@@ -1,0 +1,1161 @@
+{
+  "run": {
+    "id": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+    "workflow": "customers.onboard",
+    "status": "completed",
+    "statusRaw": "completed",
+    "activity": "finished",
+    "queue": "database:default",
+    "createdAt": "2026-12-02T05:31:01.920446Z",
+    "finishedAt": {
+      "state": "value",
+      "value": "2026-12-02T05:32:49.267234Z"
+    },
+    "wakeAt": {
+      "state": "none"
+    },
+    "lastActivityAt": "2026-12-02T05:32:49.267234Z",
+    "durationMs": 107346,
+    "durationIsFinal": true,
+    "currentEntry": {
+      "state": "value",
+      "value": {
+        "id": "step:send welcome email",
+        "index": 8,
+        "kind": "step",
+        "name": "send welcome email",
+        "status": "completed"
+      }
+    },
+    "tries": {
+      "state": "value",
+      "value": 1
+    },
+    "failure": {
+      "state": "none"
+    },
+    "attributes": {
+      "customer": "1",
+      "phase": "onboarded",
+      "plan": "team"
+    },
+    "waitingFor": [],
+    "purged": false,
+    "provenance": {
+      "source": "workflowStore",
+      "store": "database",
+      "connection": null,
+      "table": "workflow_runs",
+      "key": "id=01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "readAt": "2026-12-02T05:32:53.486272Z"
+    }
+  },
+  "input": {
+    "state": "value",
+    "value": {
+      "json": {
+        "customer_id": 1,
+        "provisioning_failures": 2,
+        "welcome_pack_seconds": 20,
+        "billing_token": "[redacted]",
+        "cooling_off_seconds": 10,
+        "retry_backoff_seconds": 5
+      },
+      "redactedPaths": [
+        "/billing_token"
+      ],
+      "truncated": false,
+      "bytes": 161
+    }
+  },
+  "output": {
+    "state": "value",
+    "value": {
+      "json": {
+        "Onboarded": {
+          "account_id": "acct_000001"
+        }
+      },
+      "redactedPaths": [],
+      "truncated": false,
+      "bytes": 42
+    }
+  },
+  "error": {
+    "state": "none"
+  },
+  "contextKeys": {
+    "state": "value",
+    "value": []
+  },
+  "entries": [
+    {
+      "id": "step:validate customer",
+      "index": 0,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "validate customer",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:31:02.930783Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:02.933545Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": "sage.bednar@example.org",
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 25
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 2
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:02.933545Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=validate customer",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:create account",
+      "index": 1,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "create account",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:31:02.935245Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:02.935634Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": {
+            "account_id": "acct_000001",
+            "api_key": "[redacted]"
+          },
+          "redactedPaths": [
+            "/api_key"
+          ],
+          "truncated": false,
+          "bytes": 72
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 0
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:02.935634Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=create account",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:create billing profile",
+      "index": 2,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "create billing profile",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:31:02.936506Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:02.937067Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 0
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:02.937067Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=create billing profile",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:reserve subdomain",
+      "index": 3,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "reserve subdomain",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:31:02.936574Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:02.937893Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 1
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:02.937893Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=reserve subdomain",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "wait:customers.1.approval",
+      "index": 4,
+      "kind": "wait",
+      "kindRaw": "wait",
+      "name": "customers.1.approval",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 0,
+      "startedAt": "2026-12-02T05:31:02.941859Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:03.964356Z"
+      },
+      "wakeAt": {
+        "state": "value",
+        "value": "2026-12-09T05:31:02.941859Z"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": {
+            "Approved": {
+              "by": "demo"
+            }
+          },
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 26
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 1022
+      },
+      "attempts": [],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:provision workspace",
+      "index": 5,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "provision workspace",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 3,
+      "startedAt": "2026-12-02T05:31:03.965081Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:31:19.042241Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": "ws-000001",
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 11
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 15077
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "failed",
+          "error": {
+            "state": "value",
+            "value": {
+              "message": "the provisioning API answered 503 (controlled failure 1 of 2)",
+              "firstLine": "the provisioning API answered 503 (controlled failure 1 of 2)"
+            }
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:03.968206Z"
+          },
+          "retryAt": {
+            "state": "unsupported",
+            "reason": "Spinto observes when a try ends, not when the runtime scheduled the next one"
+          },
+          "source": "observation"
+        },
+        {
+          "number": 2,
+          "outcome": "failed",
+          "error": {
+            "state": "value",
+            "value": {
+              "message": "the provisioning API answered 503 (controlled failure 2 of 2)",
+              "firstLine": "the provisioning API answered 503 (controlled failure 2 of 2)"
+            }
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:09.000879Z"
+          },
+          "retryAt": {
+            "state": "unsupported",
+            "reason": "Spinto observes when a try ends, not when the runtime scheduled the next one"
+          },
+          "source": "observation"
+        },
+        {
+          "number": 3,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:31:19.042241Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=provision workspace",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:build welcome pack",
+      "index": 6,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "build welcome pack",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:32:19.176404Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:39.182091Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": 20,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 2
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 20005
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "interrupted",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "unknown",
+            "reason": "the worker stopped before the try ended"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        },
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:32:39.182091Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=build welcome pack",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "sleep:cooling-off period",
+      "index": 7,
+      "kind": "sleep",
+      "kindRaw": "sleep",
+      "name": "cooling-off period",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 0,
+      "startedAt": "2026-12-02T05:32:39.184227Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:49.264062Z"
+      },
+      "wakeAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:49.184227Z"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "none"
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 10079
+      },
+      "attempts": [],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=sleep, name=cooling-off period",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    },
+    {
+      "id": "step:send welcome email",
+      "index": 8,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "send welcome email",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T05:32:49.265085Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:49.266415Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 1
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:32:49.266415Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "observation"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=step, name=send welcome email",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    }
+  ],
+  "waits": [
+    {
+      "token": "customers.1.approval",
+      "kind": "wait",
+      "entryId": {
+        "state": "value",
+        "value": "wait:customers.1.approval"
+      },
+      "state": "resumed",
+      "since": {
+        "state": "value",
+        "value": "2026-12-02T05:31:02.941859Z"
+      },
+      "timeoutAt": {
+        "state": "value",
+        "value": "2026-12-09T05:31:02.941859Z"
+      },
+      "resumedAt": {
+        "state": "unavailable",
+        "reason": "the store deletes a run's resume values when it ends; the entry's finishedAt is when the run read the value"
+      },
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a2353c-1da0-7407-9bb8-471bef8474fa, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T05:32:53.486272Z"
+      }
+    }
+  ],
+  "timeline": [
+    {
+      "seq": 0,
+      "at": "2026-12-02T05:31:01.920446Z",
+      "kind": "runCreated",
+      "entryId": null,
+      "label": "Run created",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_runs.created_at"
+    },
+    {
+      "seq": 1,
+      "at": "2026-12-02T05:31:02.930783Z",
+      "kind": "entryReached",
+      "entryId": "step:validate customer",
+      "label": "Reached validate customer",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-02T05:31:02.933545Z",
+      "kind": "entryCompleted",
+      "entryId": "step:validate customer",
+      "label": "Finished validate customer",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-02T05:31:02.935245Z",
+      "kind": "entryReached",
+      "entryId": "step:create account",
+      "label": "Reached create account",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-02T05:31:02.935634Z",
+      "kind": "entryCompleted",
+      "entryId": "step:create account",
+      "label": "Finished create account",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-02T05:31:02.936506Z",
+      "kind": "entryReached",
+      "entryId": "step:create billing profile",
+      "label": "Reached create billing profile",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-02T05:31:02.936574Z",
+      "kind": "entryReached",
+      "entryId": "step:reserve subdomain",
+      "label": "Reached reserve subdomain",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-02T05:31:02.937067Z",
+      "kind": "entryCompleted",
+      "entryId": "step:create billing profile",
+      "label": "Finished create billing profile",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-02T05:31:02.937893Z",
+      "kind": "entryCompleted",
+      "entryId": "step:reserve subdomain",
+      "label": "Finished reserve subdomain",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-02T05:31:02.941859Z",
+      "kind": "entryReached",
+      "entryId": "wait:customers.1.approval",
+      "label": "Waiting for customers.1.approval",
+      "detail": "Times out at 2026-12-09T05:31:02.941859Z.",
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-02T05:31:02.948149Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a2353c-1da1-764f-8378-e52118871d53, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 17 ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-02T05:31:03.964356Z",
+      "kind": "waitResumed",
+      "entryId": "wait:customers.1.approval",
+      "label": "Resumed customers.1.approval",
+      "detail": "The run read the resumed value at this time.",
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-02T05:31:03.965081Z",
+      "kind": "entryReached",
+      "entryId": "step:provision workspace",
+      "label": "Reached provision workspace",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-02T05:31:03.968206Z",
+      "kind": "tryFailed",
+      "entryId": "step:provision workspace",
+      "label": "provision workspace (try 1) failed",
+      "detail": "Ran in job database:01a2353c-21ef-7f43-87f7-3151bb474b48, attempt 1. It took 3 ms. the provisioning API answered 503 (controlled failure 1 of 2)",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-02T05:31:03.979463Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a2353c-21ef-7f43-87f7-3151bb474b48, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 18 ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-02T05:31:09.000879Z",
+      "kind": "tryFailed",
+      "entryId": "step:provision workspace",
+      "label": "provision workspace (try 2) failed",
+      "detail": "Ran in job database:01a2353c-25ab-780b-be5d-44ead8f95a0d, attempt 1. It took 1 ms. the provisioning API answered 503 (controlled failure 2 of 2)",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-02T05:31:09.002589Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a2353c-25ab-780b-be5d-44ead8f95a0d, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 3 ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-02T05:31:19.042241Z",
+      "kind": "entryCompleted",
+      "entryId": "step:provision workspace",
+      "label": "Finished provision workspace",
+      "detail": "Succeeded on try 3. The runtime doesn't record when the earlier tries ran.",
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-02T05:31:19.043053Z",
+      "kind": "tryInterrupted",
+      "entryId": "step:build welcome pack",
+      "label": "build welcome pack (try 1) was cut short",
+      "detail": "Started in job database:01a2353c-394a-7a05-904a-a80a55113dce, attempt 1, and its worker stopped before the try ended. The runtime doesn't count this try.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-02T05:32:19.176404Z",
+      "kind": "entryReached",
+      "entryId": "step:build welcome pack",
+      "label": "Reached build welcome pack",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 20,
+      "at": "2026-12-02T05:32:39.182091Z",
+      "kind": "entryCompleted",
+      "entryId": "step:build welcome pack",
+      "label": "Finished build welcome pack",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 21,
+      "at": "2026-12-02T05:32:39.184227Z",
+      "kind": "sleepScheduled",
+      "entryId": "sleep:cooling-off period",
+      "label": "Sleeping: cooling-off period",
+      "detail": "Scheduled to wake at 2026-12-02T05:32:49.184227Z.",
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 22,
+      "at": "2026-12-02T05:32:39.18604Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a2353c-394a-7a05-904a-a80a55113dce, attempt 2 advanced the run",
+      "detail": "The advance succeeded after 20009 ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 23,
+      "at": "2026-12-02T05:32:49.264062Z",
+      "kind": "entryCompleted",
+      "entryId": "sleep:cooling-off period",
+      "label": "Woke from cooling-off period",
+      "detail": "Woke 79 ms after its scheduled time.",
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 24,
+      "at": "2026-12-02T05:32:49.265085Z",
+      "kind": "entryReached",
+      "entryId": "step:send welcome email",
+      "label": "Reached send welcome email",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 25,
+      "at": "2026-12-02T05:32:49.266415Z",
+      "kind": "entryCompleted",
+      "entryId": "step:send welcome email",
+      "label": "Finished send welcome email",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 26,
+      "at": "2026-12-02T05:32:49.267234Z",
+      "kind": "runCompleted",
+      "entryId": null,
+      "label": "Run completed",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_runs.finished_at"
+    },
+    {
+      "seq": 27,
+      "at": "2026-12-02T05:32:49.272892Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a2353d-9992-7387-bb93-318ccf43fce2, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 9 ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "run:start",
+        "entryIndex": null,
+        "kind": "start",
+        "label": "Started",
+        "status": null,
+        "column": 0,
+        "lane": 0
+      },
+      {
+        "id": "step:validate customer",
+        "entryIndex": 0,
+        "kind": "step",
+        "label": "validate customer",
+        "status": "completed",
+        "column": 1,
+        "lane": 0
+      },
+      {
+        "id": "step:create account",
+        "entryIndex": 1,
+        "kind": "step",
+        "label": "create account",
+        "status": "completed",
+        "column": 2,
+        "lane": 0
+      },
+      {
+        "id": "step:create billing profile",
+        "entryIndex": 2,
+        "kind": "step",
+        "label": "create billing profile",
+        "status": "completed",
+        "column": 3,
+        "lane": 0
+      },
+      {
+        "id": "step:reserve subdomain",
+        "entryIndex": 3,
+        "kind": "step",
+        "label": "reserve subdomain",
+        "status": "completed",
+        "column": 3,
+        "lane": 1
+      },
+      {
+        "id": "wait:customers.1.approval",
+        "entryIndex": 4,
+        "kind": "wait",
+        "label": "customers.1.approval",
+        "status": "completed",
+        "column": 4,
+        "lane": 0
+      },
+      {
+        "id": "step:provision workspace",
+        "entryIndex": 5,
+        "kind": "step",
+        "label": "provision workspace",
+        "status": "completed",
+        "column": 5,
+        "lane": 0
+      },
+      {
+        "id": "step:build welcome pack",
+        "entryIndex": 6,
+        "kind": "step",
+        "label": "build welcome pack",
+        "status": "completed",
+        "column": 6,
+        "lane": 0
+      },
+      {
+        "id": "sleep:cooling-off period",
+        "entryIndex": 7,
+        "kind": "sleep",
+        "label": "cooling-off period",
+        "status": "completed",
+        "column": 7,
+        "lane": 0
+      },
+      {
+        "id": "step:send welcome email",
+        "entryIndex": 8,
+        "kind": "step",
+        "label": "send welcome email",
+        "status": "completed",
+        "column": 8,
+        "lane": 0
+      },
+      {
+        "id": "run:end",
+        "entryIndex": null,
+        "kind": "end",
+        "label": "Completed",
+        "status": null,
+        "column": 9,
+        "lane": 0
+      }
+    ],
+    "edges": [
+      {
+        "from": "run:start",
+        "to": "step:validate customer",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:validate customer",
+        "to": "step:create account",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create account",
+        "to": "step:create billing profile",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create account",
+        "to": "step:reserve subdomain",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create billing profile",
+        "to": "wait:customers.1.approval",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:reserve subdomain",
+        "to": "wait:customers.1.approval",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "wait:customers.1.approval",
+        "to": "step:provision workspace",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:provision workspace",
+        "to": "step:build welcome pack",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:build welcome pack",
+        "to": "sleep:cooling-off period",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "sleep:cooling-off period",
+        "to": "step:send welcome email",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:send welcome email",
+        "to": "run:end",
+        "kind": "observedSequence"
+      }
+    ],
+    "frontier": {
+      "kind": "finished",
+      "label": "Completed"
+    }
+  },
+  "evidence": [
+    {
+      "id": "runtime-agreement",
+      "label": "Agrees with the runtime",
+      "outcome": "pass",
+      "detail": "`laravel::workflow::find` agrees with the store's rows: status `completed`, 9 entries, each with the same kind, name, status and tries.",
+      "source": "runtimeApi"
+    },
+    {
+      "id": "schema",
+      "label": "Store schema",
+      "outcome": "pass",
+      "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3).",
+      "source": "workflowStore"
+    },
+    {
+      "id": "observations",
+      "label": "Spinto's observations",
+      "outcome": "pass",
+      "detail": "Spinto observed 9 step tries, 1 try cut short by a stopped worker, 5 advances and 1 run ending, and merged them into the tries and the timeline. Observations are kept for 7 days.",
+      "source": "observation"
+    }
+  ]
+}

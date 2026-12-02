@@ -1,7 +1,7 @@
 //! Reading the database workflow store's tables. Every query here is a `select`, bounded by a
 //! `limit` or by the run IDs of one page.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db::{self, Builder, col};
 use laravel::time::Timestamp;
@@ -112,6 +112,7 @@ impl From<RunColumns> for RunRow {
             created_at: row.created_at,
             finished_at: row.finished_at,
             purge_data: row.purge_data,
+            resumed: false,
         }
     }
 }
@@ -264,6 +265,23 @@ impl DatabaseStore {
         Ok(steps)
     }
 
+    /// Which of the given runs hold a resumed value no worker has read yet.
+    pub async fn resumed_runs(&self, ids: &[String]) -> laravel::Result<BTreeSet<String>> {
+        let mut resumed = BTreeSet::new();
+        for chunk in ids.chunks(CHUNK) {
+            let runs: Vec<String> = self
+                .waits()
+                .filter(col("run_id").is_in(chunk))
+                .filter(col("number").is_not_null())
+                .filter(col("resumed_at").is_not_null())
+                .pluck("run_id")
+                .await?;
+            resumed.extend(runs);
+        }
+
+        Ok(resumed)
+    }
+
     /// The attributes of the given runs.
     pub async fn attribute_rows(
         &self,
@@ -289,7 +307,7 @@ impl DatabaseStore {
     /// The waits and resumes tables are optional: when they can't be read, the record says so.
     pub async fn record(&self, id: &str) -> laravel::Result<Option<RunRecord>> {
         let mut runs = self.run_rows(self.runs().filter(col("id").eq(id))).await?;
-        let Some(run) = runs.pop() else {
+        let Some(mut run) = runs.pop() else {
             return Ok(None);
         };
         let (input, context, output): (String, String, Option<String>) = self
@@ -363,6 +381,12 @@ impl DatabaseStore {
             .get()
             .await
             .ok();
+
+        run.resumed = waits.as_ref().is_some_and(|waits| {
+            waits
+                .iter()
+                .any(|wait| wait.number.is_some() && wait.resumed_at.is_some())
+        });
 
         Ok(Some(RunRecord {
             run,

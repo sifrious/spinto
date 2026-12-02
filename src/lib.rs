@@ -15,6 +15,7 @@ pub mod config;
 pub mod contracts;
 mod dashboard;
 pub mod mcp;
+pub mod observations;
 mod provider;
 pub mod queues;
 pub mod workflows;

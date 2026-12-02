@@ -145,9 +145,13 @@ async fn the_right_token_lists_the_read_only_tools() {
             "get_runtime_capabilities",
             "get_workflow_overview",
             "inspect_batch",
+            "inspect_job",
+            "inspect_run_attempts",
             "inspect_workflow_run",
             "inspect_workflow_step",
             "list_failed_jobs",
+            "list_job_history",
+            "list_queue_workers",
             "list_queues",
             "list_waiting_workflows",
             "list_workflow_definitions",
@@ -232,7 +236,7 @@ async fn a_legacy_client_can_initialize_without_a_session() {
     )
     .await
     .json();
-    assert_eq!(reply["result"]["tools"].as_array().map(Vec::len), Some(12));
+    assert_eq!(reply["result"]["tools"].as_array().map(Vec::len), Some(16));
 }
 
 #[laravel::test]

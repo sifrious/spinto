@@ -33,7 +33,7 @@ Start with get_workflow_overview or search_workflows, list with list_workflow_ru
 then open one run with inspect_workflow_run and one of its steps with inspect_workflow_step. \
 For queued jobs, list_queues shows each queue's depth, list_failed_jobs the failed jobs, and inspect_batch one batch and its jobs. \
 Every result carries `contractVersion` and `provenance` (the store, table and row it was read from, and when). \
-Spinto shows the application's view of a run. Deployments, server logs, queue workers and scaling belong to the hosting platform's own tools.";
+Spinto shows the application's view of a run. Deployments, server logs and scaling belong to the hosting platform's own tools.";
 
 /// Where a tool's reads run. The workflow reader uses the application's helpers, which need the
 /// application context, and the SDK runs each request on a task of its own, so every tool call
@@ -102,6 +102,9 @@ impl SpintoMcp {
 /// says what to do next. Any other error, such as a database driver's, stays in the
 /// application's log rather than going over the wire.
 fn refusal(error: &laravel::Error) -> (&'static str, String) {
+    if let Some(unreadable) = error.downcast_ref::<crate::observations::Unreadable>() {
+        return ("observationsUnavailable", format!("{unreadable}."));
+    }
     let Some(refusal) = error.downcast_ref::<ReaderError>() else {
         return (
             "storeError",

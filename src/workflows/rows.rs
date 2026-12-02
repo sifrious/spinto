@@ -28,6 +28,10 @@ pub struct RunRow {
     pub created_at: Timestamp,
     pub finished_at: Option<Timestamp>,
     pub purge_data: bool,
+    /// Whether a resume delivered the value the run waits for and no worker has read it yet: one of
+    /// the run's `workflow_waits` rows has both `number` and `resumed_at` set. Read from the waits
+    /// table, so `false` when it wasn't read.
+    pub resumed: bool,
 }
 
 /// A run's payload columns. `input` and `context` are `None` when the source doesn't return them,

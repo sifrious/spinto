@@ -12,6 +12,7 @@ use rmcp::handler::server::router::tool::ToolRouter;
 
 use super::server::SpintoMcp;
 
+mod observations;
 pub(crate) mod queues;
 mod workflows;
 
@@ -19,5 +20,5 @@ pub use self::workflows::Include;
 
 /// Every tool group's router, added together.
 pub(super) fn registry() -> ToolRouter<SpintoMcp> {
-    SpintoMcp::workflow_tools() + SpintoMcp::queue_tools()
+    SpintoMcp::workflow_tools() + SpintoMcp::queue_tools() + SpintoMcp::observation_tools()
 }

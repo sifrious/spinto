@@ -71,7 +71,7 @@ pub enum Range {
 }
 
 impl Range {
-    const fn as_str(self) -> &'static str {
+    pub(super) const fn as_str(self) -> &'static str {
         match self {
             Self::Hour => "1h",
             Self::Day => "24h",

@@ -54,6 +54,7 @@ fn snapshot(name: &str) -> (RunRow, Vec<StepRow>) {
                     created_at: time(&row["created_at"]).unwrap(),
                     finished_at: time(&row["finished_at"]),
                     purge_data: false,
+                    resumed: false,
                 });
             }
             "steps" => steps.push(StepRow {
@@ -108,7 +109,10 @@ fn a_run_at_its_approval_wait_is_awaiting_a_resume() {
     let (run, steps) = snapshot("01-waiting-for-approval.jsonl");
     let scope = scope("2026-12-02T03:23:36.243");
 
-    assert_eq!(derive::activity(&run, &steps), Activity::AwaitingResume);
+    assert_eq!(
+        derive::activity(&run, &steps, scope.read_at),
+        Activity::AwaitingResume
+    );
     let summary = derive::summary(
         &run,
         &steps,
@@ -193,7 +197,10 @@ fn a_step_waiting_to_retry_shows_its_failed_try_and_when_it_tries_again() {
     let scope = scope("2026-12-02T03:23:38.981");
     let policy = PayloadPolicy::default();
 
-    assert_eq!(derive::activity(&run, &steps), Activity::RetryScheduled);
+    assert_eq!(
+        derive::activity(&run, &steps, scope.read_at),
+        Activity::RetryScheduled
+    );
     let summary = derive::summary(&run, &steps, &BTreeMap::new(), &scope, &policy);
     assert_eq!(
         summary.current_entry.as_value().unwrap().id,
@@ -258,7 +265,7 @@ fn a_running_step_has_no_row_until_its_try_ends() {
     let (run, steps) = snapshot("03-welcome-pack-running.jsonl");
     let now = at("2026-12-02T03:23:59.042");
 
-    assert_eq!(derive::activity(&run, &steps), Activity::Running);
+    assert_eq!(derive::activity(&run, &steps, now), Activity::Running);
     assert!(steps.iter().all(|step| step.name != "build welcome pack"));
     let current = derive::current_entry(&run, &steps).unwrap();
     assert_eq!(
@@ -594,18 +601,84 @@ fn activity_comes_from_the_status_and_the_pending_entry() {
     let (mut run, steps) = snapshot("01-waiting-for-approval.jsonl");
 
     run.status = "pending".into();
-    assert_eq!(derive::activity(&run, &steps), Activity::Queued);
+    assert_eq!(
+        derive::activity(&run, &steps, run.created_at),
+        Activity::Queued
+    );
     run.status = "completed".into();
-    assert_eq!(derive::activity(&run, &steps), Activity::Finished);
+    assert_eq!(
+        derive::activity(&run, &steps, run.created_at),
+        Activity::Finished
+    );
     run.status = "paused".into();
-    assert_eq!(derive::activity(&run, &steps), Activity::Unknown);
+    assert_eq!(
+        derive::activity(&run, &steps, run.created_at),
+        Activity::Unknown
+    );
 
     run.status = "waiting".into();
     let mut sleeping = steps.clone();
     sleeping.last_mut().unwrap().kind = "sleep".into();
-    assert_eq!(derive::activity(&run, &sleeping), Activity::Sleeping);
+    assert_eq!(
+        derive::activity(&run, &sleeping, run.created_at),
+        Activity::Sleeping
+    );
     let finished: Vec<StepRow> = steps[..4].to_vec();
-    assert_eq!(derive::activity(&run, &finished), Activity::Unknown);
+    assert_eq!(
+        derive::activity(&run, &finished, run.created_at),
+        Activity::Unknown
+    );
+}
+
+#[test]
+fn a_waiting_run_past_its_wake_time_is_overdue() {
+    let (run, steps) = snapshot("01-waiting-for-approval.jsonl");
+    let wake_at = run.wake_at.expect("the approval wait has a timeout");
+
+    let before = Timestamp::from_microsecond(wake_at.as_microsecond() - 1).unwrap();
+    assert_eq!(
+        derive::activity(&run, &steps, before),
+        Activity::AwaitingResume
+    );
+    assert_eq!(derive::activity(&run, &steps, wake_at), Activity::Overdue);
+    let frontier = derive::frontier(&run, &steps, wake_at);
+    assert!(frontier.label.starts_with("Overdue"), "{}", frontier.label);
+}
+
+#[test]
+fn a_waiting_run_with_a_delivered_value_waits_for_a_worker() {
+    let (mut run, steps) = snapshot("01-waiting-for-approval.jsonl");
+    run.resumed = true;
+
+    assert_eq!(
+        derive::activity(&run, &steps, run.created_at),
+        Activity::AwaitingWorker
+    );
+    let frontier = derive::frontier(&run, &steps, run.created_at);
+    assert!(
+        frontier.label.contains("waits for a worker"),
+        "{}",
+        frontier.label
+    );
+}
+
+#[test]
+fn a_running_run_past_its_lease_has_lost_its_worker() {
+    let (mut run, steps) = snapshot("03-welcome-pack-running.jsonl");
+    let leased_until = at("2026-12-02T03:24:00");
+    run.leased_until = Some(leased_until);
+
+    let before = Timestamp::from_microsecond(leased_until.as_microsecond() - 1).unwrap();
+    assert_eq!(derive::activity(&run, &steps, before), Activity::Running);
+    assert_eq!(
+        derive::activity(&run, &steps, leased_until),
+        Activity::LeaseLapsed
+    );
+    run.leased_until = None;
+    assert_eq!(
+        derive::activity(&run, &steps, leased_until),
+        Activity::Running
+    );
 }
 
 #[test]
