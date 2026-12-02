@@ -1,7 +1,7 @@
 import { Tooltip } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
 import type { Activity, Column, EntryRef, ErrorRecord, Known } from '../../contracts/spinto';
-import { Duration, Identifier, isKnown, KnownValue, Mono, StatusBadge, Time } from '../ui';
+import { Duration, Identifier, isKnown, KnownValue, knownValue, Mono, StatusBadge, Time } from '../ui';
 import { kindLabel } from '../workflows/status';
 
 /** The value at a dot path of a row, such as `currentEntry` or `provenance.table`. */
@@ -93,4 +93,24 @@ export function ErrorLine({ error }: { error: ErrorRecord }) {
             </span>
         </Tooltip>
     );
+}
+
+/**
+ * The value of a `stacked` column, as a muted second line in another cell of its row: "started 4 minutes ago" under
+ * the run, "last 2 minutes ago" under the duration, "try 3" under the entry. A first try, and a last activity that is
+ * the run's own finish, add nothing to what the row shows, so they show nothing.
+ */
+export function FoldedValue({ column, word, row }: { column: Column; word: string; row: object }) {
+    const raw = valueAt(row, column.key);
+    const value = isKnown(raw) ? knownValue(raw) : raw;
+    const finishedAt = valueAt(row, 'finishedAt');
+    const shown =
+        typeof value === 'number' ? value > 1 && number.format(value)
+        : typeof value === 'string' && !(isKnown(finishedAt) && knownValue(finishedAt) === value) && <Time value={value} />;
+
+    return shown ? (
+        <span className="block text-xs text-zinc-500 dark:text-zinc-400" data-folded={column.key}>
+            {word} {shown}
+        </span>
+    ) : null;
 }

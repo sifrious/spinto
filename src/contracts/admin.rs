@@ -74,7 +74,8 @@ pub struct Column {
     pub key: String,
     pub label: String,
     pub kind: ColumnKind,
-    /// Hide below this viewport: `sm`, `md`, `lg` or `2xl`.
+    /// Hide below this viewport: `sm`, `md` or `lg`. `stacked` gives the column no header of its own in a table: its
+    /// value is a second line in another of the row's cells. A card still lists it.
     pub hidden_below: Option<String>,
 }
 

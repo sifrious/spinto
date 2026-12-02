@@ -3,7 +3,7 @@ import { Link, router } from '@inertiajs/react';
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import type { Column, Table as TableSchema } from '../../contracts/spinto';
 import { cn } from '../ui';
-import { Cell, valueAt } from './cells';
+import { Cell, FoldedValue, valueAt } from './cells';
 
 export type ResourceTableProps<Row extends object> = {
     table: TableSchema;
@@ -17,13 +17,23 @@ export type ResourceTableProps<Row extends object> = {
     className?: string;
 };
 
-// Static, so Tailwind sees every class. `2xl` columns need room the sidebar leaves only on the widest screens; a card
-// still gives them a line.
+// Static, so Tailwind sees every class. A `stacked` column is never a column of the table: its value is a second
+// line in another cell, and a card still gives it a line.
 const hiddenBelow: Record<string, string> = {
     sm: 'max-sm:hidden',
     md: 'max-md:hidden',
     lg: 'max-lg:hidden',
-    '2xl': 'max-2xl:hidden',
+    stacked: 'hidden',
+};
+
+/**
+ * Where a `stacked` column's value goes: a second line in the cell of another column, `primary` being the record's
+ * own, after a word that says what it is. A `stacked` column needs a place here, or the table leaves it out.
+ */
+const folds: Record<string, { into: string; word: string }> = {
+    createdAt: { into: 'primary', word: 'started' },
+    lastActivityAt: { into: 'durationMs', word: 'last' },
+    tries: { into: 'currentEntry', word: 'try' },
 };
 
 const interactive = 'a, button, input, select, textarea, summary, label, [role="button"], [data-flux-tooltip-content]';
@@ -45,6 +55,8 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
     const keys = rowKeys(table, rows);
     const changed = useChangedRows(table, rows, keys);
     const primary = table.columns.find((column) => column.key === table.recordKey) ?? table.columns[0];
+    const hostOf = (key: string) => (folds[key]?.into === 'primary' ? primary?.key : folds[key]?.into);
+    const foldedInto = (host: Column) => table.columns.filter((column) => column.hiddenBelow === 'stacked' && hostOf(column.key) === host.key);
 
     const render = (column: Column, row: Row, href: string | undefined) => {
         const custom = cells?.[column.key];
@@ -118,11 +130,14 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
                                             column === primary && 'text-zinc-900 dark:text-white',
                                             // An error takes the room the other columns leave, and its first line is cut to fit. A
                                             // report prints it whole, in a column sized like the others.
-                                            column.kind === 'error' && 'w-full max-w-0 min-w-36 in-data-report:w-auto in-data-report:max-w-[28rem] in-data-report:min-w-0',
+                                            column.kind === 'error' && 'w-full max-w-0 min-w-32 in-data-report:w-auto in-data-report:max-w-[28rem] in-data-report:min-w-0',
                                             column.hiddenBelow && hiddenBelow[column.hiddenBelow],
                                         )}
                                     >
                                         {render(column, row, href)}
+                                        {foldedInto(column).map((folded) => (
+                                            <FoldedValue key={folded.key} column={folded} word={folds[folded.key]!.word} row={row} />
+                                        ))}
                                     </Table.Cell>
                                 ))}
                             </Table.Row>
