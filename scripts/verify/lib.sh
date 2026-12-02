@@ -8,7 +8,8 @@
 # The scripts write to the example app's database through its own commands and the workflow
 # runtime. The only row they touch directly is a queued job, in the stranded-run scenario.
 
-APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../examples/onboarding" && pwd)"
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+APP_DIR="$REPO_DIR/examples/onboarding"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 cd "$APP_DIR" || exit 1
@@ -26,10 +27,12 @@ build_binary() {
   if [ -n "${SPINTO_VERIFY_BIN:-}" ]; then
     BIN="$SPINTO_VERIFY_BIN"
   else
+    # Build from the repository root. The example's own cargo config shares its build directory
+    # with every other checkout, so a build started inside it can pick up another checkout's code.
     local target
-    target="$(cargo metadata --format-version 1 --no-deps | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')"
+    target="$(cd "$REPO_DIR" && cargo metadata --format-version 1 --no-deps | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')"
     BIN="$target/debug/onboarding"
-    cargo build -q
+    (cd "$REPO_DIR" && cargo build -q -p onboarding) || { log "cargo build failed"; exit 1; }
   fi
   [ -x "$BIN" ] || { log "no example binary at $BIN"; exit 1; }
   log "binary $BIN sha256:$(shasum -a 256 "$BIN" | cut -c1-16) commit:$(git -C "$APP_DIR" rev-parse --short HEAD)$(git -C "$APP_DIR" diff --quiet HEAD || echo '+dirty')"
@@ -79,11 +82,31 @@ wait_until() {
   until "$@"; do
     if [ $((SECONDS - started)) -ge "$limit" ]; then
       log "timed out after ${limit}s waiting for: $what"
+      record_stall "$what"
       return 1
     fi
     sleep 0.5
   done
   log "reached after $((SECONDS - started))s: $what"
+}
+
+# Records why a wait may have timed out: the workers, the database's sessions, and the run's jobs.
+record_stall() {
+  local file="${DIR:-$OUT}/stall-$(date -u +%H%M%S).txt" pid
+  {
+    echo "## waiting for: $1, at $(stamp)"
+    echo "## workers (pid %cpu state elapsed)"
+    for pid in "${WORKERS[@]:-}"; do
+      [ -n "$pid" ] && ps -o pid=,%cpu=,state=,etime= -p "$pid" 2>/dev/null
+    done
+    echo "## sessions"
+    q "select row_to_json(a) from (select pid, application_name, state, wait_event_type, wait_event, xact_start, left(query, 120) as query from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()) a"
+    echo "## the run"
+    [ -n "${RUN:-}" ] && q "select row_to_json(r) from (select status, wake_at, leased_until, finished_at from workflow_runs where id = '$RUN') r"
+    echo "## every queued job"
+    q "select row_to_json(j) from (select id, queue, attempts, reserved_at, available_at, available_at <= (now() at time zone 'utc') as due, payload like '%\"run_id\":\"${RUN:-none}\"%' as this_run from jobs order by id) j"
+  } > "$file" 2>&1
+  log "recorded the stall in $file"
 }
 
 run_status() { q "select status from workflow_runs where id = '$1'"; }
@@ -108,7 +131,8 @@ start_run() {
   log "started run=$RUN customer=$CUSTOMER with: demo:start $*"
 }
 
-# Writes the run's rows, its queued jobs and its side effects as JSON lines.
+# Writes the run's rows, its queued jobs and its side effects as JSON lines, then compares what
+# Spinto's reader shows at that moment with the rows and with `workflow:show --json`.
 snapshot() {
   local name="$1"
   {
@@ -123,66 +147,50 @@ snapshot() {
     q "select row_to_json(e) from (select step, attempt, created_at from side_effects where run_id = '$RUN' order by id) e"
   } > "$DIR/$name.jsonl"
   log "snapshot $name"
+  compare_reader "$name"
 }
 
-# Records the runtime's own view of the run, and what Spinto's reader makes of it.
+# Records the runtime's own view of the finished run.
 record_views() {
   "$BIN" workflow:show "$RUN" > "$DIR/workflow-show.txt" 2>&1 || true
   "$BIN" workflow:show "$RUN" --json > "$DIR/workflow-show.json" 2>&1 || true
   "$BIN" demo:effects "$RUN" > "$DIR/side-effects.txt" 2>&1 || true
-  compare_reader
 }
 
-# Compares the reader's spinto.v1 detail with the rows. Sets READER to match, mismatch or blocked.
+# Compares the reader's spinto.v1 detail with the rows and with `workflow:show --json`, the way the
+# reader's own PostgreSQL test does, and fails on any of the reader's evidence checks that failed.
+# The worker keeps going while this runs, so a disagreement is read again twice before it counts.
+# Updates READER: blocked, match, or mismatch (which sticks for the rest of the scenario).
 compare_reader() {
-  local code=0
-  "$BIN" demo:reader "$RUN" > "$DIR/reader.json" 2> "$DIR/reader.stderr" || code=$?
-  if [ "$code" -ne 0 ]; then
-    READER="blocked"
-    echo "READER BLOCKED: demo:reader exited $code: $(tr '\n' ' ' < "$DIR/reader.stderr")$(head -c 300 "$DIR/reader.json")" > "$DIR/reader-compare.txt"
-    log "reader comparison blocked (exit $code)"
-    return 0
-  fi
+  local stage="$1" code attempt
+  local prefix="$DIR/reader/$stage"
+  mkdir -p "$DIR/reader"
 
-  q "select row_to_json(r) from (select status from workflow_runs where id = '$RUN') r" > "$DIR/reader-rows.jsonl"
-  q "select row_to_json(s) from (select kind, name, status, tries from workflow_steps where run_id = '$RUN' order by id) s" >> "$DIR/reader-rows.jsonl"
+  for attempt in 1 2 3; do
+    code=0
+    "$BIN" demo:reader "$RUN" > "$prefix.json" 2> "$prefix.stderr" || code=$?
+    if [ "$code" -ne 0 ]; then
+      echo "READER BLOCKED: demo:reader exited $code: $(tr '\n' ' ' < "$prefix.stderr")" > "$prefix.compare.txt"
+      log "reader at $stage: blocked (exit $code)"
+      [ "$READER" = mismatch ] || READER="blocked"
+      return 0
+    fi
+    "$BIN" workflow:show "$RUN" --json > "$prefix.cli.json" 2>/dev/null || true
+    {
+      q "select row_to_json(r) from (select status from workflow_runs where id = '$RUN') r"
+      q "select row_to_json(s) from (select kind, name, status, tries from workflow_steps where run_id = '$RUN' order by id) s"
+    } > "$prefix.rows.jsonl"
 
-  if python3 -I - "$DIR/reader.json" "$DIR/reader-rows.jsonl" > "$DIR/reader-compare.txt" <<'PY'
-import json, sys
+    if python3 -I "$REPO_DIR/scripts/verify/compare_reader.py" "$prefix.json" "$prefix.rows.jsonl" "$prefix.cli.json" > "$prefix.compare.txt"; then
+      log "reader at $stage: $(head -1 "$prefix.compare.txt")"
+      [ "$READER" = mismatch ] || READER="match"
+      return 0
+    fi
+    sleep 0.5
+  done
 
-detail = json.load(open(sys.argv[1]))
-rows = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
-run, steps = rows[0], rows[1:]
-problems = []
-
-if detail["run"]["statusRaw"] != run["status"]:
-    problems.append(f"run status: reader {detail['run']['statusRaw']!r}, row {run['status']!r}")
-
-entries = {(e["kindRaw"], e["name"]): e for e in detail["entries"]}
-for step in steps:
-    entry = entries.get((step["kind"], step["name"]))
-    if entry is None:
-        problems.append(f"entry {step['kind']} {step['name']!r} is in the rows but not the reader")
-        continue
-    if entry["statusRaw"] != step["status"]:
-        problems.append(f"{step['name']!r} status: reader {entry['statusRaw']!r}, row {step['status']!r}")
-    if entry["tries"] != step["tries"]:
-        problems.append(f"{step['name']!r} tries: reader {entry['tries']}, row {step['tries']}")
-if len(entries) != len(steps):
-    problems.append(f"reader shows {len(entries)} entries, rows have {len(steps)}")
-
-if problems:
-    print("READER MISMATCH")
-    print("\n".join(problems))
-    sys.exit(1)
-print(f"READER MATCH: run status {run['status']}, {len(steps)} entries with matching status and tries")
-PY
-  then
-    READER="match"
-  else
-    READER="mismatch"
-  fi
-  log "reader comparison: $READER"
+  log "reader at $stage: $(tr '\n' ' ' < "$prefix.compare.txt")"
+  READER="mismatch"
 }
 
 # Checks one expectation of the current scenario and records it.
@@ -212,7 +220,7 @@ run_scenario() {
     FAILURES+=("the scenario stopped early; see timeline.log")
   fi
   stop_all_workers
-  [ "$READER" = mismatch ] && FAILURES+=("the reader disagrees with the rows")
+  [ "$READER" = mismatch ] && FAILURES+=("the reader disagrees with the rows or workflow:show")
 
   local verdict
   if [ "${#FAILURES[@]}" -eq 0 ]; then

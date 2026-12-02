@@ -113,7 +113,7 @@ The frontend gets the same nonce as the `cspNonce` page prop. Flux's Inertia pro
 
 If the host already set a nonce for the request with `laravel::view::use_csp_nonce`, Spinto reuses it, as long as it is plain base64, so a host-wide policy and Spinto's agree.
 
-Run data reaches the browser only inside Inertia's page JSON, which Inertia escapes for its `<script type="application/json">` element, and React renders it as text. The frontend never renders run data as HTML.
+Run data reaches the browser only inside Inertia's page JSON, which Inertia escapes for its `<script type="application/json">` element, and React renders it as text. The frontend never renders run data as HTML. `examples/onboarding/tests/security_escaping.rs` puts `</script><script>…` markup into the data of one of Spinto's pages and checks that the page's script still holds whole, valid JSON with the markup intact as a string, and that no markup is live.
 
 <a name="read-only"></a>
 ## Read-only, and GET only
@@ -127,24 +127,31 @@ Any future action that changes something must be a `POST` (or `PUT`, `PATCH`, `D
 <a name="redaction"></a>
 ## What is and isn't redacted
 
-> **Status:** the payload policy is enforced by Spinto's reader, which is still being built. The tests that hold it to the rules below are in `examples/onboarding/tests/security_redaction.rs`. They are ignored until the reader lands, and a fixture test that runs today proves the secrets they look for really are in the store.
+Spinto's reader applies the payload policy, in `src/workflows/redaction.rs`, to every value before it returns it, so every page, Inertia visit, partial reload and MCP result gets the same treatment. With `SPINTO_PAYLOADS=redacted`, the default, payloads are shown with secrets replaced by `[redacted]`, and each payload lists the JSON pointers it replaced. With `hidden`, no payload is shown at all.
 
-With `SPINTO_PAYLOADS=redacted`, the default, Spinto shows payloads with secrets replaced, and says where it replaced them. With `hidden`, it shows no payloads at all, only their size.
+**Redacted:**
 
-**Redacted** before anything leaves the server, in pages, Inertia visits, partial reloads, and MCP results:
-
-- Values under keys that name secrets, such as `api_key`, `billing_token`, `password` and `Authorization`, at any depth, inside arrays too, plus the keys in `SPINTO_REDACT_KEYS`.
-- Values shaped like secrets, wherever they appear, including attribute values and error messages: `Bearer` credentials, JWTs, passwords in URLs (`https://user:password@host`), and live-looking token prefixes such as `sk_` and `tok_`.
-- Context values. Spinto shows the names of the context values a run started with, never their values. Hidden context values aren't even named.
+- **The whole value of a key that names a secret**, at any depth, inside arrays too, even when the value is an object or an array. A key is secret when it contains `password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `authorization`, `authkey`, `cookie`, `credential`, `private`, `creditcard`, `cardnumber`, `sessionid` or `sessid`, in any case. It is also secret when one of its words is `auth`, `oauth`, `session`, `card`, `cvv`, `cvc`, `iban` or `ssn`, when its last word is `key`, or when it contains one of the `SPINTO_REDACT_KEYS`. Words split at anything that isn't a letter and at camel-case boundaries, so `cardNumber`, `userSSN` and `x-api-key` are secret while `author`, `discard` and `classname` aren't.
+- **Credential-shaped text anywhere**, including inside other strings, attribute values and error messages:
+    - `Bearer` and `Basic` credentials
+    - passwords in URLs (`https://user:password@host` keeps everything but the password)
+    - `password=…` and `api_key: …` pairs
+    - JWTs
+    - provider keys such as `sk_live_…`, `sk_test_…`, `tok_…`, `whsec_…`, GitHub, GitLab and Slack tokens, AWS access key IDs and Google API keys
+    - runs of 32 or more hex digits, or 40 or more mixed-case base64 characters
+- **The whole value of an attribute whose name looks secret.** Other attribute values get the text checks.
+- **Context values.** Spinto shows the names of the logged context values a run started with, never their values. Hidden context values aren't even named.
 
 **Not redacted**, so don't put secrets in them:
 
 - Workflow names, step names, sleep names, and the names of the tokens runs wait for, such as `customers.42.approval`.
-- Attribute keys, run IDs, statuses, timestamps, queue names, and counts.
-- Personal data that doesn't look like a secret, such as names and email addresses. Use `SPINTO_REDACT_KEYS` for the keys that hold it, or `SPINTO_PAYLOADS=hidden`.
-- A secret in free text with no recognisable shape, such as a password quoted in an error sentence. Redaction by shape is a backstop, not a guarantee.
+- Attribute names, run IDs, statuses, timestamps, queue names, and counts.
+- Personal data that doesn't look like a secret, such as names and email addresses. Add the keys that hold it to `SPINTO_REDACT_KEYS`, or use `SPINTO_PAYLOADS=hidden`.
+- A secret in free text with no recognisable shape, such as a short password quoted in a sentence. Redaction by shape is a backstop, not a guarantee.
 
-Payloads larger than `SPINTO_PAYLOAD_LIMIT` bytes are cut, and marked as cut.
+Payloads whose redacted JSON is larger than `SPINTO_PAYLOAD_LIMIT` bytes are cut, and marked as cut.
+
+These rules are held by `examples/onboarding/tests/security_redaction.rs`. A test workflow there stores live-looking tokens, API keys, a JWT, `Bearer` headers and a URL with a password in its input, in nested step output, in attribute values, in its error, and in logged and hidden context. The tests check that none of them comes back from the reader's run detail, lists or overview, while benign values next to them still do. The same checks against the rendered pages and the MCP tools are written and ignored until the page handlers pass reader data and the MCP tools exist.
 
 <a name="configuration"></a>
 ## Configuration
