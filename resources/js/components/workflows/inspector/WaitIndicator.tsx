@@ -8,11 +8,12 @@ import { toneText } from '../status';
 import { Fact, Facts, Section } from './Section';
 import { type ResolvedWait, waitStateWords } from './waits';
 
-const stateTones: Record<WaitState, Tone> = {
+const stateTones: Record<WaitState | 'unknown', Tone> = {
     waiting: 'info',
     resumed: 'success',
     timedOut: 'warning',
     claimed: 'neutral',
+    unknown: 'neutral',
 };
 
 /**
