@@ -107,3 +107,17 @@ fn the_command_refuses_to_log_into_its_own_protocol_stream() {
     );
     assert!(String::from_utf8_lossy(&output.stderr).contains("LOG_CHANNEL=stderr"));
 }
+
+#[test]
+fn the_command_is_off_when_spinto_is() {
+    let output = example(&[("SPINTO_ENABLED", "false"), ("WORKFLOW_STORE", "memory")])
+        .arg("spinto:mcp")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("the example binary runs");
+
+    // The provider registers Spinto's commands only when Spinto is on.
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("unknown command `spinto:mcp`"));
+}
