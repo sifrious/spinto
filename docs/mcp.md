@@ -386,6 +386,7 @@ The workflow runtime writes a journal row when a try ends. Spinto reports only w
 - The route is registered outside the `web` middleware group, so no session or CSRF middleware runs on it, and no CSRF exclusion is needed. CSRF protection exists for requests that a browser authenticates with cookies. This endpoint never reads a cookie or a session, and a browser can't attach the bearer token to a cross-site request on its own.
 - To stop DNS rebinding, the `Host` header must be `localhost`, `127.0.0.1`, `::1`, the host in `APP_URL`, or one in `SPINTO_MCP_ALLOWED_HOSTS`. A request with an `Origin` header must come from `APP_URL`'s origin or one in `SPINTO_MCP_ALLOWED_ORIGINS`. Anything else gets `403`.
 - Only `POST` is served. `GET` and `DELETE` get `405`, because there are no sessions to resume or end and no server-initiated streams.
+- Every response, a `401` or `403` included, carries the dashboard pages' headers: `Cache-Control: no-store, private`, `Referrer-Policy: same-origin`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and a Content Security Policy with `frame-ancestors 'none'`.
 
 ```text
 $ curl -i -X POST https://your-app.example.com/spinto/mcp ...

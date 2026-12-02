@@ -9,6 +9,7 @@ use std::sync::Arc;
 use laravel::container::Registrar;
 
 pub use self::gate::{AuthorizeGate, Gate, SpintoGate};
+pub(crate) use self::inertia::security_headers;
 use crate::config::SpintoConfig;
 
 /// Registers the dashboard's routes. Every route is a `GET` (Spinto changes nothing), and each one

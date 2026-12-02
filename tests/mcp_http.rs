@@ -119,6 +119,41 @@ async fn a_request_without_the_bearer_token_is_refused_before_anything_is_read()
         .assert_status(401);
 }
 
+/// The answers name runs, entries and errors, so they get the pages' private headers: an answer,
+/// a refusal before the token check and a browser origin's `403` alike.
+#[laravel::test]
+async fn every_answer_carries_the_pages_private_headers() {
+    let app = with_token();
+    let (body, headers) = modern(3, "tools/list", json!({}));
+    let mut foreign = headers.clone();
+    foreign.push(("origin", "https://elsewhere.example".to_owned()));
+
+    for (what, response) in [
+        ("an answer", post(&app, &body, &headers, Some(TOKEN)).await),
+        ("a refusal", post(&app, &body, &headers, None).await),
+        (
+            "a foreign origin",
+            post(&app, &body, &foreign, Some(TOKEN)).await,
+        ),
+    ] {
+        for (name, value) in [
+            ("cache-control", "no-store, private"),
+            ("referrer-policy", "same-origin"),
+            ("x-robots-tag", "noindex, nofollow"),
+            ("x-content-type-options", "nosniff"),
+            ("x-frame-options", "DENY"),
+        ] {
+            assert_eq!(response.header(name), Some(value), "{what}: {name}");
+        }
+        assert!(
+            response
+                .header("content-security-policy")
+                .is_some_and(|policy| policy.contains("frame-ancestors 'none'")),
+            "{what}: content-security-policy"
+        );
+    }
+}
+
 #[laravel::test]
 async fn the_right_token_lists_the_read_only_tools() {
     let app = with_token();
