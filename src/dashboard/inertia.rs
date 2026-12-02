@@ -10,6 +10,8 @@ pub struct SpintoInertia;
 
 impl inertia::Middleware for SpintoInertia {
     fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
+        // Tells `security_headers` that Spinto rendered this document, whatever its status.
+        laravel::context::add_hidden(SPINTO_DOCUMENT, true);
         let script = laravel::url::vendor_asset("spinto", "app.js");
         let style = laravel::url::vendor_asset("spinto", "app.css");
         let nonce = view::csp_nonce()
@@ -59,12 +61,17 @@ impl inertia::Middleware for SpintoInertia {
     }
 }
 
+/// The hidden context key `root_view` sets when Spinto renders a full document.
+const SPINTO_DOCUMENT: &str = "spinto.document";
+
 /// Security headers for every Spinto response, refusals included, and the per-request nonce
 /// that the root view's scripts carry.
 ///
 /// Pages show workflow data, so nothing is cached, indexed, framed, or sent on as a referrer.
-/// The strict `Content-Security-Policy` goes only on successful responses, which Spinto renders
-/// itself; error pages come from the host's error handler, so they get just `frame-ancestors`.
+/// The strict `Content-Security-Policy` goes on every document Spinto's root view rendered,
+/// including its own 404 and 503 run pages, and on every other successful response. Error pages
+/// that come from the host's error handler get just `frame-ancestors`, so their own inline styles
+/// and scripts keep working.
 #[middleware]
 pub async fn security_headers(request: Request, next: Next) -> Response {
     // A host with a policy of its own may have set a nonce already. Sharing it keeps both
@@ -81,7 +88,8 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
         leave_inertia_on_redirect(&mut response);
     }
 
-    let policy = if response.status().is_success() {
+    let spinto_document = laravel::context::get_hidden::<bool>(SPINTO_DOCUMENT).unwrap_or(false);
+    let policy = if spinto_document || response.status().is_success() {
         content_security_policy(&nonce)
     } else {
         "frame-ancestors 'none'".to_owned()

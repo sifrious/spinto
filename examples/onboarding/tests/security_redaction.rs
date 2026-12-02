@@ -2,8 +2,7 @@
 //! Spinto has. No secret may appear in any of them, and markup in run data must stay text.
 //!
 //! The fixture test proves the secrets really are in the store, so the other tests can't pass by
-//! reading nothing. The page and MCP tests are ignored until Spinto's page handlers pass reader
-//! data and its MCP tools exist; run them with `-- --include-ignored`.
+//! reading nothing.
 
 use app::models::User;
 use laravel::context;
@@ -370,7 +369,6 @@ async fn the_reader_keeps_markup_as_data(_app: Application) -> laravel::Result<(
 }
 
 #[laravel::test(app = with_the_database_store)]
-#[ignore = "blocked until Spinto's page handlers pass reader data: src/dashboard/handlers render no props on main at b29ad7d"]
 async fn no_page_shows_a_secret(app: Application) -> laravel::Result<()> {
     let operator = User::factory().operator().create().await?;
     let run = leaky_run().await?;
@@ -429,14 +427,107 @@ async fn no_page_shows_a_secret(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The MCP tools return the same records as the reader. Spinto's MCP module is a stub on this
-/// branch, so this records what its tests must cover rather than guessing its API: every tool
-/// that returns a run, an entry, an error or a list, called for `leaky_run()`, checked with
-/// `assert_no_secrets`, plus a request without `SPINTO_MCP_TOKEN` refused before any read.
-#[laravel::test(app = with_the_database_store)]
-#[ignore = "blocked until the MCP module lands: src/mcp has no tools on main at b29ad7d"]
-async fn mcp_never_returns_a_secret(_app: Application) {
-    panic!("write against the MCP module's tools once they exist");
+const MCP_TOKEN: &str = "security-redaction-mcp-token-8d41";
+
+fn with_the_database_store_and_mcp() -> Application {
+    app::testing::configure()
+        .with_env("WORKFLOW_STORE", "database")
+        .with_env("SPINTO_MCP_TOKEN", MCP_TOKEN)
+        .create()
+}
+
+/// Calls one MCP tool over Spinto's HTTP endpoint and returns the JSON-RPC reply.
+async fn call_tool(app: &Application, name: &str, arguments: Value, token: Option<&str>) -> (u16, String) {
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": name,
+            "arguments": arguments,
+            "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientInfo": { "name": "security-tests", "version": "0" },
+                "io.modelcontextprotocol/clientCapabilities": {},
+            },
+        },
+    });
+    let mut request = app
+        .post("/spinto/mcp")
+        .header("host", "localhost")
+        .header("accept", "application/json, text/event-stream")
+        .header("content-type", "application/json")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/call")
+        .header("mcp-name", name)
+        .body(body.to_string());
+    if let Some(token) = token {
+        request = request.header("authorization", format!("Bearer {token}"));
+    }
+    let response = request.await;
+    (response.status().as_u16(), response.text())
+}
+
+/// Every MCP tool that returns runs, entries, errors or lists, called for `leaky_run()`, returns
+/// no fixture secret and no live markup, and a request without the token is refused before any read.
+#[laravel::test(app = with_the_database_store_and_mcp)]
+async fn mcp_never_returns_a_secret(app: Application) -> laravel::Result<()> {
+    let run = leaky_run().await?.to_string();
+
+    let (status, body) = call_tool(&app, "list_workflow_runs", json!({}), None).await;
+    assert_eq!(status, 401, "a request without the token is refused: {body}");
+    assert_no_secrets("the refused MCP request", &body);
+
+    let (status, body) = call_tool(
+        &app,
+        "inspect_workflow_run",
+        json!({ "run_id": run, "include": ["entries", "timeline", "graph", "payloads"] }),
+        Some(MCP_TOKEN),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_no_secrets("inspect_workflow_run", &body);
+    assert!(body.contains(&run), "inspect_workflow_run returned the run: {body}");
+
+    let reply: Value = serde_json::from_str(&body).expect("the MCP reply is JSON");
+    let entries: Vec<String> = reply["result"]["structuredContent"]["result"]["entries"]
+        .as_array()
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|entry| entry["id"].as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(!entries.is_empty(), "the leaky run has entries to inspect: {body}");
+    for entry in &entries {
+        let (status, body) = call_tool(
+            &app,
+            "inspect_workflow_step",
+            json!({ "run_id": run, "entry_id": entry }),
+            Some(MCP_TOKEN),
+        )
+        .await;
+        assert_eq!(status, 200, "{body}");
+        assert_no_secrets(&format!("inspect_workflow_step {entry}"), &body);
+    }
+
+    for (tool, arguments) in [
+        ("list_workflow_runs", json!({})),
+        ("list_workflow_failures", json!({})),
+        ("list_waiting_workflows", json!({})),
+        ("list_workflow_definitions", json!({})),
+        ("get_workflow_overview", json!({ "range": "all" })),
+        ("get_runtime_capabilities", json!({})),
+        ("search_workflows", json!({ "query": "checkout" })),
+        ("search_workflows", json!({ "query": "tok_live" })),
+    ] {
+        let (status, body) = call_tool(&app, tool, arguments, Some(MCP_TOKEN)).await;
+        assert_eq!(status, 200, "{tool}: {body}");
+        assert_no_secrets(tool, &body);
+    }
+
+    Ok(())
 }
 
 /// Whether a string equal to `needle` is anywhere in the JSON value.

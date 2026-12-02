@@ -36,7 +36,13 @@ fn assert_private(response: &laravel::testing::TestResponse) {
 async fn pages_are_private_and_run_only_spintos_own_scripts(app: Application) {
     for page in PAGES {
         let response = app.get(page).header(ACCESS_HEADER, "allow").await;
-        response.assert_ok();
+        // The run in `PAGES` doesn't exist, so its page is Spinto's own 404 page. It must be as
+        // private as every other page.
+        if page.starts_with("/spinto/runs/") {
+            response.assert_not_found();
+        } else {
+            response.assert_ok();
+        }
         assert_private(&response);
 
         let policy = response

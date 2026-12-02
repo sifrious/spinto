@@ -92,9 +92,9 @@ Every response from Spinto's routes carries, whatever its status:
 | `X-Frame-Options` | `DENY` | No other site can frame Spinto to trick an operator into clicking |
 | `X-Robots-Tag` | `noindex, nofollow` | Search engines never index a page that slipped past a gate |
 | `X-Content-Type-Options` | `nosniff` | Responses are only ever read as what they say they are |
-| `Content-Security-Policy` | See below. Refusals and error pages get `frame-ancestors 'none'` only | |
+| `Content-Security-Policy` | See below. Refusals and the host's error pages get `frame-ancestors 'none'` only | |
 
-Error pages come from the host's error handler, not from Spinto, so they get only the framing rule; the host's own policy applies to the rest of them.
+Every document Spinto renders gets the full policy, including its own pages for a run that doesn't exist (404) or a store it can't read (503). Error pages from the host's error handler get only the framing rule; the host's own policy applies to the rest of them.
 
 <a name="csp"></a>
 ### Content Security Policy and the nonce
