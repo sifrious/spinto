@@ -3,7 +3,7 @@
 # writes what each one did to <evidence-dir>/summary.json: `pass`, `fail`, `blocked` (something it needs is
 # missing) or `notRun` (you left it out). It never publishes, tags, pushes or deploys.
 #
-#   scripts/verify/release.sh <evidence-dir>
+#   scripts/verify/release.sh <evidence-dir>      a new folder each time: one that holds a run is refused
 #   ONLY="npm-ci frontend clippy" scripts/verify/release.sh <evidence-dir>
 #              runs the checks you name, so name what they need too; the others are `notRun`
 #
@@ -170,6 +170,7 @@ package() {
   ! grep -E '^(examples|tests|scripts|docs|node_modules|resources/js)/' <<< "$list"
 }
 
+check gate static scripts/verify/checks_test.sh
 check toolchain static toolchain
 check npm-ci static npm ci
 needing npm-ci frontend static npm run build
@@ -347,16 +348,12 @@ fi
 # --- A new application. `laravel-new` is one from `laravel new <name> --rust`, as a newcomer has.
 # `minimal-host` is a small one the script writes, which proves less and never stands in for the first.
 
+# What the run inside says. The minimal application leaves `laravel-new` out on purpose, and that's the only row it
+# may leave out. Any other one that's blocked or wasn't run stays that way here.
 fresh_host() (
-  out="$OUT/live/$1" code=0
-  ONLY="" APPLICATION="$1" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TARGET}" POSTGRES="$PG" scripts/verify/fresh-host.sh "$out" || code=$?
-  if grep -q '"status":"blocked"' "$out/checks.jsonl" && [ "$code" = 2 ]; then
-    python3 -I -c 'import json,sys; print(next(check["note"] for check in map(json.loads, open(sys.argv[1])) if check["status"] == "blocked"))' "$out/checks.jsonl"
-    exit 77
-  fi
-  # With APPLICATION=minimal, `laravel-new` is left out on purpose, and that's all an exit of 2 says here.
-  [ "$1 $code" = "minimal 2" ] && exit 0
-  exit "$code"
+  out="$OUT/live/$1"
+  ONLY="" APPLICATION="$1" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TARGET}" POSTGRES="$PG" scripts/verify/fresh-host.sh "$out"
+  if [ "$1" = minimal ]; then nested "$out" laravel-new; else nested "$out"; fi
 )
 needing "postgres frontend" laravel-new live fresh_host laravel-new
 needing "postgres frontend" minimal-host live fresh_host minimal

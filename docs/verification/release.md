@@ -6,6 +6,8 @@ One command runs every check a release of Spinto needs, on your machine, and wri
 scripts/verify/release.sh ~/spinto-evidence
 ```
 
+Name a new folder each time. The script refuses one that already holds a run, because a later run in it could hide an earlier failure.
+
 It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. It never publishes, tags, pushes or deploys.
 
 - [What it needs](#requirements)
@@ -33,6 +35,8 @@ Playwright's browser comes from `npx playwright install chromium`, and the `lara
 | `blocked` | Something it needs is missing or didn't pass. `note` says what |
 | `notRun` | You left it out with `ONLY` |
 
+`summary.json` has one `verdict`: `pass`, `fail` or `incomplete` (nothing failed, but something was blocked or left out). Until the run ends it says `unfinished`, so a run that was killed halfway never says `pass`. A check that has more than one row counts by its worst one: nothing recorded later undoes a failure, a block or a check that wasn't run. To try again, start again in a new folder.
+
 A check that couldn't run is never left out of the summary, and never counts as a pass. A browser test that finds nothing to look at gets a `blocked` row of its own, such as `app-left-out`. The script exits 0 when every check passed, 1 when one failed, and 2 when none failed but some didn't run.
 
 Every check also says what its evidence is worth:
@@ -56,6 +60,7 @@ ONLY="npm-ci frontend clippy" scripts/verify/release.sh ~/spinto-evidence
 
 | Check | What it does |
 | --- | --- |
+| `gate` | The recorder's own test, `scripts/verify/checks_test.sh`: a pass can't follow a failure, and a killed run leaves no verdict |
 | `toolchain` | Records the toolchain and lockfiles, and fails when the [compatibility table](../compatibility/laravel-rust.md#supported-versions) doesn't list the locked `laravel-rust` |
 | `npm-ci`, `frontend`, `types`, `vitest` | Installs the locked packages, builds the frontend, checks its types and runs its tests |
 | `fmt`, `clippy`, `build`, `test` | Formatting, lints as errors, the workspace, and `cargo test --workspace` |
