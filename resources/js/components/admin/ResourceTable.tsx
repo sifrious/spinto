@@ -73,9 +73,11 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
     };
 
     return (
-        <div className={cn('min-w-0', className)} data-resource={table.resource}>
+        // Positioned, so screen-reader-only text in a cell scrolled out of view stays inside the table's scroll area
+        // instead of widening the page.
+        <div className={cn('relative min-w-0', className)} data-resource={table.resource}>
             <Table
-                className="max-sm:hidden"
+                className="relative max-sm:hidden"
                 containerClassName={cn('max-sm:hidden', sticky && 'sm:max-h-[max(24rem,calc(100dvh-17rem))]')}
                 bleed
             >

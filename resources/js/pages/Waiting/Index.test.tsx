@@ -22,14 +22,34 @@ describe('Waiting', () => {
         const [, sleeping, awaiting, retry] = within(table).getAllByRole('row');
 
         expect(within(sleeping!).getByText('cool_off')).toBeTruthy();
-        expect(within(sleeping!).getByText(/^scheduled in/)).toBeTruthy();
+        expect(within(sleeping!).getByText('wakes in 4 minutes')).toBeTruthy();
+        expect(within(sleeping!).getByText('scheduled')).toBeTruthy();
 
         expect(within(awaiting!).getByText('manager_approval')).toBeTruthy();
         expect(within(awaiting!).getByText(/not resumed yet/)).toBeTruthy();
 
         expect(within(retry!).getByText('charge_card')).toBeTruthy();
         expect(within(retry!).getByText(/after 2 tries/)).toBeTruthy();
-        expect(within(retry!).getByText(/^scheduled in/)).toBeTruthy();
+        expect(within(retry!).getByText('next try in 30 seconds')).toBeTruthy();
+    });
+
+    it('marks a planned time that passed without the store recording it as overdue', () => {
+        renderPage(
+            'Waiting/Index',
+            WaitingIndex,
+            {
+                table: waitingTable,
+                filters: noFilters,
+                pollSeconds: 0,
+                rows: { state: 'ok', value: { items: [{ ...sleepingRun, wakeAt: { state: 'value', value: '2026-12-01T11:55:00Z' } }], perPage: 25, nextCursor: null, total: { state: 'value', value: 1 } } },
+            },
+            '/spinto/waiting',
+        );
+
+        const table = screen.getByRole('table', { name: 'Waiting runs, newest first' });
+
+        expect(within(table).getByText('wake was due 5 minutes ago')).toBeTruthy();
+        expect(within(table).getByRole('button', { name: 'overdue' })).toBeTruthy();
     });
 
     it('says when nothing is waiting', () => {

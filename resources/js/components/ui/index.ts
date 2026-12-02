@@ -5,7 +5,7 @@ export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { CopyButton, Identifier, Mono, shorten, type IdentifierProps } from './Identifier';
 export { isKnown, KnownValue, knownValue, type KnownValueProps } from './KnownValue';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
-export { RelativeTime, ScheduledTime, type RelativeTimeProps } from './RelativeTime';
+export { RelativeTime, ScheduledTime, type RelativeTimeProps, type ScheduledTimeProps } from './RelativeTime';
 export { StatCard, StatCardSkeleton, type StatCardProps } from './StatCard';
 export { StatusBadge, type StatusBadgeProps } from './StatusBadge';
 export { StatusCounts } from './StatusCounts';

@@ -9,7 +9,7 @@ export default function WaitingIndex(props: ListPageProps) {
         <ResourceList
             props={props}
             title="Waiting"
-            description="Unfinished runs no worker is running right now: queued, sleeping, waiting for a resume, or waiting to try a failed step again. Times the runtime has planned are marked scheduled until the store records them."
+            description="Unfinished runs no worker is running right now: queued, sleeping, waiting for a resume, or waiting to try a failed step again. A time the runtime has planned is marked scheduled, or overdue once it passes without the store recording it."
             noun="waiting runs"
             caption="Waiting runs, newest first"
             searchPlaceholder="Run ID prefix or attribute value"
@@ -45,7 +45,7 @@ function WaitingFor({ run }: { run: RunSummary }) {
                             )}
                         </>
                     }
-                    when={wake ? <>not resumed yet · times out <ScheduledTime value={wake} /></> : 'not resumed yet · no timeout'}
+                    when={wake ? <>not resumed yet · <ScheduledTime value={wake} future="times out" past="timeout was due" /></> : 'not resumed yet · no timeout'}
                 />
             );
         }
@@ -54,7 +54,7 @@ function WaitingFor({ run }: { run: RunSummary }) {
             return (
                 <Reason
                     what={<>Sleeping{entry && <> in <Mono className="text-zinc-900 dark:text-white">{entry.name}</Mono></>}</>}
-                    when={wake ? <>wakes <ScheduledTime value={wake} /></> : 'the store has no wake time'}
+                    when={wake ? <ScheduledTime value={wake} future="wakes" past="wake was due" /> : 'the store has no wake time'}
                 />
             );
 
@@ -67,25 +67,25 @@ function WaitingFor({ run }: { run: RunSummary }) {
                             {tries !== null && <span className="text-zinc-500 dark:text-zinc-400"> after {tries === 1 ? '1 try' : `${tries} tries`}</span>}
                         </>
                     }
-                    when={wake ? <>next try <ScheduledTime value={wake} /></> : 'the store has no retry time'}
+                    when={wake ? <ScheduledTime value={wake} future="next try" past="next try was due" /> : 'the store has no retry time'}
                 />
             );
 
         case 'queued':
-            return <Reason what="Its next advance, on the queue" when={wake ? <ScheduledTime value={wake} /> : 'due now'} />;
+            return <Reason what="Its next advance, on the queue" when={wake ? <ScheduledTime value={wake} future="due" past="was due" /> : 'due now'} />;
 
         case 'running':
             return <Reason what="Nothing: a worker holds it" when={null} />;
 
         default:
-            return <Reason what="Something the pending entry doesn’t say" when={wake ? <ScheduledTime value={wake} /> : null} />;
+            return <Reason what="Something the pending entry doesn’t say" when={wake ? <ScheduledTime value={wake} future="wakes" past="wake was due" /> : null} />;
     }
 }
 
 function Reason({ what, when }: { what: ReactNode; when: ReactNode }) {
     return (
-        <span className="flex min-w-0 flex-col">
-            <span className="truncate text-zinc-700 dark:text-zinc-200">{what}</span>
+        <span className="flex max-w-[26rem] min-w-56 flex-col whitespace-normal">
+            <span className="text-zinc-700 dark:text-zinc-200">{what}</span>
             {when && <span className="text-xs text-zinc-500 dark:text-zinc-400">{when}</span>}
         </span>
     );

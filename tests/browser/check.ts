@@ -26,6 +26,11 @@ export async function capture(page: Page, name: string, testInfo: TestInfo) {
 
     // Let deferred props, fonts and the changed-row flash settle.
     await page.waitForLoadState('networkidle');
+
+    // Wide tables scroll inside their box; the page itself never scrolls sideways.
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
+
     await page.screenshot({ path: join(evidence, `${name}.png`), fullPage: true });
 
     const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).analyze();

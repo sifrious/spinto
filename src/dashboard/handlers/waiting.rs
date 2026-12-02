@@ -27,7 +27,6 @@ pub async fn index(Query(query): Query<ListQuery>) -> Page {
                 ColumnKind::Timestamp,
                 Some("md"),
             ),
-            column("createdAt", "Started", ColumnKind::Timestamp, Some("lg")),
         ],
         vec![
             list::search_filter(&filters),

@@ -113,7 +113,7 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
                     {overview.recentFailures.length > 0 ? (
                         <ResourceTable table={failuresTable} rows={overview.recentFailures} caption="Recent failures" sticky={false} />
                     ) : (
-                        <EmptyState heading="No failed runs" body={failuresTable.emptyState.body} />
+                        <EmptyState heading="No failed runs" body={failuresTable.emptyState.body} className="py-8" />
                     )}
                 </Box>
             </Section>
@@ -123,7 +123,7 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
                     {overview.recentRuns.length > 0 ? (
                         <ResourceTable table={runsTable} rows={overview.recentRuns} caption="Recent runs" sticky={false} />
                     ) : (
-                        <EmptyState heading={runsTable.emptyState.heading} body={runsTable.emptyState.body} />
+                        <EmptyState heading={runsTable.emptyState.heading} body={runsTable.emptyState.body} className="py-8" />
                     )}
                 </Box>
             </Section>
@@ -133,7 +133,7 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
                     {overview.workflows.length > 0 ? (
                         <WorkflowTotalsTable workflows={overview.workflows} panel={panel} />
                     ) : (
-                        <EmptyState heading="No workflows in this range" body="Runs appear here once the store records them." />
+                        <EmptyState heading="No workflows in this range" body="Runs appear here once the store records them." className="py-8" />
                     )}
                 </Box>
             </Section>
@@ -215,7 +215,7 @@ function WorkflowTotalsTable({ workflows, panel }: { workflows: WorkflowTotals[]
     const statuses = [...statusOrder.filter((status) => present.has(status)), ...[...present].filter((status) => !statusOrder.includes(status)).sort()];
 
     return (
-        <Table bleed>
+        <Table bleed className="relative">
             <caption className="sr-only">Runs of each workflow, by status</caption>
             <Table.Columns>
                 <Table.Column scope="col" className="py-2.5 text-xs font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
