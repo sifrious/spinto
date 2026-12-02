@@ -33,7 +33,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 |----|-----|-------------|
 | R20 | E | When a developer opens the queues page, the system shows each configured queue connection with its current pending, delayed and reserved counts and the age of its oldest pending job, marked approximate where the driver estimates them, and "not reported by this driver" where it can't. |
 | R21 | E | When a developer lists failed jobs, the system shows each failed job's name, queue, failure time and redacted first error line, or a link to where the hosting platform keeps them. |
-| R22 | E | When a developer opens a batch, the system shows its total, pending, failed and finished job counts and its state. |
+| R22 | E | When a developer opens a batch, the system shows its total, pending, failed and processed job counts and its state. |
 | R23 | E | When a job attempt finishes after Spinto was installed, the system later shows that attempt in the job history with its outcome and duration. |
 | R24 | E | When a developer asks for throughput or duration over a time window, the system computes it from recorded attempts and states the window and what was counted. |
 | R25 | E | When a job advanced a workflow run, the system links the job attempt and the run in both directions. |
