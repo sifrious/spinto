@@ -20,8 +20,8 @@ pub async fn index(Query(query): Query<ListQuery>) -> Page {
             column("workflow", "Workflow", ColumnKind::Text, None),
             column("failure", "Error", ColumnKind::Error, None),
             column("currentEntry", "Failed in", ColumnKind::Entry, Some("md")),
-            column("tries", "Tries", ColumnKind::Count, Some("lg")),
-            column("createdAt", "Started", ColumnKind::Timestamp, Some("lg")),
+            column("tries", "Tries", ColumnKind::Count, Some("2xl")),
+            column("createdAt", "Started", ColumnKind::Timestamp, Some("2xl")),
             column("finishedAt", "Failed", ColumnKind::Timestamp, Some("sm")),
         ],
         vec![
