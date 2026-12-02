@@ -84,7 +84,7 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                         {attributes.map(([name, value]) => (
                             <li key={name}>
                                 <Badge size="sm" color="zinc">
-                                    <span className="text-zinc-500 dark:text-zinc-400">{name}</span>
+                                    <span className="text-zinc-600 dark:text-zinc-300">{name}</span>
                                     <span className="ms-1 font-mono">{value}</span>
                                 </Badge>
                             </li>

@@ -133,8 +133,20 @@ impl ReadError {
     /// Why a read of the queue's tables failed. A filter Spinto refused reads as it does for runs;
     /// any other failure is the database's, whose text goes to the log only.
     pub fn queue(what: &str, error: &laravel::Error) -> Self {
-        if error.downcast_ref::<ReaderError>().is_some() {
-            return Self::new(what, error);
+        match error.downcast_ref::<ReaderError>() {
+            // The reader's text echoes the query string, so it stays out of the props.
+            Some(ReaderError::InvalidFilter(_)) => {
+                return Self {
+                    kind: "invalidFilter",
+                    title: "Spinto can't use this filter".to_owned(),
+                    hint: "Change the filter or clear it. A page cursor is the last ID the page \
+                           before it showed; the list's own links set it."
+                        .to_owned(),
+                    missing: Vec::new(),
+                };
+            }
+            Some(_) => return Self::new(what, error),
+            None => {}
         }
 
         let title = format!("Spinto couldn't read {what}");
@@ -443,6 +455,20 @@ mod tests {
 
         assert!(json.contains("\"invalidFilter\""));
         assert!(!json.contains("<script>"), "{json}");
+    }
+
+    #[test]
+    fn a_refused_queue_cursor_says_what_a_cursor_is_without_echoing_it() {
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::UNPROCESSABLE_ENTITY,
+            ReaderError::InvalidFilter("the cursor `<b>zz</b>` isn't a failed job's `id`".into()),
+        );
+        let json = serde_json::to_string(&ReadError::queue("failed jobs", &error)).unwrap();
+
+        assert!(json.contains("\"invalidFilter\""));
+        assert!(json.contains("page cursor"));
+        assert!(!json.contains("Time ranges"));
+        assert!(!json.contains("<b>"), "{json}");
     }
 
     #[test]

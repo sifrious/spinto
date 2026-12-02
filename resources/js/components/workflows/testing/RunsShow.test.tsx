@@ -125,7 +125,10 @@ describe('a completed run', () => {
         expect(nodes).toContain('run:end');
         expect(nodes).not.toContain('run:frontier');
         expect(node('step:create billing profile')!.style.left).toBe(node('step:reserve subdomain')!.style.left);
-        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 15.1s');
+        // The node's name is its visible text, in order, with the kind and try count spelled out.
+        // The name is the node's own text, with the kind and try count spelled out. Each part is its own element, so
+        // a space can come before a comma; speech ignores it.
+        expect(screen.getByRole('button', { name: /^step, provision workspace ?, Completed ?, 3 tries ?, 15\.1s$/ })).toBe(node('step:provision workspace'));
     });
 
     it('lists the timeline with machine-readable times and duration captions, and no invented gaps', () => {

@@ -150,7 +150,7 @@ export function queueGroups(queues: QueueCapabilities): CapabilityGroup[] {
                     source: 'OTEL_EXPORTER_OTLP_*',
                     ...(queues.tracing.state === 'value'
                         ? { status: 'supported' as const, detail: queues.tracing.value }
-                        : flag(queues.tracing as Known<boolean>, '', 'Spinto shows the boundaries it observed, without trace links.')),
+                        : flag(queues.tracing as Known<boolean>, '', 'Spinto shows no trace IDs or trace links.')),
                 }),
             ],
         },
