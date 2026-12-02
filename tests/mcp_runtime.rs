@@ -341,6 +341,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         json!({ "run_id": approved, "entry_id": "step:no such step" }),
     );
     assert_eq!(result["isError"], true);
+    assert_eq!(structured(&result)["error"]["kind"], "notFound");
 
     // The default answer leaves payloads, the timeline and the graph out, and says so.
     let result = stdio.call("spinto_get_run", json!({ "run_id": rejected }));
@@ -360,6 +361,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         json!({ "run_id": "01000000-0000-7000-8000-000000000000" }),
     );
     assert_eq!(result["isError"], true);
+    assert_eq!(structured(&result)["error"]["kind"], "notFound");
 
     // Lists: the waiting run is on the Waiting page with its token; filters reach the reader.
     let result = stdio.call("spinto_list_waiting", json!({ "limit": 100 }));

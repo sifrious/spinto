@@ -184,12 +184,17 @@ impl Answer {
     }
 
     fn into_result(self, tool: &str) -> CallToolResult {
-        let structured = json!({
+        let mut structured = json!({
             "contractVersion": CONTRACT_VERSION,
             "tool": tool,
             "provenance": self.provenance,
             "result": self.result,
         });
+
+        // Every error result has an `error.kind`, so an agent checks one field.
+        if self.not_found {
+            structured["error"] = json!({ "kind": "notFound", "message": self.text });
+        }
 
         // The JSON goes in a second text block too, as the specification recommends for clients
         // that read only `content`.
