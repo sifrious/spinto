@@ -45,7 +45,10 @@ pub async fn approve(
     console: &mut Console,
 ) -> laravel::Result<u8> {
     let decision = if reject {
-        Approval::Rejected { by: "demo".into(), reason: "failed the demo's checks".into() }
+        Approval::Rejected {
+            by: "demo".into(),
+            reason: "failed the demo's checks".into(),
+        }
     } else {
         Approval::Approved { by: "demo".into() }
     };

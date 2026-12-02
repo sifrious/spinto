@@ -65,6 +65,12 @@ fn secret_keys_match_anywhere_in_the_name_and_in_any_case() {
         "cvc2",
         "iban",
         "ssn",
+        "userSSN",
+        "cardNumber",
+        "x-auth",
+        "oauth",
+        "sessionid",
+        "authkey",
     ] {
         assert!(policy.is_secret_key(key), "{key} is secret");
     }
@@ -76,6 +82,11 @@ fn secret_keys_match_anywhere_in_the_name_and_in_any_case() {
         "monkey",
         "subdomain",
         "account_id",
+        "author",
+        "discard",
+        "classname",
+        "possession",
+        "lessons",
     ] {
         assert!(!policy.is_secret_key(key), "{key} isn't secret");
     }

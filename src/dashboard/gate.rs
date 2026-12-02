@@ -37,7 +37,11 @@ impl SpintoGate {
 
 /// Refuses every request the host's gate doesn't allow, before any workflow data is read.
 #[middleware]
-pub async fn authorize_spinto(gate: Inject<SpintoGate>, request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn authorize_spinto(
+    gate: Inject<SpintoGate>,
+    request: Request,
+    next: Next,
+) -> laravel::Result<Response> {
     if !gate.allows(&request).await? {
         laravel::abort!(403);
     }
