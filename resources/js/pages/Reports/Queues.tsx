@@ -1,6 +1,6 @@
 import { Text } from '@fluxui-dev/react';
 import { usePage } from '@inertiajs/react';
-import type { Report, SharedProps, Table } from '../../contracts/spinto';
+import type { FailedJob, Report, SharedProps, Table } from '../../contracts/spinto';
 import { MoreRows, ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';
 import { ReportLayout } from '../../components/export/ReportLayout';
 import { PAYLOADS } from '../../components/export/sections';
@@ -71,17 +71,15 @@ export default function QueuesReport({ report, tables }: QueuesReportProps) {
                     id="payloads"
                     title="Failed job payloads"
                     description="Each failed job’s payload after the payload policy. Context values are never included, and hidden context isn’t named."
+                    // The first payload prints on the heading's page; each payload keeps its title with its value.
+                    lead={page.items.length > 0 ? <JobPayload job={page.items[0]!} /> : <Text size="sm">No failed jobs, so no payloads.</Text>}
                 >
-                    {page.items.length > 0 ? (
+                    {page.items.length > 1 && (
                         <div className="space-y-6">
-                            {page.items.map((job) => (
-                                <div key={job.id} className="rounded-xl border border-zinc-200 p-5" data-job-payload={job.id}>
-                                    <PayloadInspector title={`${job.name.state === 'value' ? job.name.value : 'Unnamed job'} · ${job.jobId}`} payload={job.payload} />
-                                </div>
+                            {page.items.slice(1).map((job) => (
+                                <JobPayload key={job.id} job={job} />
                             ))}
                         </div>
-                    ) : (
-                        <Text size="sm">No failed jobs, so no payloads.</Text>
                     )}
                 </ReportSection>
             )}
@@ -93,6 +91,15 @@ export default function QueuesReport({ report, tables }: QueuesReportProps) {
                 </ReportSection>
             )}
         </ReportDocument>
+    );
+}
+
+/** A failed job's payload, its title kept with its value on one page when it fits. */
+function JobPayload({ job }: { job: FailedJob }) {
+    return (
+        <div className="break-inside-avoid rounded-xl border border-zinc-200 p-5" data-job-payload={job.id}>
+            <PayloadInspector title={`${job.name.state === 'value' ? job.name.value : 'Unnamed job'} · ${job.jobId}`} payload={job.payload} />
+        </div>
     );
 }
 

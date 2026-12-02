@@ -5,9 +5,10 @@ import type { ReactNode } from 'react';
 import type { Paginated, Report, Table } from '../../contracts/spinto';
 import { BrandMark } from '../../layouts/AppShell';
 import { ResourceTable, TableSection, valueAt } from '../admin';
-import { KnownValue, Time, formatLocal, formatUtc, isKnown } from '../ui';
+import { KnownValue, formatDateTime, formatLocal, formatUtc, isKnown } from '../ui';
 import { cn } from '../ui/cn';
 import { sources } from '../workflows/inspector/EvidencePanel';
+import { PayloadsOpen } from '../workflows/inspector/PayloadInspector';
 
 const number = new Intl.NumberFormat('en');
 
@@ -56,7 +57,10 @@ export function ReportDocument({ report, back, children }: { report: Report; bac
                 data-report-page={wide ? 'landscape' : 'portrait'}
             >
                 <ReportHeader report={report} />
-                <div className="mt-10 space-y-10">{children}</div>
+                {/* Tighter on paper, so a list starts on the page with the summary above it. */}
+                <div className="mt-10 space-y-10 print:mt-8 print:space-y-8">
+                    <PayloadsOpen value>{children}</PayloadsOpen>
+                </div>
             </main>
         </>
     );
@@ -255,12 +259,31 @@ export function absoluteTimes<Row extends object>(table: Table): Partial<Record<
                 (row: Row) => {
                     const value = valueAt(row, column.key);
 
-                    if (typeof value === 'string') return <Time value={value} format="date" />;
-                    if (isKnown(value)) return <KnownValue value={value}>{(at) => <Time value={at as string} format="date" />}</KnownValue>;
+                    if (typeof value === 'string') return <TableTime value={value} />;
+                    if (isKnown(value)) return <KnownValue value={value}>{(at) => <TableTime value={at as string} />}</KnownValue>;
 
                     return <KnownValue value={{ state: 'none' }} />;
                 },
             ]),
+    );
+}
+
+/**
+ * A time in a report's table: its date and its clock each kept on one line, so a narrow column breaks between them
+ * rather than inside the date, and a row stays two lines tall.
+ */
+function TableTime({ value }: { value: string }) {
+    const at = Date.parse(value);
+
+    if (Number.isNaN(at)) return value;
+
+    const text = formatDateTime(at);
+    const clock = text.lastIndexOf(' ');
+
+    return (
+        <time dateTime={new Date(at).toISOString()} className="tabular-nums">
+            <span className="whitespace-nowrap">{text.slice(0, clock)}</span> <span className="whitespace-nowrap">{text.slice(clock + 1)}</span>
+        </time>
     );
 }
 

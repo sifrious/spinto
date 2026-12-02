@@ -1,6 +1,6 @@
 import { Button, Callout, Tooltip } from '@fluxui-dev/react';
 import { ChevronRightIcon, LockClosedIcon } from '@fluxui-dev/react/icons';
-import { useMemo, useState } from 'react';
+import { createContext, use, useMemo, useState } from 'react';
 import type { Payload, RedactedJson } from '../../../contracts/spinto';
 import { CopyButton, KnownValue, formatBytes, type KnownLabels } from '../../ui';
 import { type JsonNode, buildTree, containerPointers, initiallyOpen, summary } from './jsonTree';
@@ -15,6 +15,9 @@ const scalarStyles: Record<string, string> = {
     boolean: 'text-violet-700 dark:text-violet-300',
     null: 'text-violet-700 dark:text-violet-300',
 };
+
+/** Whether payloads start with every level open, as a report's do: paper has nothing to expand. */
+export const PayloadsOpen = createContext(false);
 
 /**
  * A stored JSON value after the payload policy: a collapsible, monospaced tree with redacted values
@@ -39,7 +42,8 @@ export function PayloadInspector({ title, payload, labels }: { title: string; pa
 function PayloadTree({ title, value }: { title: string; value: RedactedJson }) {
     const tree = useMemo(() => buildTree(value.json, value.redactedPaths), [value]);
     const all = useMemo(() => containerPointers(tree), [tree]);
-    const [open, setOpen] = useState(() => initiallyOpen(tree));
+    const everyLevel = use(PayloadsOpen);
+    const [open, setOpen] = useState(() => (everyLevel ? new Set(all) : initiallyOpen(tree)));
     const shown = useMemo(() => JSON.stringify(value.json, null, 2), [value]);
     const redactions = value.redactedPaths.length;
 

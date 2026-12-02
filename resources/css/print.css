@@ -73,6 +73,11 @@
     overflow-wrap: break-word;
 }
 
+/* A column heading stays on one line, as short as the row it heads. */
+[data-report] [data-flux-table] th {
+    white-space: nowrap;
+}
+
 /*
  * Paper has no hover and nothing to expand, so a report never ends text in "…": text the dashboard truncates wraps
  * instead, and an identifier prints whole, from the full value it already carries for screen readers.
@@ -98,6 +103,11 @@
 
 [data-report] [data-flux-table] [data-identifier] {
     min-width: 19ch;
+}
+
+/* On screen, the ID's copy button keeps its size however narrow the column; on paper it doesn't print. */
+[data-report] [data-flux-table] [data-identifier] > [data-flux-button] {
+    flex-shrink: 0;
 }
 
 [data-report] [data-flux-table] [data-error] {
@@ -184,6 +194,24 @@
     [data-report] h3,
     [data-report] :is(h1, h2, h3) + [data-flux-text] {
         break-after: avoid;
+    }
+
+    /*
+     * A payload prints whole, every level open: its lines wrap instead of scrolling sideways, and it continues on the
+     * next page line by line, so its title and first lines share a page. A scroll box would print as one block.
+     */
+    [data-report] [data-json-tree] {
+        overflow: visible;
+    }
+
+    /* A payload's title and size stay with its value: one that fits a page moves to the next page whole. */
+    [data-report] section:has(> [data-json-tree]) {
+        break-inside: avoid;
+    }
+
+    [data-report] [data-json-tree] .whitespace-nowrap {
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 
     /* Buttons do nothing on paper: copying, expanding, opening Cloud. What they act on still prints. */
