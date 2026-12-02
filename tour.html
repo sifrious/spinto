@@ -1,0 +1,205 @@
+---
+layout: null
+permalink: /tour/
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tour · Spinto</title>
+  <meta name="description" content="Fifteen clips of Spinto showing real runs of the example onboarding application: live run pages, retries, waits, a killed worker, checks, a phone and an agent reading a run.">
+  <meta name="color-scheme" content="light dark">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Spinto tour">
+  <meta property="og:description" content="Fifteen real runs, recorded as they happened.">
+  <meta property="og:url" content="https://spinto.dev/tour/">
+  <meta property="og:image" content="https://spinto.dev/assets/img/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|jetbrains-mono:400,500&display=swap">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script>
+    // Clips load only once they're on screen: take autoplay off each video as it's parsed. site.js plays them.
+    new MutationObserver(function (records) {
+      records.forEach(function (record) {
+        record.addedNodes.forEach(function (node) { if (node.nodeName === 'VIDEO') node.removeAttribute('autoplay'); });
+      });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+  </script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="page">
+    <header class="site-header">
+      <div class="left">
+        <a class="brand" href="../" aria-label="Spinto home">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path class="ink" d="M8 16h8.5" stroke-width="2"/><path class="ink" d="M20 16h3" stroke-width="2" stroke-dasharray="2 2"/><circle class="fill" cx="8" cy="16" r="3.5"/><circle class="fill" cx="16.5" cy="16" r="3.5"/><circle class="ink" cx="25.5" cy="16" r="3" fill="none" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
+          Spinto
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="../docs/">Docs</a>
+          <a href="./" aria-current="page">Tour</a>
+          <a href="https://github.com/sifrious/spinto">GitHub</a>
+        </nav>
+      </div>
+      <a class="button primary small" href="https://github.com/sifrious/spinto">View on GitHub <span aria-hidden="true">›</span></a>
+    </header>
+
+    <main id="main">
+      <section class="page-intro" aria-labelledby="tour-title">
+        <p class="eyebrow">Tour</p>
+        <h1 id="tour-title">Fifteen real runs, recorded as they happened.</h1>
+        <p>Every clip records the example onboarding application with a real queue worker and a real Postgres store. Clips with long waits are sped up, and say by how much.</p>
+        <p class="note">The clips are still being recorded. Until each one is ready, its slot shows a still from the development build.</p>
+      </section>
+
+      <div class="clips">
+        <figure class="clip" id="run-live" data-clip="run-live" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/hero-light.png" data-poster-dark="../assets/img/hero-dark.png">
+              <source src="../assets/clips/run-live.mp4" type="video/mp4">
+              <source src="../assets/clips/run-live.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">01</span><span><span class="title">The run page, live</span><span class="text">An approval arrives, a step retries twice, a sleep wakes, the run completes.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="graph-select" data-clip="graph-select" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/graph-light.png" data-poster-dark="../assets/img/graph-dark.png">
+              <source src="../assets/clips/graph-select.mp4" type="video/mp4">
+              <source src="../assets/clips/graph-select.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">02</span><span><span class="title">Click a step, see all of it</span><span class="text">The timeline row and the inspector follow the graph.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="list-view" data-clip="list-view" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/graph-light.png" data-poster-dark="../assets/img/graph-dark.png">
+              <source src="../assets/clips/list-view.mp4" type="video/mp4">
+              <source src="../assets/clips/list-view.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">03</span><span><span class="title">Graph or list</span><span class="text">The same entries, as a graph or as a list.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="wait-resume" data-clip="wait-resume" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/wait-light.png" data-poster-dark="../assets/img/wait-dark.png">
+              <source src="../assets/clips/wait-resume.mp4" type="video/mp4">
+              <source src="../assets/clips/wait-resume.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">04</span><span><span class="title">Scheduled versus happened</span><span class="text">Resumed fills in only when the store records it.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="retry" data-clip="retry" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/retry-light.png" class="light-only">
+              <source src="../assets/clips/retry.mp4" type="video/mp4">
+              <source src="../assets/clips/retry.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">05</span><span><span class="title">A retry, then success</span><span class="text">A 503 twice, then try 3 succeeds.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="sleep" data-clip="sleep" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/retry-light.png" class="light-only">
+              <source src="../assets/clips/sleep.mp4" type="video/mp4">
+              <source src="../assets/clips/sleep.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">06</span><span><span class="title">A durable sleep</span><span class="text">The scheduled wake time, then the wake.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="reject-path" data-clip="reject-path" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/graph-light.png" data-poster-dark="../assets/img/graph-dark.png">
+              <source src="../assets/clips/reject-path.mp4" type="video/mp4">
+              <source src="../assets/clips/reject-path.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">07</span><span><span class="title">The other branch</span><span class="text">A rejected customer takes the rejection path.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="worker-kill" data-clip="worker-kill" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/gap-light.png" class="light-only">
+              <source src="../assets/clips/worker-kill.mp4" type="video/mp4">
+              <source src="../assets/clips/worker-kill.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">08</span><span><span class="title">Kill the worker</span><span class="text">SIGKILL mid-step. A second worker finishes the run.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="checks" data-clip="checks" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/run-light.png" data-poster-dark="../assets/img/run-dark.png">
+              <source src="../assets/clips/checks.mp4" type="video/mp4">
+              <source src="../assets/clips/checks.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">09</span><span><span class="title">Completed, with a failing check</span><span class="text">The run finished. One expected behavior didn't hold.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="failure-retry" data-clip="failure-retry" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/hero-light.png" data-poster-dark="../assets/img/hero-dark.png">
+              <source src="../assets/clips/failure-retry.mp4" type="video/mp4">
+              <source src="../assets/clips/failure-retry.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">10</span><span><span class="title">Fail, fix, retry</span><span class="text">A failed run, reinstated and retried to completion.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="runs-filter" data-clip="runs-filter" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/hero-light.png" data-poster-dark="../assets/img/hero-dark.png">
+              <source src="../assets/clips/runs-filter.mp4" type="video/mp4">
+              <source src="../assets/clips/runs-filter.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">11</span><span><span class="title">Filter runs</span><span class="text">By status, in the address bar so it can be shared.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="waiting-list" data-clip="waiting-list" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/wait-light.png" data-poster-dark="../assets/img/wait-dark.png">
+              <source src="../assets/clips/waiting-list.mp4" type="video/mp4">
+              <source src="../assets/clips/waiting-list.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">12</span><span><span class="title">Who's waiting</span><span class="text">An approved run leaves the waiting list on its own.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="overview" data-clip="overview" data-speed="">
+          <div class="thumb media cover">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/hero-light.png" data-poster-dark="../assets/img/hero-dark.png">
+              <source src="../assets/clips/overview.mp4" type="video/mp4">
+              <source src="../assets/clips/overview.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">13</span><span><span class="title">The overview</span><span class="text">Switch the range and the counts follow.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="phone" data-clip="phone" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/phone-light.png" data-poster-dark="../assets/img/phone-dark.png">
+              <source src="../assets/clips/phone.mp4" type="video/mp4">
+              <source src="../assets/clips/phone.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">14</span><span><span class="title">On a phone</span><span class="text">Runs, a run, a step in a bottom sheet.</span></span></figcaption>
+        </figure>
+        <figure class="clip" id="mcp" data-clip="mcp" data-speed="">
+          <div class="thumb media">
+            <video autoplay muted loop playsinline preload="none" poster="../assets/img/run-light.png" data-poster-dark="../assets/img/run-dark.png">
+              <source src="../assets/clips/mcp.mp4" type="video/mp4">
+              <source src="../assets/clips/mcp.webm" type="video/webm">
+            </video>
+          </div>
+          <figcaption><span class="n">15</span><span><span class="title">An agent reads a run</span><span class="text">The MCP Inspector calls the read-only tools.</span></span></figcaption>
+        </figure>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
+      <p><a href="https://github.com/sifrious/spinto/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/sifrious/spinto">GitHub</a></p>
+    </footer>
+  </div>
+</body>
+</html>
