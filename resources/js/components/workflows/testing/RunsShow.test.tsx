@@ -1,9 +1,9 @@
 import type { ReloadOptions } from '@inertiajs/core';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RunDetail } from '../../contracts/spinto';
-import { completedRun, retryingRun, waitingRun } from '../../components/workflows/testing/fixtures';
-import RunsShow, { type RunsShowProps } from './Show';
+import type { RunDetail } from '../../../contracts/spinto';
+import { completedRun, retryingRun, waitingRun } from './fixtures';
+import RunsShow, { type RunsShowProps } from '../../../pages/Runs/Show';
 
 const inertia = vi.hoisted(() => ({
     start: vi.fn(),
