@@ -100,6 +100,12 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | staleness | now minus the last successful refresh | R17 |
 | report | the records one page shows for the chosen filters, cut to the chosen sections, with the filters, the read time and the omitted sections attached | R80, R81 |
 | visualization image | a standalone SVG drawn from the same layout the page uses (graph columns and lanes, timeline rows, attempt tree), and a PNG rasterized from it in the browser | R82 |
+| evidence class | for each drawn value, from its provenance source and its `Known` state | R91 |
+| replay frame | each entry's state at a moment, from the timeline events at or before it | R90 |
+| observed shape | the chosen runs' graphs joined by entry id, with how many runs reached each entry and took each edge | R92 |
+| run comparison | two runs' entries matched by id: in both and alike, in both and different (status or tries), or in one only | R93 |
+| run groups | runs by status, or failed runs by workflow, failing entry and redacted first error line; the newest past the draw limit | R94 |
+| behavior matrix | each run's results for its workflow's declared behaviors; a missing result is not evaluated | R95 |
 
 ## Constraints
 - C1: Spinto never writes to any external state source.
@@ -115,3 +121,4 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C11: Spinto never replaces the host's trace exporter and never reads the runtime's private cache keys.
 - C12: Recording an observation never fails or noticeably slows the job that produced it.
 - C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.
+- C14: A view draws a value as recorded only when its source recorded it, and an illustration says it is an illustration wherever it appears.

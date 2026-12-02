@@ -72,6 +72,18 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | R82 | E | When a developer exports a visualization (a run's workflow graph, its execution timeline, or its attempt tree), the system gives it as an image file, and the printable report includes it. |
 | R83 | A | The printable document is a print-styled page in the dashboard's own design, on US Letter paper, which the browser saves as PDF (owner, 2 Dec: "the pdfs should use the designs from ui but be beautiful and letter sized"). |
 
+### Visualizations
+| ID | E/A | Requirement |
+|----|-----|-------------|
+| R90 | E | When a developer replays a run, the system shows its graph and its entries' times as they stood at a chosen moment, moving only between times the store recorded, with the playback speed on screen. |
+| R91 | E | When any view draws something, it shows how Spinto knows it (recorded, observed, derived, scheduled, not recorded, unknown, or an illustration), with one look for each kind across every view. |
+| R92 | E | When a developer looks at a workflow's shape, the system shows the entries the chosen runs reached and the paths between them, with how many of those runs took each path, and says it was built from those runs, not from a declared definition. |
+| R93 | E | When a developer compares two runs of one workflow, the system shows which entries both reached, which only one reached, and which ended differently, matching entries by id. |
+| R94 | E | When a developer groups runs by status, or failed runs by the entry and first error line they failed with, the system shows each group's size, draws at most a stated number of runs per group, and says how many it left out. |
+| R95 | E | When a developer looks at a workflow's expected behaviors across runs, the system shows each run's outcome for each behavior, and a run with no result for a behavior shows as not evaluated. |
+| R96 | E | When records change while a view is open, what it already drew keeps its place; when a view's input is inconsistent (a link to nothing, an interval that ends before it starts, more marks than it can draw legibly), the view says what is wrong instead of drawing. |
+| R97 | A | Views are SVG and HTML drawn by Spinto's own components, with no charting or animation library, and motion follows the reader's reduced-motion setting (owner, 2 Dec: "use as few dependencies as possible for this and keep them consistent and beautiful"). |
+
 ### Technology the owner chose
 | ID | E/A | Requirement |
 |----|-----|-------------|
@@ -90,6 +102,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - PDF files made by Spinto itself, and exports from a command line or MCP. The browser makes the PDF (R83); agents already get the same JSON from the MCP tools.
 - Horizon-style metric snapshots, tags, monitored tags, silencing and long-wait alerts. Each is new stored state; each waits until someone needs it.
 - Listing pending jobs. Only the database driver can list them; the counts in R20 come first.
+- Views of records Spinto doesn't read: declared workflow definitions, artifact lineage, people and approvals outside the runtime. A view that needs a record Spinto doesn't keep yet is listed as deferred in `resources/js/components/visualization/registry.ts`, with the record it waits for.
 
 ## Assumptions
 - "Queue depth over time" starts as the current depth only. A depth history needs periodic sampling, which is new stored state; it waits until someone needs the history.
@@ -101,6 +114,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - Workflows that are registered but have never run aren't listed (R16): the runtime keeps its registry private. An upstream proposal asks for the names.
 - Filament for Rust isn't installable yet (1 Dec: an announcement and an empty placeholder crate), so R72 stays a convention.
 - Wait tokens are shown after the same credential redaction as payloads. Signed resume and webhook URLs are never read or shown.
+- A replay moves between the times the store records: when each entry was reached and when it finished. The times of earlier tries come only from Observation (R18); until a run has them, a replay shows a step as running from its first reach to its finish.
 
 ## Vocabulary
 - run: one execution of a durable workflow, as the runtime stores it.
@@ -113,3 +127,6 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - capability: something this deployment's runtime, driver or platform can report.
 - expected behavior: a host-declared rule about a run, such as "approval comes before provisioning".
 - scheduled: a future time the runtime has set, which has not happened yet.
+- view: a drawing of records Spinto has already read, such as a graph, a timeline, clusters of runs or a matrix of check results. A view stores nothing.
+- evidence class: how Spinto knows a drawn thing: recorded, observed, derived, scheduled, not recorded, unknown, or illustration.
+- replay: a run shown as it stood at a chosen recorded moment.
