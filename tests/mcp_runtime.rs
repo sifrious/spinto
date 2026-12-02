@@ -332,6 +332,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(structured(&result)["provenance"]["source"], "workflowStore");
 
     let mut got = structured(&result)["result"].clone();
+    let whole = got.clone();
     assert_eq!(got["omitted"], json!([]));
     got.as_object_mut().expect("a run").remove("omitted");
     assert!(
@@ -477,7 +478,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     let result = stdio.call("search_workflows", json!({ "query": "tok_live_demo" }));
     assert_eq!(structured(&result)["result"]["matches"], json!([]));
 
-    // The resource is the same record.
+    // The resource is the same record, declared behaviors included.
     let reply = stdio.request(
         "resources/read",
         json!({ "uri": format!("spinto://runs/{approved}") }),
@@ -489,9 +490,10 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     )
     .expect("JSON");
     assert_eq!(
-        normalized(document["result"].clone()),
-        normalized(serde_json::to_value(&expected_approved).expect("serializes"))
+        document["result"]["facts"]["behavior"],
+        whole["facts"]["behavior"]
     );
+    assert_eq!(normalized(document["result"].clone()), normalized(whole));
 
     let transcript = stdio.transcript.join("\n");
     assert!(stdio.close().success());

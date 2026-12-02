@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use spinto::checks::{Behavior, Verdict, evaluate};
 use spinto::contracts::evidence::{Completeness, GapKind, ObservationAvailability, ReadBound};
 use spinto::contracts::{
-    Activity, CheckOutcome, EntryStatus, Known, RunDetail, RunFilters, TimelineKind,
+    Activity, CheckOutcome, EntryStatus, Known, RunDetail, RunFilters, TimelineKind, WaitState,
 };
 use spinto::observations::rows::ObservationRow;
 use spinto::observations::{JobFilters, flush, record};
@@ -93,6 +93,14 @@ async fn run(n: u32, workflow: &str, entries: usize, last: Last) {
 
 const TOKEN: &str = "bounds-test-token";
 
+struct Everyone;
+
+impl spinto::Authorize for Everyone {
+    async fn authorize(&self, _: &laravel::http::Request) -> laravel::Result<bool> {
+        Ok(true)
+    }
+}
+
 struct Database(PathBuf);
 
 impl Drop for Database {
@@ -121,7 +129,11 @@ fn connect(path: &Path, time_precision: u8) -> Application {
                 .insert("primary".into(), connection);
         })
         .with_providers(|providers| {
-            providers.add(spinto::Spinto::new());
+            providers.add(
+                spinto::Spinto::new()
+                    .authorize(Everyone)
+                    .expect(behaviors()),
+            );
         })
         .create()
 }
@@ -166,8 +178,8 @@ fn check(detail: &RunDetail, id: &str) -> Option<CheckOutcome> {
         .map(|check| check.outcome)
 }
 
-/// Passes when no entry failed, and fails when `entry 0` isn't there.
-fn behaviors() -> [Behavior; 2] {
+/// Passes when no entry failed, fails when `entry 0` isn't there, and isn't run without it.
+fn behaviors() -> [Behavior; 3] {
     let judge = |holds: bool| {
         Verdict::new(
             if holds {
@@ -191,6 +203,14 @@ fn behaviors() -> [Behavior; 2] {
         }),
         Behavior::new("tests.long", "entry 0 runs", move |detail| {
             judge(detail.entries.iter().any(|entry| entry.name == "entry 0"))
+        }),
+        Behavior::new("tests.long", "entry 0 is quick", move |detail| match detail
+            .entries
+            .iter()
+            .find(|entry| entry.name == "entry 0")
+        {
+            Some(entry) => judge(entry.duration_ms.as_value() < Some(&1_000)),
+            None => Verdict::new(CheckOutcome::NotRun, "it to be quick", Known::NotYet),
         }),
     ]
 }
@@ -255,13 +275,19 @@ async fn a_journal_past_the_limit_never_looks_whole() {
                 .any(|event| event.kind == TimelineKind::Gap && event.entry_id.is_none())
         );
 
-        // Neither a pass nor a failure is known on a journal with entries missing.
+        // Nothing is known on a journal with entries missing: not a pass, a failure, nor that the run
+        // hasn't reached the entry.
         run(4, "tests.long", 2_001, Last::Failed).await;
         for check in evaluate(&behaviors(), &detail(4).await)
             .into_iter()
             .chain(evaluate(&behaviors(), &read))
         {
             assert_eq!(check.outcome, CheckOutcome::Blocked, "{}", check.detail);
+            assert!(
+                !check.detail.contains("hasn't got that far"),
+                "{}",
+                check.detail
+            );
         }
         assert!(
             detail(4)
@@ -271,27 +297,85 @@ async fn a_journal_past_the_limit_never_looks_whole() {
                 .last()
                 .unwrap()
                 .label
-                .contains("wasn't read")
+                .contains("aren't in it")
         );
 
-        // A pending entry that wasn't read may be what the run waits for, so Spinto doesn't say.
-        run(5, "tests.long", 2_001, Last::Completed).await;
-        db::table("workflow_runs")
-            .filter(db::col("id").eq(id(5)))
-            .update(values! { status: "waiting", finished_at: None::<Timestamp> })
-            .await
-            .unwrap();
-        db::table("workflow_steps")
-            .filter(db::col("run_id").eq(id(5)) & db::col("name").eq("entry 0"))
-            .update(values! { kind: "wait", status: "pending", finished_at: None::<Timestamp> })
-            .await
-            .unwrap();
-        let read = detail(5).await;
+        // Where the run stands comes from its whole journal up to 20,000 entries, as on the lists:
+        // here the first entry is what it waits for, and the one it failed at.
+        for (n, entries) in [(5, 2_001), (6, 20_000)] {
+            run(n, "tests.long", entries, Last::Completed).await;
+            ended_at_the_first(n, "waiting", "wait", "pending", None).await;
+            let read = detail(n).await;
+            assert_eq!(read.entries.len(), 2_000);
+            assert_eq!(read.run.activity, Activity::AwaitingResume);
+            assert_eq!(read.facts.execution.activity, Activity::AwaitingResume);
+            assert_eq!(
+                read.run.current_entry.as_value().unwrap().id,
+                "wait:entry 0"
+            );
+            assert_eq!(read.run.waiting_for, ["entry 0"]);
+            let label = &read.graph.frontier.label;
+            assert!(label.starts_with("Waiting for entry 0."), "{label}");
+            assert!(
+                label.contains(&format!("newest 2000 of the run's {entries}")),
+                "{label}"
+            );
+            as_listed(&read).await;
+        }
+        run(7, "tests.long", 2_001, Last::Failed).await;
+        ended_at_the_first(7, "failed", "step", "failed", Some(ago(-1_000))).await;
+        let read = detail(7).await;
+        assert_eq!(
+            read.run.current_entry.as_value().unwrap().id,
+            "step:entry 0"
+        );
+        as_listed(&read).await;
+
+        // Past that, a pending entry that wasn't read may be what the run waits for, so Spinto doesn't
+        // say, and the tokens it lists are a part.
+        run(8, "tests.long", 20_001, Last::Completed).await;
+        ended_at_the_first(8, "waiting", "wait", "pending", None).await;
+        let read = detail(8).await;
         assert_eq!(read.run.activity, Activity::Unknown);
         assert!(matches!(read.run.current_entry, Known::Unknown { .. }));
         assert!(matches!(read.run.tries, Known::Unknown { .. }));
+        assert_eq!(read.run.waiting_for, Vec::<String>::new());
+        let tokens = bound(&read.facts.evidence.bounds, "waitingFor");
+        assert_eq!(tokens.completeness, Completeness::Partial);
+        let page = Reader::new().runs(&RunFilters::default()).await.unwrap();
+        assert_eq!(page.items[0].activity, Activity::Unknown);
+        assert!(bound(&page.bounds, "pageEntries").reason.is_some());
     })
     .await;
+}
+
+/// Run `n` as if its first entry were the one it stands at.
+async fn ended_at_the_first(n: u32, run: &str, kind: &str, entry: &str, at: Option<Timestamp>) {
+    let finished = (run == "failed").then(|| ago(-2_000));
+    db::table("workflow_runs")
+        .filter(db::col("id").eq(id(n)))
+        .update(values! { status: run, finished_at: finished })
+        .await
+        .unwrap();
+    db::table("workflow_steps")
+        .filter(db::col("run_id").eq(id(n)) & db::col("name").eq("entry 0"))
+        .update(values! { kind: kind, status: entry, finished_at: at })
+        .await
+        .unwrap();
+}
+
+/// The run's page and the list of runs say the same of it.
+async fn as_listed(read: &RunDetail) {
+    let filters = RunFilters {
+        search: Some(read.run.id.clone()),
+        ..RunFilters::default()
+    };
+    let page = Reader::new().runs(&filters).await.unwrap();
+    let mut listed = page.items[0].clone();
+    listed.duration_ms.clone_from(&read.run.duration_ms);
+    listed.provenance.clone_from(&read.run.provenance);
+    assert_eq!(page.bounds, []);
+    assert_eq!(listed, read.run);
 }
 
 #[laravel::test]
@@ -385,7 +469,7 @@ async fn a_page_reads_whole_journals_or_says_which_it_left_out() {
                 .reason
                 .as_deref()
                 .unwrap()
-                .starts_with("1 of the runs")
+                .starts_with("1 of the runs has a longer journal")
         );
 
         run(21, "tests.long", 20_001, Last::Asleep).await;
@@ -413,12 +497,12 @@ async fn tokens_and_search_say_what_they_left_out() {
         for (n, rows) in [(1, 1_999), (2, 2_000), (3, 2_001)] {
             run(n, "tests.long", 1, Last::Asleep).await;
             let waits: Vec<_> = (0..rows)
-                .map(|index| values! { token: format!("run {n} token {index:04}"), run_id: id(n) })
+                .map(|index| values! { token: format!("a run {n} token {index:04}"), run_id: id(n) })
                 .collect();
             let resumes: Vec<_> = (0..rows)
                 .map(|index| {
                     values! {
-                        run_id: id(n), token: format!("run {n} token {index:04}"), number: 1i64,
+                        run_id: id(n), token: format!("a run {n} token {index:04}"), number: 1i64,
                         value: "true", created_at: ago(0),
                     }
                 })
@@ -487,6 +571,37 @@ async fn tokens_and_search_say_what_they_left_out() {
             }
         }
 
+        // The token a run waits for can be one of those that weren't read. Whether its value arrived
+        // comes from the whole table, as on the lists.
+        for (n, resumed_at) in [(4, None), (5, Some(ago(500)))] {
+            run(n, "tests.long", 1, Last::Asleep).await;
+            ended_at_the_first(n, "waiting", "wait", "pending", None).await;
+            db::table("workflow_waits")
+                .filter(db::col("token").starts_with("a run 3"))
+                .update(values! { run_id: id(n) })
+                .await
+                .unwrap();
+            db::table("workflow_waits")
+                .filter(db::col("token").eq("entry 0"))
+                .delete()
+                .await
+                .unwrap();
+            db::table("workflow_waits")
+                .insert(values! { token: "entry 0", run_id: id(n), number: 1i64, resumed_at: resumed_at })
+                .await
+                .unwrap();
+            let read = detail(n).await;
+            assert_eq!(bound(&read.facts.evidence.bounds, "waits").returned, 2_000);
+            let wait = read.waits.iter().find(|wait| wait.token == "entry 0").unwrap();
+            let (activity, state) = match resumed_at {
+                None => (Activity::AwaitingResume, WaitState::Waiting),
+                Some(_) => (Activity::AwaitingWorker, WaitState::Unknown),
+            };
+            assert_eq!((read.run.activity, wait.state), (activity, state));
+            assert_eq!(wait.resumed_at == Known::NotYet, resumed_at.is_none());
+            as_listed(&read).await;
+        }
+
         // A table the run detail can do without is a gap when it can't be read, never an empty list.
         db::default_connection()
             .unwrap()
@@ -505,6 +620,27 @@ async fn tokens_and_search_say_what_they_left_out() {
             evaluate(&behaviors(), &read)[0].outcome,
             CheckOutcome::Blocked
         );
+        assert!(read.waits.is_empty());
+
+        // Run 5 may have its value, and nothing says it hasn't. The lists need the table, and fail.
+        let read = detail(5).await;
+        assert_eq!(read.run.activity, Activity::Unknown);
+        assert_eq!(read.facts.execution.activity, Activity::Unknown);
+        assert_eq!(read.waits[0].state, WaitState::Unknown);
+        assert!(matches!(read.waits[0].resumed_at, Known::Unknown { .. }));
+        assert!(read.graph.frontier.label.contains("may have arrived"));
+        assert!(Reader::new().runs(&RunFilters::default()).await.is_err());
+
+        // A value that is there for it still says so.
+        db::table("workflow_resumes")
+            .insert(values! {
+                run_id: id(5), token: "entry 0", number: 1i64, value: "true", created_at: ago(500),
+            })
+            .await
+            .unwrap();
+        let read = detail(5).await;
+        assert_eq!(read.run.activity, Activity::AwaitingWorker);
+        assert_eq!(read.waits[0].state, WaitState::Resumed);
     })
     .await;
 }
@@ -590,8 +726,22 @@ async fn groups_and_samples_say_what_they_left_out() {
         let read = overview().await;
         assert!(has(&read.bounds, "waitingEntries"), "{:?}", read.bounds);
         assert!(has(&Reader::new().bounded_definitions().await.unwrap().1, "workflowEntries"));
+
+        // The overview's own lists say when their runs' journals weren't read.
+        assert_eq!(read.recent_runs[0].activity, Activity::Unknown);
+        assert!(has(&read.bounds, "recentRuns") && !has(&read.bounds, "recentFailures"));
     })
     .await;
+
+    // The sample's size isn't how many runs finished.
+    #[cfg(feature = "mcp")]
+    {
+        let (text, _) = tool(&app, "get_workflow_overview", json!({ "range": "24h" })).await;
+        assert!(
+            text.contains("Durations of the newest 10000 finished runs"),
+            "{text}"
+        );
+    }
 }
 
 #[laravel::test]
@@ -775,6 +925,12 @@ async fn observations_past_a_limit_are_never_called_a_pass() {
         assert_eq!(check(&read, "observations"), Some(CheckOutcome::Blocked));
         assert_eq!(read.facts.evidence.completeness, Completeness::Partial);
         assert_eq!(read.facts.observation.completeness, Completeness::Partial);
+        assert!(
+            read.facts
+                .observation
+                .detail
+                .contains("the oldest are missing")
+        );
         assert_eq!(
             read.facts.observation.availability,
             ObservationAvailability::Available
@@ -796,7 +952,8 @@ async fn observations_past_a_limit_are_never_called_a_pass() {
             tree.gaps
         );
 
-        // Throughput by job name: 1,000 groups, then 1,001. The totals count every attempt.
+        // Throughput by job name: 1,000 names, then 1,001. The totals count every attempt, and a name
+        // that is listed has all of its own, whatever their outcomes.
         let names = async |from: i64, to: i64| {
             for n in from..to {
                 record(ObservationRow {
@@ -813,11 +970,14 @@ async fn observations_past_a_limit_are_never_called_a_pass() {
             flush().await;
             Reader::new().job_throughput("1h").await.unwrap()
         };
-        // Three groups are there already, from above.
-        assert!(names(0, 997).await.bounds.is_empty());
-        let cut = names(997, 998).await;
+        // One name is there already, with five attempts and three outcomes.
+        let whole = names(0, 999).await;
+        assert!(whole.bounds.is_empty() && whole.jobs.len() == 1_000);
+        let cut = names(999, 1_000).await;
         assert_eq!(bound(&cut.bounds, "jobNames").limit, Some(1_000));
-        assert_eq!(cut.attempts, 998 + 5);
+        assert_eq!((cut.jobs.len(), cut.attempts), (1_000, 1_000 + 5));
+        assert_eq!(cut.jobs[0], whole.jobs[0]);
+        assert_eq!((cut.jobs[0].attempts, cut.jobs[0].by_outcome.len()), (5, 3));
 
         // Workers: 500 check-ins, then 501.
         for (from, to, whole) in [(0, 500, true), (500, 501, false)] {
@@ -866,6 +1026,12 @@ async fn observations_past_a_limit_are_never_called_a_pass() {
     })
     .await;
 
+    // The list of jobs to filter by says that it was cut.
+    let page = app.get("/spinto/traces?range=1h").await;
+    page.assert_ok()
+        .assert_inertia()
+        .equals("filterBounds.0.id", "jobNames");
+
     // Through a connection that can't send the attempts' times back, there is no next page, and the
     // agent reads which setting to change.
     #[cfg(feature = "mcp")]
@@ -882,29 +1048,35 @@ async fn observations_past_a_limit_are_never_called_a_pass() {
     drop(database);
 }
 
-/// One MCP tool call over HTTP: the text an agent reads, and the structured answer.
+/// One MCP request over HTTP. `name` is the tool or the resource it is about.
 #[cfg(feature = "mcp")]
-async fn tool(app: &Application, name: &str, arguments: Value) -> (String, Value) {
-    let body = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": name, "arguments": arguments, "_meta": {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientInfo": { "name": "spinto-tests", "version": "0" },
-            "io.modelcontextprotocol/clientCapabilities": {},
-        } },
+async fn rpc(app: &Application, method: &str, name: Option<&str>, mut params: Value) -> Value {
+    params["_meta"] = json!({
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": { "name": "spinto-tests", "version": "0" },
+        "io.modelcontextprotocol/clientCapabilities": {},
     });
-    let answer: Value = app
+    let body = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
+    let mut request = app
         .post("/spinto/mcp")
         .header("host", "localhost")
         .header("accept", "application/json, text/event-stream")
         .header("content-type", "application/json")
         .header("authorization", format!("Bearer {TOKEN}"))
         .header("mcp-protocol-version", "2026-07-28")
-        .header("mcp-method", "tools/call")
-        .header("mcp-name", name)
-        .body(body.to_string())
-        .await
-        .json();
+        .header("mcp-method", method);
+    if let Some(name) = name {
+        request = request.header("mcp-name", name);
+    }
+
+    request.body(body.to_string()).await.json()
+}
+
+/// One MCP tool call: the text an agent reads, and the structured answer.
+#[cfg(feature = "mcp")]
+async fn tool(app: &Application, name: &str, arguments: Value) -> (String, Value) {
+    let params = json!({ "name": name, "arguments": arguments });
+    let answer = rpc(app, "tools/call", Some(name), params).await;
     let result = &answer["result"];
     assert_ne!(result["isError"], true, "{answer}");
 
@@ -912,6 +1084,77 @@ async fn tool(app: &Application, name: &str, arguments: Value) -> (String, Value
         result["content"][0]["text"].as_str().unwrap().to_owned(),
         result["structuredContent"].clone(),
     )
+}
+
+/// A record without the times of the read.
+#[cfg(feature = "mcp")]
+fn at_any_time(mut record: Value) -> Value {
+    match &mut record {
+        Value::Object(fields) => {
+            for read in ["readAt", "readStartedAt", "readFinishedAt"] {
+                fields.remove(read);
+            }
+            fields
+                .values_mut()
+                .for_each(|value| *value = at_any_time(value.take()));
+        }
+        Value::Array(items) => {
+            items
+                .iter_mut()
+                .for_each(|value| *value = at_any_time(value.take()));
+        }
+        _ => {}
+    }
+
+    record
+}
+
+/// `resources/list` has every run, 20 a page.
+#[cfg(feature = "mcp")]
+#[laravel::test]
+async fn an_agent_can_page_through_every_run_as_a_resource() {
+    let (_database, app) = app("resources").await;
+    for (runs, pages) in [(20, 1), (21, 2), (41, 3)] {
+        app.scope(async || {
+            db::table("workflow_runs").delete().await.unwrap();
+            db::table("workflow_steps").delete().await.unwrap();
+            for n in 0..runs {
+                run(n, "tests.long", 1, Last::Completed).await;
+            }
+        })
+        .await;
+        let (mut seen, mut read, mut cursor) = (Vec::new(), 0, Value::Null);
+        loop {
+            let params = if cursor.is_null() {
+                json!({})
+            } else {
+                json!({ "cursor": cursor })
+            };
+            let page = rpc(&app, "resources/list", None, params).await["result"].take();
+            for resource in page["resources"].as_array().unwrap() {
+                seen.push(resource["uri"].as_str().unwrap().to_owned());
+            }
+            read += 1;
+            cursor = page["nextCursor"].clone();
+            if cursor.is_null() {
+                break;
+            }
+        }
+        let truth: Vec<String> = (0..runs)
+            .rev()
+            .map(|n| format!("spinto://runs/{}", id(n)))
+            .collect();
+        assert_eq!((seen, read), (truth, pages));
+    }
+
+    let refused = rpc(
+        &app,
+        "resources/list",
+        None,
+        json!({ "cursor": "nonsense" }),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], -32602, "{refused}");
 }
 
 /// An agent gets the same limits as the pages, in the text and in the record.
@@ -928,7 +1171,23 @@ async fn agents_read_the_same_limits() {
     assert!(text.contains("150 earlier entries weren't read"), "{text}");
     let facts = &answer["result"]["facts"];
     assert_eq!(facts["evidence"]["completeness"], "partial");
-    assert_eq!(facts["behavior"]["outcome"], "notRun");
+    assert_eq!(facts["behavior"]["outcome"], "blocked");
+    assert_eq!(facts["behavior"]["blocked"], 3);
+
+    // The run's resource is the same read, with every part included.
+    let uri = format!("spinto://runs/{}", id(1));
+    let resource = rpc(&app, "resources/read", Some(&uri), json!({ "uri": uri })).await;
+    let resource: Value =
+        serde_json::from_str(resource["result"]["contents"][0]["text"].as_str().unwrap()).unwrap();
+    let everything = json!(["entries", "timeline", "graph", "payloads"]);
+    let arguments = json!({ "run_id": id(1), "include": everything });
+    let (_, whole) = tool(&app, "inspect_workflow_run", arguments).await;
+    for part in ["provenance", "result"] {
+        assert_eq!(
+            at_any_time(resource[part].clone()),
+            at_any_time(whole[part].clone())
+        );
+    }
     let journal = facts["evidence"]["bounds"]
         .as_array()
         .unwrap()

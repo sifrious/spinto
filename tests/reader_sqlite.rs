@@ -9,13 +9,14 @@ use laravel::db::{self, AnyConnection};
 use laravel::foundation::ApplicationBuilder;
 use laravel::queue::Queueable;
 use laravel::task;
-use laravel::testing::RunsWorkflows;
+use laravel::testing::{MakesConsoleRequests, RunsWorkflows};
 use laravel::time::ToSpan;
 use laravel::workflow::{self, Run, Token, workflow};
 use spinto::SpintoConfig;
+use spinto::checks::{Behavior, Verdict, evaluate};
 use spinto::contracts::{
-    Activity, AttemptOutcome, CheckOutcome, FrontierKind, Known, RunFilters, RunStatus, Source,
-    TimelineKind, WaitState,
+    Activity, AttemptOutcome, CheckOutcome, FrontierKind, Known, RunDetail, RunFilters, RunStatus,
+    Source, TimelineKind, WaitState,
 };
 use spinto::workflows::{Reader, ReaderError};
 
@@ -416,10 +417,14 @@ async fn missing_tables_are_reported_rather_than_crashing() {
 
 #[laravel::test]
 async fn a_memory_store_cant_be_listed_but_one_run_can_be_read() {
-    let app = Application::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
+    let database = Database::new("memory");
+    let app = configure(&database)
         .with_env("WORKFLOW_STORE", "memory")
+        .with_providers(|providers| {
+            providers.add(spinto::Spinto::new());
+        })
         .create();
+    app.command("migrate").await.assert_exit_code(0);
     let run = app
         .workflow(SignUp {
             customer: 5,
@@ -451,7 +456,10 @@ async fn a_memory_store_cant_be_listed_but_one_run_can_be_read() {
     assert!(invalid.is_none());
 
     let detail = detail.expect("the runtime has the run");
-    assert_eq!(detail.run.activity, Activity::AwaitingResume);
+    // The runtime lists a token the run waits for whether or not its value arrived.
+    assert_eq!(detail.run.activity, Activity::Unknown);
+    assert_eq!(detail.run.waiting_for.len(), 1);
+    assert_eq!(detail.waits[0].state, WaitState::Unknown);
     assert_eq!(detail.run.provenance.source, Source::RuntimeApi);
     assert_eq!(detail.run.provenance.table, None);
     assert!(matches!(
@@ -464,4 +472,24 @@ async fn a_memory_store_cant_be_listed_but_one_run_can_be_read() {
         .find(|check| check.id == "runtime-agreement")
         .unwrap();
     assert_eq!(agreement.outcome, CheckOutcome::NotRun);
+
+    // It returns every entry and no token, so a result stands when it names the entries it's from.
+    let claims = |detail: &RunDetail| Known::value(detail.waits.len().to_string());
+    let behaviors = [
+        Behavior::new("tests.sign-up", "it tried once", move |detail| {
+            Verdict::new(CheckOutcome::Pass, "1", Known::value("1".into()))
+                .compared(&detail.entries[0])
+        }),
+        Behavior::new("tests.sign-up", "it claims one token", move |detail| {
+            Verdict::new(CheckOutcome::Pass, "1", claims(detail))
+        }),
+    ];
+    let checks = evaluate(&behaviors, &detail);
+    let outcomes: Vec<CheckOutcome> = checks.iter().map(|check| check.outcome).collect();
+    assert_eq!(outcomes, [CheckOutcome::Pass, CheckOutcome::Blocked]);
+    assert!(
+        checks[1].detail.contains("doesn't return"),
+        "{}",
+        checks[1].detail
+    );
 }

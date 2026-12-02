@@ -12,7 +12,7 @@ use super::tools::Include;
 use crate::contracts::evidence::{Completeness, ReadBound, RunFacts};
 use crate::contracts::{
     Capabilities, CheckOutcome, Entry, EntryStatus, ErrorRecord, Known, Overview, Paginated,
-    Payload, RunDetail, RunSummary, WorkflowDefinition,
+    Payload, RunDetail, RunSummary, WaitEnd, WorkflowDefinition,
 };
 
 /// One line for each read a limit cut, so a shortened list or number never reads as the whole.
@@ -26,7 +26,7 @@ pub fn bounds(text: &mut String, bounds: &[ReadBound]) {
 
 /// The run's independent facts, one line each.
 fn facts(text: &mut String, facts: &RunFacts) {
-    let _ = writeln!(text, "Facts, none derived from another:");
+    let _ = writeln!(text, "Facts, none standing in for another:");
     let _ = writeln!(
         text,
         "- execution: {} ({})",
@@ -594,8 +594,14 @@ fn entry_line(entry: &Entry) -> String {
         let _ = write!(line, ", wakes {}", time(wake));
     }
 
-    if entry.timed_out {
-        line.push_str(", timed out");
+    match &entry.ended_by {
+        Known::Value {
+            value: WaitEnd::TimedOut,
+        } => line.push_str(", timed out"),
+        ended @ (Known::Unavailable { .. } | Known::Unknown { .. }) => {
+            let _ = write!(line, ", resumed or timed out: {}", known(&strip(ended)));
+        }
+        _ => {}
     }
 
     if let Some(ErrorRecord { first_line, .. }) = entry.error.as_value() {

@@ -764,7 +764,7 @@ describe('a journal longer than Spinto reads', () => {
     it('explains the unread entries when they are selected, and counts an entry from the journal’s start', () => {
         const { unmount } = render(<RunsShow {...props(cutRun(), { selected: 'run:unread' })} />);
 
-        expect(document.querySelector('[data-inspector="unread"]')?.textContent).toContain('nothing on this page is worked out from them');
+        expect(document.querySelector('[data-inspector="unread"]')?.textContent).toContain('isn’t drawn here');
         unmount();
 
         render(<RunsShow {...props(cutRun(), { selected: 'step:send welcome email' })} />);

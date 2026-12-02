@@ -1,21 +1,21 @@
 {
   "run": {
-    "id": "01a237aa-d3db-74a1-aa2b-ccb613159b02",
+    "id": "01a23812-72ad-7971-8510-dba692bc92ef",
     "workflow": "customers.onboard",
     "status": "completed",
     "statusRaw": "completed",
     "activity": "finished",
     "queue": "database:default",
-    "createdAt": "2026-12-02T16:51:11.963944Z",
+    "createdAt": "2026-12-02T18:44:22.829472Z",
     "finishedAt": {
       "state": "value",
-      "value": "2026-12-02T16:51:41.630003Z"
+      "value": "2026-12-02T18:44:52.179273Z"
     },
     "wakeAt": {
       "state": "none"
     },
-    "lastActivityAt": "2026-12-02T16:51:41.630003Z",
-    "durationMs": 29666,
+    "lastActivityAt": "2026-12-02T18:44:52.179273Z",
+    "durationMs": 29349,
     "durationIsFinal": true,
     "currentEntry": {
       "state": "value",
@@ -46,8 +46,8 @@
       "store": "database",
       "connection": null,
       "table": "workflow_runs",
-      "key": "id=01a237aa-d3db-74a1-aa2b-ccb613159b02",
-      "readAt": "2026-12-02T16:51:41.788183Z"
+      "key": "id=01a23812-72ad-7971-8510-dba692bc92ef",
+      "readAt": "2026-12-02T18:44:52.296579Z"
     }
   },
   "input": {
@@ -98,22 +98,25 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.210054Z",
+      "startedAt": "2026-12-02T18:44:23.0213Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.213289Z"
+        "value": "2026-12-02T18:44:23.039265Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
       "output": {
         "state": "value",
         "value": {
-          "json": "whitney.nitzsche@example.com",
+          "json": "santiago.hilll@example.com",
           "redactedPaths": [],
           "truncated": false,
-          "bytes": 30
+          "bytes": 28
         }
       },
       "error": {
@@ -121,7 +124,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 3
+        "value": 17
       },
       "attempts": [
         {
@@ -130,10 +133,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:12.210093Z",
+          "startedAt": "2026-12-02T18:44:23.021349Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.213289Z"
+            "value": "2026-12-02T18:44:23.039265Z"
           },
           "retryAt": {
             "state": "none"
@@ -146,8 +149,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=validate customer",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=validate customer",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -159,12 +162,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.215588Z",
+      "startedAt": "2026-12-02T18:44:23.040213Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.216118Z"
+        "value": "2026-12-02T18:44:23.04067Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -196,10 +202,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:12.215627Z",
+          "startedAt": "2026-12-02T18:44:23.040251Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.216118Z"
+            "value": "2026-12-02T18:44:23.04067Z"
           },
           "retryAt": {
             "state": "none"
@@ -212,8 +218,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=create account",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=create account",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -225,12 +231,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.217098Z",
+      "startedAt": "2026-12-02T18:44:23.041288Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.218317Z"
+        "value": "2026-12-02T18:44:23.041767Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -248,7 +257,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 0
       },
       "attempts": [
         {
@@ -257,10 +266,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:12.217123Z",
+          "startedAt": "2026-12-02T18:44:23.041335Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.218317Z"
+            "value": "2026-12-02T18:44:23.041767Z"
           },
           "retryAt": {
             "state": "none"
@@ -273,8 +282,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=create billing profile",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=create billing profile",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -286,12 +295,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.217203Z",
+      "startedAt": "2026-12-02T18:44:23.041447Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.218385Z"
+        "value": "2026-12-02T18:44:23.047029Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -309,7 +321,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 5
       },
       "attempts": [
         {
@@ -318,10 +330,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:12.217216Z",
+          "startedAt": "2026-12-02T18:44:23.041461Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.218385Z"
+            "value": "2026-12-02T18:44:23.047029Z"
           },
           "retryAt": {
             "state": "none"
@@ -334,8 +346,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=reserve subdomain",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=reserve subdomain",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -347,14 +359,18 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 0,
-      "startedAt": "2026-12-02T16:51:12.234052Z",
+      "startedAt": "2026-12-02T18:44:23.04777Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:13.265228Z"
+        "value": "2026-12-02T18:44:24.067254Z"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-09T16:51:12.234052Z"
+        "value": "2026-12-09T18:44:23.04777Z"
+      },
+      "endedBy": {
+        "state": "value",
+        "value": "resumed"
       },
       "timedOut": false,
       "output": {
@@ -375,7 +391,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1031
+        "value": 1019
       },
       "attempts": [],
       "provenance": {
@@ -383,8 +399,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=wait, name=customers.1.approval",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -396,12 +412,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 3,
-      "startedAt": "2026-12-02T16:51:13.265853Z",
+      "startedAt": "2026-12-02T18:44:24.067655Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:28.553128Z"
+        "value": "2026-12-02T18:44:39.136265Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -419,7 +438,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 15287
+        "value": 15068
       },
       "attempts": [
         {
@@ -432,10 +451,10 @@
               "firstLine": "the provisioning API answered 503 (controlled failure 1 of 2)"
             }
           },
-          "startedAt": "2026-12-02T16:51:13.265886Z",
+          "startedAt": "2026-12-02T18:44:24.067676Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:13.267283Z"
+            "value": "2026-12-02T18:44:24.068554Z"
           },
           "retryAt": {
             "state": "unsupported",
@@ -453,10 +472,10 @@
               "firstLine": "the provisioning API answered 503 (controlled failure 2 of 2)"
             }
           },
-          "startedAt": "2026-12-02T16:51:18.29737Z",
+          "startedAt": "2026-12-02T18:44:29.089647Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:18.299096Z"
+            "value": "2026-12-02T18:44:29.090373Z"
           },
           "retryAt": {
             "state": "unsupported",
@@ -470,10 +489,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:28.55226Z",
+          "startedAt": "2026-12-02T18:44:39.135725Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:28.553128Z"
+            "value": "2026-12-02T18:44:39.136265Z"
           },
           "retryAt": {
             "state": "none"
@@ -486,8 +505,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=provision workspace",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=provision workspace",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -499,12 +518,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:28.553849Z",
+      "startedAt": "2026-12-02T18:44:39.136782Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:31.555498Z"
+        "value": "2026-12-02T18:44:42.139889Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -522,7 +544,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 3001
+        "value": 3003
       },
       "attempts": [
         {
@@ -531,10 +553,10 @@
           "error": {
             "state": "none"
           },
-          "startedAt": "2026-12-02T16:51:28.553868Z",
+          "startedAt": "2026-12-02T18:44:39.1368Z",
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:31.555498Z"
+            "value": "2026-12-02T18:44:42.139889Z"
           },
           "retryAt": {
             "state": "none"
@@ -547,8 +569,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=build welcome pack",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=build welcome pack",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -560,14 +582,17 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 0,
-      "startedAt": "2026-12-02T16:51:31.557141Z",
+      "startedAt": "2026-12-02T18:44:42.14122Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:41.625305Z"
+        "value": "2026-12-02T18:44:52.177481Z"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:41.557141Z"
+        "value": "2026-12-02T18:44:52.14122Z"
+      },
+      "endedBy": {
+        "state": "none"
       },
       "timedOut": false,
       "output": {
@@ -578,7 +603,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 10068
+        "value": 10036
       },
       "attempts": [],
       "provenance": {
@@ -586,8 +611,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=sleep, name=cooling-off period",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=sleep, name=cooling-off period",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     },
     {
@@ -599,12 +624,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:41.627431Z",
+      "startedAt": "2026-12-02T18:44:52.178165Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:41.628604Z"
+        "value": "2026-12-02T18:44:52.178725Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -622,7 +650,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 0
       },
       "attempts": [
         {
@@ -633,7 +661,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:41.628604Z"
+            "value": "2026-12-02T18:44:52.178725Z"
           },
           "retryAt": {
             "state": "none"
@@ -646,8 +674,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=send welcome email",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=send welcome email",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     }
   ],
@@ -662,11 +690,11 @@
       "state": "resumed",
       "since": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.234052Z"
+        "value": "2026-12-02T18:44:23.04777Z"
       },
       "timeoutAt": {
         "state": "value",
-        "value": "2026-12-09T16:51:12.234052Z"
+        "value": "2026-12-09T18:44:23.04777Z"
       },
       "resumedAt": {
         "state": "unavailable",
@@ -677,15 +705,15 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=wait, name=customers.1.approval",
-        "readAt": "2026-12-02T16:51:41.788183Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T18:44:52.296579Z"
       }
     }
   ],
   "timeline": [
     {
       "seq": 0,
-      "at": "2026-12-02T16:51:11.963944Z",
+      "at": "2026-12-02T18:44:22.829472Z",
       "kind": "runCreated",
       "entryId": null,
       "label": "Run created",
@@ -695,7 +723,7 @@
     },
     {
       "seq": 1,
-      "at": "2026-12-02T16:51:12.210054Z",
+      "at": "2026-12-02T18:44:23.0213Z",
       "kind": "entryReached",
       "entryId": "step:validate customer",
       "label": "Reached validate customer",
@@ -705,7 +733,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-12-02T16:51:12.213289Z",
+      "at": "2026-12-02T18:44:23.039265Z",
       "kind": "entryCompleted",
       "entryId": "step:validate customer",
       "label": "Finished validate customer",
@@ -715,7 +743,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-12-02T16:51:12.215588Z",
+      "at": "2026-12-02T18:44:23.040213Z",
       "kind": "entryReached",
       "entryId": "step:create account",
       "label": "Reached create account",
@@ -725,7 +753,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-12-02T16:51:12.216118Z",
+      "at": "2026-12-02T18:44:23.04067Z",
       "kind": "entryCompleted",
       "entryId": "step:create account",
       "label": "Finished create account",
@@ -735,7 +763,7 @@
     },
     {
       "seq": 5,
-      "at": "2026-12-02T16:51:12.217098Z",
+      "at": "2026-12-02T18:44:23.041288Z",
       "kind": "entryReached",
       "entryId": "step:create billing profile",
       "label": "Reached create billing profile",
@@ -745,7 +773,7 @@
     },
     {
       "seq": 6,
-      "at": "2026-12-02T16:51:12.217203Z",
+      "at": "2026-12-02T18:44:23.041447Z",
       "kind": "entryReached",
       "entryId": "step:reserve subdomain",
       "label": "Reached reserve subdomain",
@@ -755,7 +783,7 @@
     },
     {
       "seq": 7,
-      "at": "2026-12-02T16:51:12.218317Z",
+      "at": "2026-12-02T18:44:23.041767Z",
       "kind": "entryCompleted",
       "entryId": "step:create billing profile",
       "label": "Finished create billing profile",
@@ -765,7 +793,7 @@
     },
     {
       "seq": 8,
-      "at": "2026-12-02T16:51:12.218385Z",
+      "at": "2026-12-02T18:44:23.047029Z",
       "kind": "entryCompleted",
       "entryId": "step:reserve subdomain",
       "label": "Finished reserve subdomain",
@@ -775,27 +803,27 @@
     },
     {
       "seq": 9,
-      "at": "2026-12-02T16:51:12.234052Z",
+      "at": "2026-12-02T18:44:23.04777Z",
       "kind": "entryReached",
       "entryId": "wait:customers.1.approval",
       "label": "Waiting for customers.1.approval",
-      "detail": "Times out at 2026-12-09T16:51:12.234052Z.",
+      "detail": "Times out at 2026-12-09T18:44:23.04777Z.",
       "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 10,
-      "at": "2026-12-02T16:51:12.23956Z",
+      "at": "2026-12-02T18:44:23.051709Z",
       "kind": "advanced",
       "entryId": null,
-      "label": "Job database:01a237aa-d3dd-7610-adb8-fe674cdca7aa, attempt 1 advanced the run",
-      "detail": "The advance succeeded after 29ms.",
+      "label": "Job database:01a23812-72af-7a37-8002-7fb88547af20, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 30ms.",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 11,
-      "at": "2026-12-02T16:51:13.265228Z",
+      "at": "2026-12-02T18:44:24.067254Z",
       "kind": "waitResumed",
       "entryId": "wait:customers.1.approval",
       "label": "Resumed customers.1.approval",
@@ -805,7 +833,7 @@
     },
     {
       "seq": 12,
-      "at": "2026-12-02T16:51:13.265853Z",
+      "at": "2026-12-02T18:44:24.067655Z",
       "kind": "entryReached",
       "entryId": "step:provision workspace",
       "label": "Reached provision workspace",
@@ -815,47 +843,47 @@
     },
     {
       "seq": 13,
-      "at": "2026-12-02T16:51:13.267283Z",
+      "at": "2026-12-02T18:44:24.068554Z",
       "kind": "tryFailed",
       "entryId": "step:provision workspace",
       "label": "provision workspace (try 1) failed",
-      "detail": "Ran in job database:01a237aa-d5d9-751a-9eea-fa24a6806ce6, attempt 1. It took 1 ms. the provisioning API answered 503 (controlled failure 1 of 2)",
+      "detail": "Ran in job database:01a23812-7465-7531-a4e3-b3267a94a5f2, attempt 1. It took 0 ms. the provisioning API answered 503 (controlled failure 1 of 2)",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 14,
-      "at": "2026-12-02T16:51:13.269578Z",
+      "at": "2026-12-02T18:44:24.070385Z",
       "kind": "advanced",
       "entryId": null,
-      "label": "Job database:01a237aa-d5d9-751a-9eea-fa24a6806ce6, attempt 1 advanced the run",
-      "detail": "The advance succeeded after 7ms.",
+      "label": "Job database:01a23812-7465-7531-a4e3-b3267a94a5f2, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 5ms.",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 15,
-      "at": "2026-12-02T16:51:18.299096Z",
+      "at": "2026-12-02T18:44:29.090373Z",
       "kind": "tryFailed",
       "entryId": "step:provision workspace",
       "label": "provision workspace (try 2) failed",
-      "detail": "Ran in job database:01a237aa-d8f5-72ed-aa46-585a3982e1a7, attempt 1. It took 1 ms. the provisioning API answered 503 (controlled failure 2 of 2)",
+      "detail": "Ran in job database:01a23812-7786-7173-9576-ead32e1012cf, attempt 1. It took 0 ms. the provisioning API answered 503 (controlled failure 2 of 2)",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 16,
-      "at": "2026-12-02T16:51:18.301022Z",
+      "at": "2026-12-02T18:44:29.092108Z",
       "kind": "advanced",
       "entryId": null,
-      "label": "Job database:01a237aa-d8f5-72ed-aa46-585a3982e1a7, attempt 1 advanced the run",
-      "detail": "The advance succeeded after 3ms.",
+      "label": "Job database:01a23812-7786-7173-9576-ead32e1012cf, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 2ms.",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 17,
-      "at": "2026-12-02T16:51:28.553128Z",
+      "at": "2026-12-02T18:44:39.136265Z",
       "kind": "entryCompleted",
       "entryId": "step:provision workspace",
       "label": "Finished provision workspace",
@@ -865,7 +893,7 @@
     },
     {
       "seq": 18,
-      "at": "2026-12-02T16:51:28.553849Z",
+      "at": "2026-12-02T18:44:39.136782Z",
       "kind": "entryReached",
       "entryId": "step:build welcome pack",
       "label": "Reached build welcome pack",
@@ -875,7 +903,7 @@
     },
     {
       "seq": 19,
-      "at": "2026-12-02T16:51:31.555498Z",
+      "at": "2026-12-02T18:44:42.139889Z",
       "kind": "entryCompleted",
       "entryId": "step:build welcome pack",
       "label": "Finished build welcome pack",
@@ -885,37 +913,37 @@
     },
     {
       "seq": 20,
-      "at": "2026-12-02T16:51:31.557141Z",
+      "at": "2026-12-02T18:44:42.14122Z",
       "kind": "sleepScheduled",
       "entryId": "sleep:cooling-off period",
       "label": "Sleeping: cooling-off period",
-      "detail": "Scheduled to wake at 2026-12-02T16:51:41.557141Z.",
+      "detail": "Scheduled to wake at 2026-12-02T18:44:52.14122Z.",
       "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 21,
-      "at": "2026-12-02T16:51:31.559322Z",
+      "at": "2026-12-02T18:44:42.142703Z",
       "kind": "advanced",
       "entryId": null,
-      "label": "Job database:01a237aa-ec9d-7034-bf10-ef6f0f83f55a, attempt 1 advanced the run",
+      "label": "Job database:01a23812-8b24-79ee-af7a-375631c54f37, attempt 1 advanced the run",
       "detail": "The advance succeeded after 3.0s.",
       "source": "observation",
       "field": "spinto_observations.at"
     },
     {
       "seq": 22,
-      "at": "2026-12-02T16:51:41.625305Z",
+      "at": "2026-12-02T18:44:52.177481Z",
       "kind": "entryCompleted",
       "entryId": "sleep:cooling-off period",
       "label": "Woke from cooling-off period",
-      "detail": "Woke 68 ms after its scheduled time.",
+      "detail": "Woke 36 ms after its scheduled time.",
       "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 23,
-      "at": "2026-12-02T16:51:41.627431Z",
+      "at": "2026-12-02T18:44:52.178165Z",
       "kind": "entryReached",
       "entryId": "step:send welcome email",
       "label": "Reached send welcome email",
@@ -925,7 +953,7 @@
     },
     {
       "seq": 24,
-      "at": "2026-12-02T16:51:41.628604Z",
+      "at": "2026-12-02T18:44:52.178725Z",
       "kind": "entryCompleted",
       "entryId": "step:send welcome email",
       "label": "Finished send welcome email",
@@ -935,7 +963,7 @@
     },
     {
       "seq": 25,
-      "at": "2026-12-02T16:51:41.630003Z",
+      "at": "2026-12-02T18:44:52.179273Z",
       "kind": "runCompleted",
       "entryId": null,
       "label": "Run completed",
@@ -1163,11 +1191,11 @@
           "limit": 2000,
           "returned": 0,
           "total": {
-            "state": "value",
-            "value": 0
+            "state": "unavailable",
+            "reason": "the store deletes a run's tokens when it ends, so one it claimed and never waited for leaves no record"
           },
           "nextCursor": null,
-          "window": null,
+          "window": "the tokens the run still owns",
           "reason": null
         },
         {
@@ -1235,10 +1263,10 @@
     },
     "snapshot": {
       "consistency": "interval",
-      "readStartedAt": "2026-12-02T16:51:41.788183Z",
-      "readFinishedAt": "2026-12-02T16:51:41.797625Z",
+      "readStartedAt": "2026-12-02T18:44:52.296571Z",
+      "readFinishedAt": "2026-12-02T18:44:52.300376Z",
       "rereads": 0,
-      "detail": "The run, its journal, its tokens, Spinto's observations and the runtime's own answer were read one after another between these times. A run that advanced in between can show parts of both moments."
+      "detail": "Spinto read the run, its journal, its tokens, their values' times, Spinto's observations and the runtime's own answer one after another between these times. A run that advanced in between can show parts of both moments."
     },
     "behavior": {
       "outcome": "notRun",

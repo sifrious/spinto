@@ -3,28 +3,28 @@
   "workers": [
     {
       "host": "worker-host",
-      "pid": 98048,
-      "startedAt": "2026-12-02T16:53:08.912461Z",
+      "pid": 84185,
+      "startedAt": "2026-12-02T18:46:19.041989Z",
       "connection": "database",
       "queues": [
         "default"
       ],
-      "lastSeenAt": "2026-12-02T16:54:08.93252Z",
+      "lastSeenAt": "2026-12-02T18:47:19.056025Z",
       "liveness": "seen",
-      "notSeenAfter": "2026-12-02T16:55:08.93252Z",
+      "notSeenAfter": "2026-12-02T18:48:19.056025Z",
       "source": "observation"
     },
     {
       "host": "worker-host",
-      "pid": 97478,
-      "startedAt": "2026-12-02T16:52:44.728177Z",
+      "pid": 82975,
+      "startedAt": "2026-12-02T18:45:54.952184Z",
       "connection": "database",
       "queues": [
         "default"
       ],
-      "lastSeenAt": "2026-12-02T16:52:44.728177Z",
+      "lastSeenAt": "2026-12-02T18:45:54.952184Z",
       "liveness": "notSeen",
-      "notSeenAfter": "2026-12-02T16:53:44.728177Z",
+      "notSeenAfter": "2026-12-02T18:46:54.952184Z",
       "source": "observation"
     }
   ],
@@ -34,6 +34,6 @@
     "connection": null,
     "table": "spinto_worker_sightings",
     "key": null,
-    "readAt": "2026-12-02T16:54:36.494191Z"
+    "readAt": "2026-12-02T18:47:46.513579Z"
   }
 }

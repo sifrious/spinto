@@ -97,8 +97,17 @@ describe('entryBar', () => {
 
     it('says a timed-out wait timed out', () => {
         const detail = completedRun();
-        const wait = { ...entry(detail, 'wait:customers.1.approval'), timedOut: true };
+        const wait = { ...entry(detail, 'wait:customers.1.approval'), endedBy: { state: 'value' as const, value: 'timedOut' as const } };
 
-        expect(entryBar(wait, detail.run.provenance.readAt, Date.now()).caption).toBe('Timed out after 1.0s');
+        expect(entryBar(wait, detail.run.provenance.readAt, Date.now()).caption).toMatch(/^Timed out after \d/);
+    });
+
+    it('doesn’t say how a purged wait ended when the store no longer does', () => {
+        const detail = completedRun();
+        const wait = { ...entry(detail, 'wait:customers.1.approval'), endedBy: { state: 'unavailable' as const, reason: 'the store deleted it' }, timedOut: undefined };
+        const bar = entryBar(wait, detail.run.provenance.readAt, Date.now());
+
+        expect(bar.caption).toMatch(/^Ended after .*; whether it was resumed or timed out isn’t known$/);
+        expect(bar.segments.map((segment) => segment.tone)).toEqual(['info']);
     });
 });

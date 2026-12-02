@@ -53,10 +53,17 @@ describe('waitFor', () => {
 
     it('reads a timed-out wait as having no resume', () => {
         const detail = completedRun();
-        const entry = { ...detail.entries[4]!, timedOut: true };
+        const entry = { ...detail.entries[4]!, endedBy: { state: 'value' as const, value: 'timedOut' as const } };
 
         expect(waitFor(entry, []).state).toBe('timedOut');
         expect(waitFor(entry, []).resumedAt).toEqual({ state: 'none' });
+    });
+
+    it('never reads a wait as resumed when the store no longer says', () => {
+        const unavailable = { state: 'unavailable' as const, reason: 'the store deleted it' };
+        const entry = { ...completedRun().entries[4]!, endedBy: unavailable, timedOut: undefined };
+
+        expect(waitFor(entry, [])).toMatchObject({ state: 'unknown', resumedAt: unavailable });
     });
 
     it('reads a wait the run abandoned as abandoned, with no timeout or resume', () => {

@@ -1,21 +1,21 @@
 {
   "run": {
-    "id": "01a237aa-d3db-74a1-aa2b-ccb613159b02",
+    "id": "01a23812-72ad-7971-8510-dba692bc92ef",
     "workflow": "customers.onboard",
     "status": "waiting",
     "statusRaw": "waiting",
     "activity": "retryScheduled",
     "queue": "database:default",
-    "createdAt": "2026-12-02T16:51:11.963944Z",
+    "createdAt": "2026-12-02T18:44:22.829472Z",
     "finishedAt": {
       "state": "notYet"
     },
     "wakeAt": {
       "state": "value",
-      "value": "2026-12-02T16:51:18.267298Z"
+      "value": "2026-12-02T18:44:29.068577Z"
     },
-    "lastActivityAt": "2026-12-02T16:51:13.265853Z",
-    "durationMs": 1439,
+    "lastActivityAt": "2026-12-02T18:44:24.067655Z",
+    "durationMs": 1341,
     "durationIsFinal": false,
     "currentEntry": {
       "state": "value",
@@ -46,8 +46,8 @@
       "store": "database",
       "connection": null,
       "table": "workflow_runs",
-      "key": "id=01a237aa-d3db-74a1-aa2b-ccb613159b02",
-      "readAt": "2026-12-02T16:51:13.403888Z"
+      "key": "id=01a23812-72ad-7971-8510-dba692bc92ef",
+      "readAt": "2026-12-02T18:44:24.171296Z"
     }
   },
   "input": {
@@ -88,22 +88,25 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.210054Z",
+      "startedAt": "2026-12-02T18:44:23.0213Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.213289Z"
+        "value": "2026-12-02T18:44:23.039265Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
       "output": {
         "state": "value",
         "value": {
-          "json": "whitney.nitzsche@example.com",
+          "json": "santiago.hilll@example.com",
           "redactedPaths": [],
           "truncated": false,
-          "bytes": 30
+          "bytes": 28
         }
       },
       "error": {
@@ -111,7 +114,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 3
+        "value": 17
       },
       "attempts": [
         {
@@ -122,7 +125,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.213289Z"
+            "value": "2026-12-02T18:44:23.039265Z"
           },
           "retryAt": {
             "state": "none"
@@ -135,8 +138,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=validate customer",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=validate customer",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     },
     {
@@ -148,12 +151,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.215588Z",
+      "startedAt": "2026-12-02T18:44:23.040213Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.216118Z"
+        "value": "2026-12-02T18:44:23.04067Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -187,7 +193,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.216118Z"
+            "value": "2026-12-02T18:44:23.04067Z"
           },
           "retryAt": {
             "state": "none"
@@ -200,8 +206,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=create account",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=create account",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     },
     {
@@ -213,12 +219,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.217098Z",
+      "startedAt": "2026-12-02T18:44:23.041288Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.218317Z"
+        "value": "2026-12-02T18:44:23.041767Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -236,7 +245,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 0
       },
       "attempts": [
         {
@@ -247,7 +256,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.218317Z"
+            "value": "2026-12-02T18:44:23.041767Z"
           },
           "retryAt": {
             "state": "none"
@@ -260,8 +269,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=create billing profile",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=create billing profile",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     },
     {
@@ -273,12 +282,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:12.217203Z",
+      "startedAt": "2026-12-02T18:44:23.041447Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.218385Z"
+        "value": "2026-12-02T18:44:23.047029Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -296,7 +308,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 5
       },
       "attempts": [
         {
@@ -307,7 +319,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:12.218385Z"
+            "value": "2026-12-02T18:44:23.047029Z"
           },
           "retryAt": {
             "state": "none"
@@ -320,8 +332,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=reserve subdomain",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=reserve subdomain",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     },
     {
@@ -333,14 +345,18 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 0,
-      "startedAt": "2026-12-02T16:51:12.234052Z",
+      "startedAt": "2026-12-02T18:44:23.04777Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:13.265228Z"
+        "value": "2026-12-02T18:44:24.067254Z"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-09T16:51:12.234052Z"
+        "value": "2026-12-09T18:44:23.04777Z"
+      },
+      "endedBy": {
+        "state": "value",
+        "value": "resumed"
       },
       "timedOut": false,
       "output": {
@@ -361,7 +377,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1031
+        "value": 1019
       },
       "attempts": [],
       "provenance": {
@@ -369,8 +385,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=wait, name=customers.1.approval",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     },
     {
@@ -382,13 +398,16 @@
       "status": "pending",
       "statusRaw": "pending",
       "tries": 1,
-      "startedAt": "2026-12-02T16:51:13.265853Z",
+      "startedAt": "2026-12-02T18:44:24.067655Z",
       "finishedAt": {
         "state": "notYet"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:18.267298Z"
+        "value": "2026-12-02T18:44:29.068577Z"
+      },
+      "endedBy": {
+        "state": "none"
       },
       "timedOut": false,
       "output": {
@@ -421,7 +440,7 @@
           },
           "retryAt": {
             "state": "value",
-            "value": "2026-12-02T16:51:18.267298Z"
+            "value": "2026-12-02T18:44:29.068577Z"
           },
           "source": "workflowStore"
         }
@@ -431,8 +450,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, kind=step, name=provision workspace",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, kind=step, name=provision workspace",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     }
   ],
@@ -447,30 +466,30 @@
       "state": "resumed",
       "since": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.234052Z"
+        "value": "2026-12-02T18:44:23.04777Z"
       },
       "timeoutAt": {
         "state": "value",
-        "value": "2026-12-09T16:51:12.234052Z"
+        "value": "2026-12-09T18:44:23.04777Z"
       },
       "resumedAt": {
         "state": "value",
-        "value": "2026-12-02T16:51:12.46983Z"
+        "value": "2026-12-02T18:44:23.266812Z"
       },
       "provenance": {
         "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_resumes",
-        "key": "run_id=01a237aa-d3db-74a1-aa2b-ccb613159b02, token=customers.1.approval, number=1",
-        "readAt": "2026-12-02T16:51:13.403888Z"
+        "key": "run_id=01a23812-72ad-7971-8510-dba692bc92ef, token=customers.1.approval, number=1",
+        "readAt": "2026-12-02T18:44:24.171296Z"
       }
     }
   ],
   "timeline": [
     {
       "seq": 0,
-      "at": "2026-12-02T16:51:11.963944Z",
+      "at": "2026-12-02T18:44:22.829472Z",
       "kind": "runCreated",
       "entryId": null,
       "label": "Run created",
@@ -480,7 +499,7 @@
     },
     {
       "seq": 1,
-      "at": "2026-12-02T16:51:12.210054Z",
+      "at": "2026-12-02T18:44:23.0213Z",
       "kind": "entryReached",
       "entryId": "step:validate customer",
       "label": "Reached validate customer",
@@ -490,7 +509,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-12-02T16:51:12.213289Z",
+      "at": "2026-12-02T18:44:23.039265Z",
       "kind": "entryCompleted",
       "entryId": "step:validate customer",
       "label": "Finished validate customer",
@@ -500,7 +519,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-12-02T16:51:12.215588Z",
+      "at": "2026-12-02T18:44:23.040213Z",
       "kind": "entryReached",
       "entryId": "step:create account",
       "label": "Reached create account",
@@ -510,7 +529,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-12-02T16:51:12.216118Z",
+      "at": "2026-12-02T18:44:23.04067Z",
       "kind": "entryCompleted",
       "entryId": "step:create account",
       "label": "Finished create account",
@@ -520,7 +539,7 @@
     },
     {
       "seq": 5,
-      "at": "2026-12-02T16:51:12.217098Z",
+      "at": "2026-12-02T18:44:23.041288Z",
       "kind": "entryReached",
       "entryId": "step:create billing profile",
       "label": "Reached create billing profile",
@@ -530,7 +549,7 @@
     },
     {
       "seq": 6,
-      "at": "2026-12-02T16:51:12.217203Z",
+      "at": "2026-12-02T18:44:23.041447Z",
       "kind": "entryReached",
       "entryId": "step:reserve subdomain",
       "label": "Reached reserve subdomain",
@@ -540,7 +559,7 @@
     },
     {
       "seq": 7,
-      "at": "2026-12-02T16:51:12.218317Z",
+      "at": "2026-12-02T18:44:23.041767Z",
       "kind": "entryCompleted",
       "entryId": "step:create billing profile",
       "label": "Finished create billing profile",
@@ -550,7 +569,7 @@
     },
     {
       "seq": 8,
-      "at": "2026-12-02T16:51:12.218385Z",
+      "at": "2026-12-02T18:44:23.047029Z",
       "kind": "entryCompleted",
       "entryId": "step:reserve subdomain",
       "label": "Finished reserve subdomain",
@@ -560,27 +579,27 @@
     },
     {
       "seq": 9,
-      "at": "2026-12-02T16:51:12.234052Z",
+      "at": "2026-12-02T18:44:23.04777Z",
       "kind": "entryReached",
       "entryId": "wait:customers.1.approval",
       "label": "Waiting for customers.1.approval",
-      "detail": "Times out at 2026-12-09T16:51:12.234052Z.",
+      "detail": "Times out at 2026-12-09T18:44:23.04777Z.",
       "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 10,
-      "at": "2026-12-02T16:51:13.265228Z",
+      "at": "2026-12-02T18:44:24.067254Z",
       "kind": "waitResumed",
       "entryId": "wait:customers.1.approval",
       "label": "Resumed customers.1.approval",
-      "detail": "The value arrived at 2026-12-02T16:51:12.46983Z; the run read it at this time.",
+      "detail": "The value arrived at 2026-12-02T18:44:23.266812Z; the run read it at this time.",
       "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 11,
-      "at": "2026-12-02T16:51:13.265853Z",
+      "at": "2026-12-02T18:44:24.067655Z",
       "kind": "entryReached",
       "entryId": "step:provision workspace",
       "label": "Reached provision workspace",
@@ -590,7 +609,7 @@
     },
     {
       "seq": 12,
-      "at": "2026-12-02T16:51:18.267298Z",
+      "at": "2026-12-02T18:44:29.068577Z",
       "kind": "scheduled",
       "entryId": "step:provision workspace",
       "label": "Retry provision workspace (try 2)",
@@ -718,7 +737,7 @@
     ],
     "frontier": {
       "kind": "suspended",
-      "label": "Waiting to retry provision workspace (try 2) at 2026-12-02T16:51:18.267298Z."
+      "label": "Waiting to retry provision workspace (try 2) at 2026-12-02T18:44:29.068577Z."
     }
   },
   "evidence": [
@@ -834,10 +853,10 @@
     },
     "snapshot": {
       "consistency": "interval",
-      "readStartedAt": "2026-12-02T16:51:13.403888Z",
-      "readFinishedAt": "2026-12-02T16:51:13.410271Z",
+      "readStartedAt": "2026-12-02T18:44:24.171288Z",
+      "readFinishedAt": "2026-12-02T18:44:24.174804Z",
       "rereads": 0,
-      "detail": "The run, its journal, its tokens, Spinto's observations and the runtime's own answer were read one after another between these times. A run that advanced in between can show parts of both moments."
+      "detail": "Spinto read the run, its journal, its tokens, their values' times, Spinto's observations and the runtime's own answer one after another between these times. A run that advanced in between can show parts of both moments."
     },
     "behavior": {
       "outcome": "notRun",

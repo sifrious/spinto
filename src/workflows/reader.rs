@@ -11,7 +11,7 @@ use super::rows::{JournalCut, RunPayloads, RunRecord, RunRow, Scope, StepRow, Ta
 use super::store::{DatabaseStore, MAX_ENTRIES, MAX_PAGE_ENTRIES};
 use super::{derive, facts};
 use crate::config::SpintoConfig;
-use crate::contracts::evidence::{ReadBound, ReconciliationFact};
+use crate::contracts::evidence::{ObservationAvailability, ReadBound, ReconciliationFact};
 use crate::contracts::{
     Activity, CONTRACT_VERSION, Capabilities, CheckOutcome, DurationStats, Entry, EvidenceCheck,
     Known, Overview, Paginated, RunDetail, RunFilters, RunStatus, RunSummary, SchemaCheck, Source,
@@ -344,7 +344,7 @@ impl Reader {
         let mut pending = store.step_heads(&ids, true).await?;
         let resumed = store.resumed_runs(&ids).await?;
         for run in &mut waiting {
-            run.resumed = resumed.contains(&run.id);
+            run.resumed = Some(resumed.contains(&run.id));
             run.cut = pending.unread.remove(&run.id);
             let steps = pending
                 .steps
@@ -627,7 +627,7 @@ impl Reader {
         let attributes = store.attribute_rows(&ids).await?;
         let resumed = store.resumed_runs(&ids).await?;
         for run in &mut rows {
-            run.resumed = resumed.contains(&run.id);
+            run.resumed = Some(resumed.contains(&run.id));
             run.cut = heads.unread.remove(&run.id);
         }
         let mut bounds = Vec::new();
@@ -729,6 +729,7 @@ impl Reader {
                     outcome: agreement.outcome,
                     detail: agreement.detail.clone(),
                 };
+                let asked = agreement.outcome != CheckOutcome::Blocked;
                 detail.evidence.push(agreement);
                 let schema = store.schema().await;
                 detail.evidence.push(EvidenceCheck {
@@ -756,7 +757,14 @@ impl Reader {
                     detail.evidence.push(purged);
                 }
                 detail.evidence.push(observed);
-                detail.facts.snapshot = facts::snapshot(&scope, (began, clock()), rereads);
+                let also = [
+                    record.waits.is_some().then_some("its tokens"),
+                    record.resumes.is_some().then_some("their values' times"),
+                    observed_at_all(&detail).then_some("Spinto's observations"),
+                    asked.then_some("the runtime's own answer"),
+                ];
+                let also: Vec<&str> = also.into_iter().flatten().collect();
+                detail.facts.snapshot = facts::snapshot(&scope, &also, (began, clock()), rereads);
 
                 Ok(Some((detail, record.names)))
             }
@@ -798,7 +806,12 @@ impl Reader {
                     detail.evidence.push(purged);
                 }
                 detail.evidence.push(observed);
-                detail.facts.snapshot = facts::snapshot(&scope, (began, clock()), 0);
+                let also: &[&str] = if observed_at_all(&detail) {
+                    &["Spinto's observations"]
+                } else {
+                    &[]
+                };
+                detail.facts.snapshot = facts::snapshot(&scope, also, (began, clock()), 0);
 
                 Ok(Some((detail, record.names)))
             }
@@ -873,6 +886,7 @@ impl Reader {
             pending_unread: true,
             last_started_at: None,
             last_finished_at: None,
+            earlier: None,
         });
         let mut items = derive::entries(&run, &steps, &self.scope(store), &Self::policy());
         items.reverse();
@@ -1246,6 +1260,11 @@ pub fn observed_order(sequences: &[Vec<String>]) -> Vec<String> {
     seen.into_iter().map(|(name, _, _)| name).collect()
 }
 
+/// Whether Spinto's observations were read, not whether there are any.
+fn observed_at_all(detail: &RunDetail) -> bool {
+    detail.facts.observation.availability != ObservationAvailability::Unavailable
+}
+
 /// Ask the runtime for the run and compare. A cut journal isn't compared: the runtime returns a run's
 /// whole journal at once, and there is more of it than Spinto reads.
 async fn agrees(record: &RunRecord, run_id: RunId) -> EvidenceCheck {
@@ -1455,7 +1474,7 @@ fn from_info(info: &RunInfo) -> RunRecord {
             created_at: info.created_at(),
             finished_at: info.finished_at(),
             purge_data: purged,
-            resumed: false,
+            resumed: None,
             cut: None,
         },
         payloads: RunPayloads {

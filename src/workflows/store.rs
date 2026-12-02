@@ -12,7 +12,7 @@ use super::rows::{
     JournalCut, ResumeRow, RunPayloads, RunRecord, RunRow, StepRow, Tables, WaitRow,
 };
 use crate::contracts::evidence::ReadBound;
-use crate::contracts::{CheckOutcome, Known, SchemaCheck};
+use crate::contracts::{CheckOutcome, Known, RunStatus, SchemaCheck};
 
 /// How many IDs one `in (…)` list holds, within every database's limit on placeholders.
 const CHUNK: usize = 200;
@@ -118,7 +118,7 @@ impl From<RunColumns> for RunRow {
             created_at: row.created_at,
             finished_at: row.finished_at,
             purge_data: row.purge_data,
-            resumed: false,
+            resumed: None,
             cut: None,
         }
     }
@@ -135,6 +135,37 @@ struct StepHead {
     wake_at: Option<Timestamp>,
     started_at: Timestamp,
     finished_at: Option<Timestamp>,
+}
+
+const HEAD_COLUMNS: [&str; 9] = [
+    "id",
+    "run_id",
+    "kind",
+    "name",
+    "status",
+    "tries",
+    "wake_at",
+    "started_at",
+    "finished_at",
+];
+
+impl From<StepHead> for StepRow {
+    fn from(row: StepHead) -> Self {
+        Self {
+            id: row.id,
+            kind: row.kind,
+            name: row.name,
+            status: row.status,
+            tries: row.tries,
+            output: None,
+            error: None,
+            wake_at: row.wake_at,
+            started_at: row.started_at,
+            finished_at: row.finished_at,
+            output_read: false,
+            timed_out: None,
+        }
+    }
 }
 
 #[derive(db::FromRow)]
@@ -252,6 +283,7 @@ impl DatabaseStore {
                     pending_unread: true,
                     last_started_at: started,
                     last_finished_at: finished,
+                    earlier: None,
                 };
                 (run, cut)
             }));
@@ -276,17 +308,7 @@ impl DatabaseStore {
             let expected: u64 = chunk.iter().map(|(_, cut)| cut.entries).sum();
             let limit = expected + budget;
             let rows: Vec<StepHead> = of(&ids)
-                .select([
-                    "id",
-                    "run_id",
-                    "kind",
-                    "name",
-                    "status",
-                    "tries",
-                    "wake_at",
-                    "started_at",
-                    "finished_at",
-                ])
+                .select(HEAD_COLUMNS)
                 .order_by("id")
                 .limit(limit + 1)
                 .get()
@@ -297,20 +319,8 @@ impl DatabaseStore {
             }
             budget = limit - rows.len() as u64;
             for row in rows {
-                heads.steps.entry(row.run_id).or_default().push(StepRow {
-                    id: row.id,
-                    kind: row.kind,
-                    name: row.name,
-                    status: row.status,
-                    tries: row.tries,
-                    output: None,
-                    error: None,
-                    wake_at: row.wake_at,
-                    started_at: row.started_at,
-                    finished_at: row.finished_at,
-                    output_read: false,
-                    timed_out: None,
-                });
+                let run = row.run_id.clone();
+                heads.steps.entry(run).or_default().push(row.into());
             }
         }
         for steps in heads.steps.values_mut() {
@@ -403,19 +413,44 @@ impl DatabaseStore {
             .get()
             .await;
         let mut resumes: Option<Vec<ResumeRow>> = optional(&self.tables.resumes, resumes);
+        let mut waits_cut = false;
         if let Some(rows) = &mut waits {
-            bounds.push(token_bound("waits", "Tokens the run owns", rows));
+            let mut bound = token_bound("waits", "Tokens the run owns", rows);
+            waits_cut = bound.reason.is_some();
+            if RunStatus::from_raw(&run.status).has_ended() {
+                bound.total = Known::unavailable(ENDED_TOKENS);
+                bound.window = Some("the tokens the run still owns".into());
+            }
+            bounds.push(bound);
         }
         if let Some(rows) = &mut resumes {
             bounds.push(token_bound("resumes", "Resumed values", rows));
         }
 
-        run.resumed = waits.as_ref().is_some_and(|waits| {
-            waits
+        run.resumed = match &waits {
+            // Without the table, only a value that is there says something.
+            None => steps
                 .iter()
-                .any(|wait| wait.number.is_some() && wait.resumed_at.is_some())
-        });
+                .filter(|step| step.status == "pending")
+                .any(|step| {
+                    derive::value_for(step, resumes.as_deref().unwrap_or_default()).is_some()
+                })
+                .then_some(true),
+            // The whole table says, as on the run lists.
+            Some(_) if waits_cut => {
+                let resumed = self.resumed_runs(&[id.to_owned()]).await;
+                resumed.ok().map(|resumed| resumed.contains(id))
+            }
+            Some(rows) => Some(
+                rows.iter()
+                    .any(|wait| wait.number.is_some() && wait.resumed_at.is_some()),
+            ),
+        };
         let mut names = Names::default();
+        // In the order the run reached them, the ones it reached first too.
+        if let Some(earlier) = run.cut.as_mut().and_then(|cut| cut.earlier.as_mut()) {
+            derive::show_names(&mut names, earlier, &mut [], &mut []);
+        }
         derive::show_names(
             &mut names,
             &mut steps,
@@ -454,6 +489,29 @@ impl DatabaseStore {
         rows.reverse();
 
         let (first, last) = (rows[0].id, rows[rows.len() - 1].id);
+        let limit = MAX_PAGE_ENTRIES - MAX_ENTRIES;
+        let heads: Vec<StepHead> = self
+            .steps()
+            .filter(col("run_id").eq(run) & col("id").lt(first))
+            .select(HEAD_COLUMNS)
+            .order_by("id")
+            .limit(limit + 1)
+            .get()
+            .await?;
+        if heads.len() as u64 <= limit {
+            let earlier: Vec<StepRow> = heads.into_iter().map(StepRow::from).collect();
+            let journal = || earlier.iter().chain(&rows);
+            let cut = JournalCut {
+                entries: journal().count() as u64,
+                read: MAX_ENTRIES,
+                pending_unread: earlier.iter().any(|step| step.status == "pending"),
+                last_started_at: journal().map(|step| step.started_at).max(),
+                last_finished_at: journal().filter_map(|step| step.finished_at).max(),
+                earlier: Some(earlier),
+            };
+
+            return Ok((rows, Some(cut)));
+        }
         // Up to the newest entry read, so an entry recorded since doesn't count as unread.
         let journal = self
             .steps()
@@ -483,6 +541,7 @@ impl DatabaseStore {
             pending_unread: pending.is_some(),
             last_started_at,
             last_finished_at,
+            earlier: None,
         };
 
         Ok((rows, Some(cut)))
@@ -560,6 +619,9 @@ pub struct Heads {
     pub steps: BTreeMap<String, Vec<StepRow>>,
     pub unread: BTreeMap<String, JournalCut>,
 }
+
+/// Why a finished run's claimed tokens can't be counted.
+const ENDED_TOKENS: &str = "the store deletes a run's tokens when it ends, so one it claimed and never waited for leaves no record";
 
 /// The rows of a table the run detail can do without. Why they couldn't be read is in the
 /// application's log.

@@ -26,7 +26,7 @@ const read = (fact: SnapshotFact): [status: string, label: string] => {
 
 const agreement = { pass: 'Agrees', fail: 'Disagrees', blocked: 'Blocked', notRun: 'Not run' };
 
-/** The run's six facts, each with its word and why. None is worked out from another, so none stands in for another. */
+/** The run's six facts, each with its word and why. None stands in for another. */
 function rows(facts: Facts): { key: keyof Facts; label: string; word: ReactNode; detail: string }[] {
     const { execution, evidence, observation, reconciliation, snapshot, behavior } = facts;
     const [observationStatus, observationLabel] = observed(observation);

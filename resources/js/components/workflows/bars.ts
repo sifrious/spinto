@@ -78,9 +78,11 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
     const timeout = wake ? formatDuration(between(entry.startedAt, wake)) : null;
 
     if (finished) {
-        segments.push({ from: entry.startedAt, to: finished, variant: 'waiting', tone: entry.timedOut ? 'warning' : 'info', label: elapsed });
+        const ended = entry.endedBy.state === 'value' ? entry.endedBy.value : null;
+        segments.push({ from: entry.startedAt, to: finished, variant: 'waiting', tone: ended === 'timedOut' ? 'warning' : 'info', label: elapsed });
 
-        if (entry.timedOut) return { segments, caption: `Timed out after ${elapsed}` };
+        if (ended === null) return { segments, caption: `Ended after ${elapsed}; whether it was resumed or timed out isn’t known` };
+        if (ended === 'timedOut') return { segments, caption: `Timed out after ${elapsed}` };
 
         return { segments, caption: timeout ? `Resumed after ${elapsed}, before its ${timeout} timeout` : `Resumed after ${elapsed}` };
     }

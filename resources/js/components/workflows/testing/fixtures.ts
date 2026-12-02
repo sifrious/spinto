@@ -54,7 +54,7 @@ export function cutRun(): RunDetail {
         ),
     };
 
-    detail.graph.frontier.label = `Completed. This is from the newest 6 of the run's 9 entries; ${unreadLabel}.`;
+    detail.graph.frontier.label = "Completed. The graph shows the newest 6 of the run's 9 entries; the ones before them aren't in it.";
     detail.facts.reconciliation = { outcome: 'blocked', detail: "Spinto didn't ask the runtime: `laravel::workflow::find` returns a run's whole journal at once, and this one has 9 entries, more than the 6 Spinto reads." };
     detail.evidence = detail.evidence.map((check) => (check.id === 'runtime-agreement' ? { ...check, ...detail.facts.reconciliation } : check));
 

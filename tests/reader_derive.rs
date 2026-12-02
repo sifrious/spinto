@@ -7,8 +7,8 @@ use std::path::Path;
 use laravel::time::Timestamp;
 use serde_json::Value;
 use spinto::contracts::{
-    Activity, AttemptOutcome, EntryStatus, FrontierKind, GraphNodeKind, Known, Source,
-    TimelineKind, WaitState,
+    Activity, AttemptOutcome, EntryKind, EntryStatus, FrontierKind, GraphNodeKind, Known,
+    RunDetail, Source, TimelineKind, WaitEnd, WaitState,
 };
 use spinto::workflows::derive;
 use spinto::workflows::redaction::{Names, PayloadPolicy};
@@ -54,7 +54,7 @@ fn snapshot(name: &str) -> (RunRow, Vec<StepRow>) {
                     created_at: time(&row["created_at"]).unwrap(),
                     finished_at: time(&row["finished_at"]),
                     purge_data: false,
-                    resumed: false,
+                    resumed: Some(false),
                     cut: None,
                 });
             }
@@ -514,21 +514,42 @@ fn a_purged_wait_is_resumed_only_when_the_times_prove_it() {
     for step in &mut steps {
         step.output_read = true;
     }
-    let waits = derive::waits(
-        &run,
-        &steps,
-        Some(&[]),
-        Some(&[]),
-        &scope("2026-12-02T03:25:42"),
-    );
-    assert_eq!(waits[0].state, WaitState::Resumed);
-    assert!(matches!(waits[0].resumed_at, Known::Unavailable { .. }));
+    let mut record = record(run, steps);
+    let detail = |record: &RunRecord| {
+        derive::detail(
+            record,
+            &scope("2026-12-02T03:25:42"),
+            &PayloadPolicy::default(),
+        )
+    };
+    let wait = |detail: &RunDetail| {
+        let entry = detail
+            .entries
+            .iter()
+            .find(|entry| entry.kind == EntryKind::Wait);
+        entry.unwrap().clone()
+    };
+    let read = detail(&record);
+    assert_eq!(read.waits[0].state, WaitState::Resumed);
+    assert!(matches!(
+        read.waits[0].resumed_at,
+        Known::Unavailable { .. }
+    ));
+    assert_eq!(wait(&read).ended_by, Known::value(WaitEnd::Resumed));
+    assert_eq!(wait(&read).timed_out, Some(false));
 
-    let detail = derive::detail(
-        &record(run, steps),
-        &scope("2026-12-02T03:25:42"),
-        &PayloadPolicy::default(),
-    );
+    // The entry says as little as the wait does, in JSON too.
+    let index = record
+        .steps
+        .iter()
+        .position(|step| step.kind == "wait")
+        .unwrap();
+    record.steps[index].finished_at = Some(at("2026-12-09T03:23:36"));
+    let detail = detail(&record);
+    assert_eq!(detail.waits[0].state, WaitState::Unknown);
+    let json = serde_json::to_value(wait(&detail)).unwrap();
+    assert_eq!(json["endedBy"]["state"], "unavailable");
+    assert_eq!(json.get("timedOut"), None);
     assert!(matches!(detail.input, Known::Unavailable { .. }));
     assert!(matches!(detail.output, Known::Unavailable { .. }));
     assert!(matches!(detail.context_keys, Known::Unavailable { .. }));
@@ -564,7 +585,10 @@ fn waits_report_delivered_values_and_claimed_tokens() {
         created_at: delivered,
     }];
 
-    let conditions = derive::waits(&run, &steps, Some(&waits), Some(&resumes), &scope);
+    let mut record = record(run, steps);
+    record.waits = Some(waits.into());
+    record.resumes = Some(resumes.into());
+    let conditions = derive::waits(&record, &scope);
     assert_eq!(conditions.len(), 2);
     assert_eq!(
         conditions[0].state,
@@ -583,7 +607,7 @@ fn waits_report_delivered_values_and_claimed_tokens() {
     assert_eq!(conditions[1].state, WaitState::Claimed);
     assert_eq!(conditions[1].entry_id, Known::NotYet);
 
-    let detail = derive::detail(&record(run, steps), &scope, &PayloadPolicy::default());
+    let detail = derive::detail(&record, &scope, &PayloadPolicy::default());
     assert_eq!(detail.context_keys, Known::value(vec!["tenant".to_owned()]));
     let Known::Value { value: input } = &detail.input else {
         panic!("an input")
@@ -651,7 +675,7 @@ fn a_waiting_run_past_its_wake_time_is_overdue() {
 #[test]
 fn a_waiting_run_with_a_delivered_value_waits_for_a_worker() {
     let (mut run, steps) = snapshot("01-waiting-for-approval.jsonl");
-    run.resumed = true;
+    run.resumed = Some(true);
 
     assert_eq!(
         derive::activity(&run, &steps, run.created_at),
@@ -853,7 +877,10 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
         );
         assert_eq!(summary.waiting_for, Vec::<String>::new(), "{status}");
 
-        let conditions = derive::waits(&run, &steps, None, None, &scope);
+        let mut without_tokens = record(run.clone(), steps.clone());
+        without_tokens.waits = None;
+        without_tokens.resumes = None;
+        let conditions = derive::waits(&without_tokens, &scope);
         assert_eq!(conditions.len(), 1, "{status}");
         assert_eq!(conditions[0].state, WaitState::Abandoned, "{status}");
         assert_eq!(conditions[0].timeout_at, Known::None, "{status}");
@@ -936,8 +963,31 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
 
     // The same rows while the run waits still wait, with their timeout.
     let (run, steps) = snapshot("01-waiting-for-approval.jsonl");
-    let conditions = derive::waits(&run, &steps, None, None, &scope);
+    let mut whole = record(run.clone(), steps.clone());
+    let conditions = derive::waits(&whole, &scope);
     assert_eq!(conditions[0].state, WaitState::Waiting);
+    assert_eq!(conditions[0].resumed_at, Known::NotYet);
+
+    // Without the token tables, the value may have arrived, and the entry, the run and its next step
+    // say so.
+    whole.waits = None;
+    whole.resumes = None;
+    whole.run.resumed = None;
+    let unread = derive::detail(&whole, &scope, &PayloadPolicy::default());
+    assert_eq!(unread.waits[0].state, WaitState::Unknown);
+    assert!(matches!(unread.waits[0].resumed_at, Known::Unknown { .. }));
+    assert_eq!(unread.run.activity, Activity::Unknown);
+    assert_eq!(unread.facts.execution.activity, Activity::Unknown);
+    assert!(
+        unread
+            .graph
+            .frontier
+            .label
+            .contains("Its value may have arrived"),
+        "{}",
+        unread.graph.frontier.label
+    );
+
     assert!(conditions[0].timeout_at.as_value().is_some());
     let entries = derive::entries(&run, &steps, &scope, &PayloadPolicy::default());
     let wait = entries.last().expect("the wait is the last entry");

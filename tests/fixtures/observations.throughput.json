@@ -1,7 +1,7 @@
 {
   "range": "1h",
-  "since": "2026-12-02T15:54:36.498572Z",
-  "until": "2026-12-02T16:54:36.498572Z",
+  "since": "2026-12-02T17:47:46.515444Z",
+  "until": "2026-12-02T18:47:46.515444Z",
   "attempts": 5,
   "perMinute": 0.08,
   "byOutcome": {
@@ -11,15 +11,15 @@
     "count": 5,
     "p50Ms": {
       "state": "value",
-      "value": 22
+      "value": 8
     },
     "p95Ms": {
       "state": "value",
-      "value": 20019
+      "value": 20009
     },
     "maxMs": {
       "state": "value",
-      "value": 20019
+      "value": 20009
     }
   },
   "jobs": [
@@ -33,21 +33,21 @@
         "count": 5,
         "p50Ms": {
           "state": "value",
-          "value": 22
+          "value": 8
         },
         "p95Ms": {
           "state": "value",
-          "value": 20019
+          "value": 20009
         },
         "maxMs": {
           "state": "value",
-          "value": 20019
+          "value": 20009
         }
       }
     }
   ],
   "aggregation": [
-    "attempts: job attempts a worker settled between 2026-12-02T15:54:36.498572Z and 2026-12-02T16:54:36.498572Z, as Spinto's JobProcessed listener recorded them, by the outcome the queue reported.",
+    "attempts: job attempts a worker settled between 2026-12-02T17:47:46.515444Z and 2026-12-02T18:47:46.515444Z, as Spinto's JobProcessed listener recorded them, by the outcome the queue reported.",
     "perMinute: attempts divided by the window's 60.0 minutes.",
     "durations: nearest-rank percentiles of every counted attempt's duration, as the queue reported it (including each job's failed hook).",
     "Not counted: jobs on the sync connection, payloads a worker couldn't decode, and attempts whose worker stopped before settling them."

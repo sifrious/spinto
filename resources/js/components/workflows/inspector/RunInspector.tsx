@@ -100,7 +100,7 @@ export function UnreadInspector({ detail }: { detail: RunDetail }) {
                     .map((gap) => (
                         <p key={gap.detail}>{withCode(gap.detail)}</p>
                     ))}
-                <p>What these entries did isn’t drawn, and nothing on this page is worked out from them.</p>
+                <p>What these entries did isn’t drawn here. They do count towards where the run stands, unless the journal is too long for that too.</p>
                 {cursor && (
                     <p>
                         {withCode('An agent can page through them with `inspect_workflow_run` and `journal_cursor`')} <span className="font-mono text-xs break-all">{cursor}</span>.
@@ -117,8 +117,9 @@ export function UnreadInspector({ detail }: { detail: RunDetail }) {
  */
 export function FrontierInspector({ detail, now }: { detail: RunDetail; now: number }) {
     const { run } = detail;
-    const currentId = run.currentEntry.state === 'value' ? run.currentEntry.value.id : null;
-    const current = detail.entries.find((entry) => entry.id === currentId);
+    const reached = run.currentEntry.state === 'value' ? run.currentEntry.value : null;
+    const current = detail.entries.find((entry) => entry.id === reached?.id);
+    const status = current ? { status: entryState(current), raw: current.statusRaw } : { status: reached?.status ?? '' };
     const wake = upcomingWake(run);
 
     return (
@@ -126,7 +127,7 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
             <Section title="Where the run stands">
                 <Facts>
                     <Fact label="Activity">{labelFor(run.activity)}</Fact>
-                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">{run.currentEntry.state === 'unknown' ? 'unknown: it is among the entries Spinto didn’t read' : 'none yet'}</span>}</Fact>
+                    <Fact label="Last entry">{reached ? `${reached.name} (${describeStatus(status).label.toLowerCase()})` : <span className="text-zinc-500">{run.currentEntry.state === 'unknown' ? 'unknown: it is among the entries Spinto didn’t read' : 'none yet'}</span>}</Fact>
                     <Fact label="Next wake">
                         {wake ? (
                             <>

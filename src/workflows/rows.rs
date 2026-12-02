@@ -31,9 +31,9 @@ pub struct RunRow {
     pub finished_at: Option<Timestamp>,
     pub purge_data: bool,
     /// Whether a resume delivered the value the run waits for and no worker has read it yet: one of
-    /// the run's `workflow_waits` rows has both `number` and `resumed_at` set. Read from the waits
-    /// table, so `false` when it wasn't read.
-    pub resumed: bool,
+    /// the run's `workflow_waits` rows has both `number` and `resumed_at` set. `None` when the waits
+    /// table wasn't read.
+    pub resumed: Option<bool>,
     /// What was left out of the run's journal. `None` when the rows with it are the whole journal.
     pub cut: Option<JournalCut>,
 }
@@ -50,6 +50,9 @@ pub struct JournalCut {
     pub pending_unread: bool,
     pub last_started_at: Option<Timestamp>,
     pub last_finished_at: Option<Timestamp>,
+    /// The entries that weren't read, without their outputs and errors, in journal order. `None` when
+    /// there are too many of them. With them, where the run stands comes from its whole journal.
+    pub earlier: Option<Vec<StepRow>>,
 }
 
 impl JournalCut {
@@ -88,6 +91,21 @@ pub struct StepRow {
     pub output_read: bool,
     /// Whether a wait timed out, when the source says so directly, as the runtime API does.
     pub timed_out: Option<bool>,
+}
+
+impl StepRow {
+    /// The entry without what it returned or failed with.
+    pub(super) fn head(&self) -> Self {
+        Self {
+            output: None,
+            error: None,
+            output_read: false,
+            kind: self.kind.clone(),
+            name: self.name.clone(),
+            status: self.status.clone(),
+            ..*self
+        }
+    }
 }
 
 /// A `workflow_waits` row: a token the run owns. The store deletes it when the run ends.

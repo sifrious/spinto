@@ -350,8 +350,14 @@ pub struct Entry {
     /// shown as upcoming; a replay of the run before its end shows it as the entry's `wake_at`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lapsed_wake_at: Option<Timestamp>,
-    /// A wait or inbox read that timed out instead of being resumed.
-    pub timed_out: bool,
+    /// How a wait or an inbox read ended. `NotYet` while it is pending, `None` for an abandoned one
+    /// and for any other entry, and `Unavailable` when the store no longer says.
+    #[serde(default = "ended_by_unknown")]
+    pub ended_by: Known<WaitEnd>,
+    /// Whether `ended_by` is the timeout, as Spinto 0.1 wrote it. Absent when that isn't known, where
+    /// 0.1 said `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timed_out: Option<bool>,
     /// `NotYet` while the entry is pending, and `None` once it is abandoned.
     pub output: Payload,
     pub error: Known<ErrorRecord>,
@@ -359,6 +365,19 @@ pub struct Entry {
     pub duration_ms: Known<i64>,
     pub attempts: Vec<Attempt>,
     pub provenance: Provenance,
+}
+
+/// What ended a wait or an inbox read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitEnd {
+    Resumed,
+    TimedOut,
+}
+
+/// What a record of Spinto 0.1 says of it.
+fn ended_by_unknown() -> Known<WaitEnd> {
+    Known::unknown("the record is from Spinto 0.1, which didn't write how a wait ended")
 }
 
 /// A token a run owns or waits on.
@@ -385,8 +404,9 @@ pub enum WaitState {
     TimedOut,
     /// Claimed at start, not waited on yet.
     Claimed,
-    /// The wait ended, and the store no longer records whether a resume or its timeout ended it:
-    /// the run's data was purged when it finished.
+    /// The records don't say. The wait ended, and the store deleted what tells a resume from a timeout
+    /// when the run finished; or the run still waits, and Spinto couldn't read whether the value has
+    /// arrived; or the token's entry wasn't read.
     Unknown,
     /// The run ended (completed, failed or cancelled) while it waited: nothing resumed the wait,
     /// and its timeout no longer applies.
@@ -563,7 +583,9 @@ pub struct RunDetail {
     pub timeline: Vec<TimelineEvent>,
     pub graph: ExecutionGraph,
     pub evidence: Vec<EvidenceCheck>,
-    /// How far all of the above can be trusted, as facts none of which stands in for another.
+    /// How far all of the above can be trusted, as facts none of which stands in for another. A
+    /// record of Spinto 0.1 has none, and reads as unknown.
+    #[serde(default = "RunFacts::unrecorded")]
     pub facts: RunFacts,
 }
 

@@ -1,5 +1,5 @@
 {
-  "job": "database:01a237ac-59fe-707a-80f2-a576df1c353e",
+  "job": "database:01a23813-f621-7947-bab0-ba510d195123",
   "name": {
     "state": "value",
     "value": "laravel.workflow.advance.v1"
@@ -10,7 +10,7 @@
   },
   "attempts": [
     {
-      "job": "database:01a237ac-59fe-707a-80f2-a576df1c353e",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "attempt": 1,
       "name": {
         "state": "unknown",
@@ -37,7 +37,7 @@
         "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
       },
       "runs": [
-        "01a237ac-3e44-7cc2-913f-e52825630e74"
+        "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
       ],
       "trace": {
         "state": "unsupported",
@@ -46,7 +46,7 @@
       "source": "observation"
     },
     {
-      "job": "database:01a237ac-59fe-707a-80f2-a576df1c353e",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "attempt": 2,
       "name": {
         "state": "value",
@@ -62,17 +62,17 @@
       },
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T16:54:22.154879Z"
+        "value": "2026-12-02T18:47:32.231478Z"
       },
       "durationMs": {
         "state": "value",
-        "value": 20019
+        "value": 20009
       },
       "error": {
         "state": "none"
       },
       "runs": [
-        "01a237ac-3e44-7cc2-913f-e52825630e74"
+        "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
       ],
       "trace": {
         "state": "unsupported",
@@ -86,9 +86,9 @@
   },
   "runs": [
     {
-      "runId": "01a237ac-3e44-7cc2-913f-e52825630e74",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a237ac-59fe-707a-80f2-a576df1c353e",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "unknown",
@@ -105,13 +105,13 @@
       "source": "observation"
     },
     {
-      "runId": "01a237ac-3e44-7cc2-913f-e52825630e74",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a237ac-59fe-707a-80f2-a576df1c353e",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "jobAttempt": 2,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T16:54:22.152423Z"
+        "value": "2026-12-02T18:47:32.230431Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -129,7 +129,7 @@
     "store": "spinto",
     "connection": null,
     "table": "spinto_observations",
-    "key": "subject=database:01a237ac-59fe-707a-80f2-a576df1c353e",
-    "readAt": "2026-12-02T16:54:36.493498Z"
+    "key": "subject=database:01a23813-f621-7947-bab0-ba510d195123",
+    "readAt": "2026-12-02T18:47:46.51295Z"
   }
 }
