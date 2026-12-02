@@ -15,6 +15,7 @@ pub mod contracts;
 mod dashboard;
 pub mod mcp;
 mod provider;
+pub mod queues;
 pub mod workflows;
 
 pub use config::SpintoConfig;

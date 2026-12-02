@@ -1,0 +1,483 @@
+//! What queue records mean, decided by the pure functions in `spinto::queues::derive`, without a
+//! database or a worker. `queues_postgres` checks the same records against real rows.
+
+use std::collections::BTreeMap;
+
+use laravel::config::Env;
+use laravel::queue::{Batch, QueueSizes};
+use laravel::time::Timestamp;
+use serde_json::json;
+use spinto::SpintoConfig;
+use spinto::contracts::queues::{BatchState, MemberStatus, PlatformKind, SizeAccuracy};
+use spinto::contracts::{CheckOutcome, Known, Source};
+use spinto::queues::derive;
+use spinto::queues::rows::{BatchRow, FailedRow, QueueTarget};
+use spinto::workflows::PayloadPolicy;
+
+fn at(text: &str) -> Timestamp {
+    text.parse().expect("a timestamp")
+}
+
+fn target(connection: &str, driver: &str) -> QueueTarget {
+    QueueTarget {
+        connection: connection.into(),
+        driver: driver.into(),
+        queue: "default".into(),
+        is_default: connection == "database",
+    }
+}
+
+fn provenance(source: Source) -> spinto::contracts::Provenance {
+    derive::provenance(
+        source,
+        "queue.failed".into(),
+        None,
+        Some("failed_jobs".into()),
+        Some("id=1".into()),
+        at("2026-12-01T12:00:00Z"),
+    )
+}
+
+#[test]
+fn an_exact_driver_counts_and_ages_its_oldest_pending_job() {
+    let sizes = QueueSizes {
+        pending: 3,
+        delayed: 1,
+        reserved: 2,
+        oldest_pending: Some(at("2026-12-01T11:59:30Z")),
+        approximate: false,
+    };
+    let depth = derive::depth(
+        &target("database", "database"),
+        Ok(Some(sizes)),
+        at("2026-12-01T12:00:00Z"),
+    );
+
+    assert_eq!(depth.accuracy, Known::value(SizeAccuracy::Exact));
+    assert_eq!(depth.pending, Known::value(3));
+    assert_eq!(depth.delayed, Known::value(1));
+    assert_eq!(depth.reserved, Known::value(2));
+    assert_eq!(depth.oldest_pending_age_ms, Known::value(30_000));
+    assert_eq!(depth.provenance.source, Source::RuntimeApi);
+    assert_eq!(
+        depth.provenance.key.as_deref(),
+        Some("QueueManager::sizes(\"database\", \"default\")")
+    );
+}
+
+#[test]
+fn an_empty_exact_queue_has_no_oldest_job_rather_than_an_unknown_one() {
+    let depth = derive::depth(
+        &target("database", "database"),
+        Ok(Some(QueueSizes::default())),
+        at("2026-12-01T12:00:00Z"),
+    );
+
+    assert_eq!(depth.pending, Known::value(0));
+    assert_eq!(depth.oldest_pending_at, Known::None);
+    assert_eq!(depth.oldest_pending_age_ms, Known::None);
+}
+
+#[test]
+fn an_estimating_driver_is_approximate_and_never_reports_an_oldest_job() {
+    let sizes = QueueSizes {
+        pending: 12,
+        approximate: true,
+        ..QueueSizes::default()
+    };
+    let depth = derive::depth(
+        &target("sqs", "sqs"),
+        Ok(Some(sizes)),
+        at("2026-12-01T12:00:00Z"),
+    );
+
+    assert_eq!(depth.accuracy, Known::value(SizeAccuracy::Approximate));
+    assert_eq!(depth.pending, Known::value(12));
+    assert!(matches!(depth.oldest_pending_at, Known::Unsupported { .. }));
+    assert!(matches!(
+        depth.oldest_pending_age_ms,
+        Known::Unsupported { .. }
+    ));
+}
+
+#[test]
+fn a_driver_that_reports_nothing_never_shows_zero() {
+    let now = at("2026-12-01T12:00:00Z");
+    // The runtime answers the sync and discard connections with zeros it made up.
+    for driver in ["sync", "discard"] {
+        let depth = derive::depth(
+            &target(driver, driver),
+            Ok(Some(QueueSizes::default())),
+            now,
+        );
+        for count in [&depth.pending, &depth.delayed, &depth.reserved] {
+            match count {
+                Known::Unsupported { reason } => assert!(reason.contains("keeps no jobs")),
+                other => panic!("{driver} shows {other:?}"),
+            }
+        }
+    }
+
+    let custom = derive::depth(&target("beanstalkd", "beanstalkd"), Ok(None), now);
+    assert!(matches!(custom.accuracy, Known::Unsupported { .. }));
+    assert!(matches!(custom.pending, Known::Unsupported { .. }));
+    assert!(matches!(
+        custom.oldest_pending_at,
+        Known::Unsupported { .. }
+    ));
+
+    let unreachable = derive::depth(
+        &target("redis", "redis"),
+        Err("the `redis` queue driver needs the `redis` feature".into()),
+        now,
+    );
+    match &unreachable.reserved {
+        Known::Unknown { reason } => assert!(reason.contains("needs the `redis` feature")),
+        other => panic!("an unreachable driver shows {other:?}"),
+    }
+}
+
+fn failed_row(payload: &str) -> FailedRow {
+    FailedRow {
+        id: 7,
+        job_id: "01a2351e-104c-73e6-8d3a-d0da2ddd3d6e".into(),
+        connection: "database".into(),
+        queue: "default".into(),
+        payload: payload.into(),
+        error: "the API refused password=hunter2\n  at import::run".into(),
+        failed_at: at("2026-12-01T12:00:00Z"),
+    }
+}
+
+#[test]
+fn a_failed_job_never_shows_hidden_context_names_or_values() {
+    let payload = json!({
+        "version": 1,
+        "id": "01a2351e-104c-73e6-8d3a-d0da2ddd3d6e",
+        "job": "demo.import-contacts",
+        "data": { "part": 2, "nested": { "hidden_context": { "deep_marker": "deep-value" } } },
+        "context": { "import": "contacts-1", "api_key": "sk_live_logged_1234" },
+        "hidden_context": { "import_signing_secret": "hidden-import-value-5c1e" },
+        "dispatched_at": 1_796_187_492,
+        "batch": "01a2351e-104c-7291-903b-66490fac79ed",
+    });
+    let job = derive::failed_job(
+        &failed_row(&payload.to_string()),
+        &PayloadPolicy::default(),
+        provenance(Source::QueueStore),
+    );
+    let shown = serde_json::to_string(&job).expect("serializes");
+
+    for hidden in [
+        "hidden_context",
+        "import_signing_secret",
+        "hidden-import-value-5c1e",
+        "deep_marker",
+        "deep-value",
+    ] {
+        assert!(!shown.contains(hidden), "`{hidden}` leaves the reader");
+    }
+    // Logged context values stay out too; their names are listed.
+    assert!(!shown.contains("contacts-1") && !shown.contains("sk_live_logged_1234"));
+    assert_eq!(
+        job.context_keys,
+        Known::value(vec!["import".to_owned(), "api_key".to_owned()])
+    );
+    assert_eq!(job.name, Known::value("demo.import-contacts".to_owned()));
+    assert_eq!(
+        job.batch_id,
+        Known::value("01a2351e-104c-7291-903b-66490fac79ed".to_owned())
+    );
+    assert_eq!(job.error.first_line, "the API refused password=[redacted]");
+    assert!(!shown.contains("hunter2"));
+    let cli: Vec<_> = job
+        .actions
+        .iter()
+        .map(|action| (action.enabled, action.cli_equivalent.clone()))
+        .collect();
+    assert_eq!(
+        cli,
+        [
+            (
+                false,
+                Some("queue:retry 01a2351e-104c-73e6-8d3a-d0da2ddd3d6e".into())
+            ),
+            (
+                false,
+                Some("queue:forget 01a2351e-104c-73e6-8d3a-d0da2ddd3d6e".into())
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_failed_job_is_named_by_its_display_name_first() {
+    let payload = json!({
+        "job": "laravel.workflow.advance.v1",
+        "display_name": "workflow customers.onboard",
+        "data": {},
+    });
+    let job = derive::failed_job(
+        &failed_row(&payload.to_string()),
+        &PayloadPolicy::default(),
+        provenance(Source::QueueStore),
+    );
+
+    assert_eq!(
+        job.name,
+        Known::value("workflow customers.onboard".to_owned())
+    );
+    assert_eq!(job.batch_id, Known::None);
+    assert_eq!(job.context_keys, Known::value(Vec::new()));
+}
+
+#[test]
+fn a_payload_that_isnt_json_is_never_shown() {
+    let job = derive::failed_job(
+        &failed_row("hidden_context=hidden-import-value-5c1e"),
+        &PayloadPolicy::default(),
+        provenance(Source::QueueStore),
+    );
+    let shown = serde_json::to_string(&job).expect("serializes");
+
+    assert!(matches!(job.payload, Known::Unknown { .. }));
+    assert!(matches!(job.name, Known::Unknown { .. }));
+    assert!(!shown.contains("hidden-import-value-5c1e"));
+}
+
+#[test]
+fn removing_hidden_context_reaches_every_depth() {
+    let mut value = json!([{ "hidden_context": 1, "a": { "hidden_context": 2, "b": 3 } }]);
+    derive::without_hidden_context(&mut value);
+
+    assert_eq!(value, json!([{ "a": { "b": 3 } }]));
+}
+
+fn batch_row(pending: i64, failed: i64, cancelled: bool, finished: bool) -> BatchRow {
+    BatchRow {
+        id: "01a2351e-104c-7291-903b-66490fac79ed".into(),
+        name: Some("Import contacts".into()),
+        total_jobs: 4,
+        pending_jobs: pending,
+        failed_jobs: failed,
+        options: if cancelled {
+            "{}".into()
+        } else {
+            r#"{"allow_failures":true}"#.into()
+        },
+        created_at: at("2026-12-01T12:00:00Z"),
+        cancelled_at: cancelled.then(|| at("2026-12-01T12:00:05Z")),
+        finished_at: finished.then(|| at("2026-12-01T12:00:09Z")),
+    }
+}
+
+#[test]
+fn a_batch_reads_its_counts_state_and_options() {
+    let summary = derive::batch_summary(
+        &batch_row(1, 1, false, true),
+        provenance(Source::QueueStore),
+    );
+
+    assert_eq!(summary.state, BatchState::Finished);
+    assert_eq!(summary.processed_jobs, 3);
+    assert_eq!(summary.allow_failures, Known::value(true));
+    assert_eq!(
+        derive::batch_summary(
+            &batch_row(4, 0, true, false),
+            provenance(Source::QueueStore)
+        )
+        .allow_failures,
+        Known::value(false),
+        "the runtime leaves `allow_failures` out when it's false"
+    );
+    assert_eq!(
+        derive::batch_state(
+            Some(at("2026-12-01T12:00:05Z")),
+            Some(at("2026-12-01T12:00:09Z"))
+        ),
+        BatchState::Cancelled
+    );
+    assert_eq!(derive::batch_state(None, None), BatchState::InProgress);
+    assert_eq!(
+        derive::member("j".into(), "skipped".into()).status,
+        MemberStatus::Skipped
+    );
+    assert_eq!(
+        derive::member("j".into(), "paused".into()).status,
+        MemberStatus::Unrecognized
+    );
+}
+
+#[test]
+fn a_batch_offers_only_the_commands_that_apply() {
+    let cli = |pending, failed, cancelled, finished| -> Vec<String> {
+        let summary = derive::batch_summary(
+            &batch_row(pending, failed, cancelled, finished),
+            provenance(Source::QueueStore),
+        );
+        derive::batch_actions(&summary)
+            .into_iter()
+            .inspect(|action| assert!(!action.enabled, "Spinto is read-only"))
+            .filter_map(|action| action.cli_equivalent)
+            .collect()
+    };
+
+    assert_eq!(
+        cli(1, 1, false, true),
+        [
+            "queue:retry-batch 01a2351e-104c-7291-903b-66490fac79ed",
+            "queue:prune-batches --hours=24"
+        ]
+    );
+    assert_eq!(
+        cli(3, 1, true, false),
+        ["queue:prune-batches --cancelled=24"],
+        "`queue:retry-batch` refuses a cancelled batch"
+    );
+    assert!(cli(4, 0, false, false).is_empty());
+}
+
+#[test]
+fn the_runtime_agreement_check_compares_every_count_and_time() {
+    let summary = derive::batch_summary(
+        &batch_row(1, 1, false, true),
+        provenance(Source::QueueStore),
+    );
+    let id = summary.id.parse().expect("a batch ID");
+    let same = Batch::new(
+        id,
+        Some("Import contacts".into()),
+        (4, 1, 1),
+        at("2026-12-01T12:00:00Z"),
+        None,
+        Some(at("2026-12-01T12:00:09Z")),
+    );
+    let check = derive::batch_agreement(&summary, &Ok(Some(same)));
+    assert_eq!(check.outcome, CheckOutcome::Pass, "{}", check.detail);
+    assert_eq!(check.source, Source::RuntimeApi);
+
+    let moved_on = Batch::new(
+        id,
+        Some("Import contacts".into()),
+        (4, 0, 0),
+        at("2026-12-01T12:00:00Z"),
+        None,
+        Some(at("2026-12-01T12:00:09Z")),
+    );
+    let check = derive::batch_agreement(&summary, &Ok(Some(moved_on)));
+    assert_eq!(check.outcome, CheckOutcome::Fail);
+    assert!(
+        check
+            .detail
+            .contains("pending jobs: Spinto read 1, the runtime 0")
+    );
+
+    assert_eq!(
+        derive::batch_agreement(&summary, &Ok(None)).outcome,
+        CheckOutcome::Fail
+    );
+    assert_eq!(
+        derive::batch_agreement(&summary, &Err("the table is gone".into())).outcome,
+        CheckOutcome::Blocked
+    );
+}
+
+#[test]
+fn the_members_check_holds_the_counts_to_the_member_rows() {
+    let summary = derive::batch_summary(
+        &batch_row(1, 1, false, true),
+        provenance(Source::QueueStore),
+    );
+    let members = |pairs: &[(&str, u64)]| -> BTreeMap<String, u64> {
+        pairs
+            .iter()
+            .map(|(status, count)| ((*status).to_owned(), *count))
+            .collect()
+    };
+
+    let check = derive::members_agreement(&summary, &members(&[("succeeded", 3), ("failed", 1)]));
+    assert_eq!(check.outcome, CheckOutcome::Pass, "{}", check.detail);
+
+    let check = derive::members_agreement(&summary, &members(&[("succeeded", 2), ("failed", 1)]));
+    assert_eq!(check.outcome, CheckOutcome::Fail);
+    assert!(check.detail.contains("3 member rows, 4 total jobs"));
+}
+
+#[test]
+fn the_platform_comes_from_the_signals_laravel_cloud_sets() {
+    let link = derive::cloud_link(None, "Queues");
+    assert_eq!(link.url, derive::CLOUD_DASHBOARD);
+    assert!(!link.configured);
+
+    let self_hosted = derive::platform(false, false, link.clone());
+    assert_eq!(self_hosted.kind, PlatformKind::SelfHosted);
+    assert!(matches!(self_hosted.cloud, Known::Unsupported { .. }));
+
+    let configured = derive::cloud_link(
+        Some("https://cloud.laravel.com/acme/shop/production"),
+        "Queues",
+    );
+    let cloud = derive::platform(true, true, configured.clone());
+    assert_eq!(cloud.kind, PlatformKind::LaravelCloud);
+    assert_eq!(cloud.signals.len(), 2);
+    assert_eq!(cloud.cloud, Known::value(configured));
+}
+
+#[test]
+fn tracing_is_configured_only_by_an_exporter_endpoint() {
+    let read = |vars: &[(&str, &str)]| {
+        SpintoConfig::from_env(&Env::from_iter(vars.iter().copied())).trace_exporter
+    };
+
+    assert_eq!(read(&[]), None);
+    assert_eq!(
+        read(&[("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318")]).as_deref(),
+        Some("OTEL_EXPORTER_OTLP_ENDPOINT")
+    );
+    assert_eq!(
+        read(&[
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
+            (
+                "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+                "http://localhost:4318/v1/traces"
+            ),
+        ])
+        .as_deref(),
+        Some("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
+    );
+    assert_eq!(
+        read(&[
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
+            ("OTEL_SDK_DISABLED", "true"),
+        ]),
+        None
+    );
+    assert_eq!(
+        read(&[
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://localhost:4318"),
+            ("OTEL_TRACES_EXPORTER", "none"),
+        ]),
+        None
+    );
+
+    assert!(matches!(derive::tracing(None), Known::Unsupported { .. }));
+    assert!(matches!(
+        derive::tracing(Some("OTEL_EXPORTER_OTLP_ENDPOINT")),
+        Known::Value { .. }
+    ));
+}
+
+#[test]
+fn a_cloud_url_must_be_https() {
+    let config = |url: &str| SpintoConfig {
+        cloud_url: Some(url.into()),
+        ..SpintoConfig::default()
+    };
+
+    assert!(
+        config("https://cloud.laravel.com/acme/shop/production")
+            .problems()
+            .is_empty()
+    );
+    assert!(config("javascript:alert(1)").problems()[0].contains("SPINTO_CLOUD_URL"));
+}
