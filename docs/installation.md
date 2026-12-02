@@ -107,3 +107,9 @@ cp .env.example .env                      # then set DATABASE_URL
 ```
 
 Open `http://127.0.0.1:8000/spinto` and sign in as `ops@spinto.test` with the password `db:seed` printed.
+
+To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
+
+```shell
+DATABASE_URL=postgres://127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo
+```
