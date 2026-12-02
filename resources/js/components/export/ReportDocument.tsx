@@ -57,7 +57,6 @@ export function ReportDocument({ report, back, children }: { report: Report; bac
             >
                 <ReportHeader report={report} />
                 <div className="mt-10 space-y-10">{children}</div>
-                <ReportSources report={report} />
             </main>
         </>
     );
@@ -157,6 +156,8 @@ export function ReportHeader({ report }: { report: Report }) {
 
                 <dt className="text-zinc-500">Times</dt>
                 <dd className="text-zinc-700">In {zone}, as this browser shows them. Every record was read at the time above.</dd>
+
+                <ReportSources report={report} />
             </dl>
         </header>
     );
@@ -204,30 +205,35 @@ export function ReportSection({
     );
 }
 
-/** Where the report's records came from, each source once, and that reading changed nothing. */
+/**
+ * Where the report's records came from, each source once, and that reading changed nothing. Among the facts at the top,
+ * so it opens the report instead of closing it alone on a last page.
+ */
 function ReportSources({ report }: { report: Report }) {
     return (
-        <footer className="mt-12 space-y-3 border-t border-zinc-200 pt-6 text-xs text-zinc-600 break-inside-avoid" data-report-sources>
-            <p className="font-medium text-zinc-900">Where these records came from</p>
-            {report.provenance.length > 0 ? (
-                <ul className="space-y-1">
-                    {report.provenance.map((source, index) => (
-                        <li key={index}>
-                            <span className="text-zinc-900">{sources[source.source]}</span>
-                            <span>
-                                {' · '}
-                                {[source.store, source.connection && `connection ${source.connection}`, source.table && `table ${source.table}`].filter(Boolean).join(' · ')}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            ) : (
-                <p>No records.</p>
-            )}
-            <p>
-                Spinto only reads: making this report changed nothing in the store. Contract <code className="font-mono">{report.contractVersion}</code>.
-            </p>
-        </footer>
+        <>
+            <dt className="text-zinc-500">Sources</dt>
+            <dd className="space-y-1 text-zinc-700" data-report-sources>
+                {report.provenance.length > 0 ? (
+                    <ul className="space-y-1">
+                        {report.provenance.map((source, index) => (
+                            <li key={index}>
+                                <span className="text-zinc-900">{sources[source.source]}</span>
+                                <span>
+                                    {' · '}
+                                    {[source.store, source.connection && `connection ${source.connection}`, source.table && `table ${source.table}`].filter(Boolean).join(' · ')}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    <p>No records.</p>
+                )}
+                <p className="text-zinc-600">
+                    Spinto only reads: making this report changed nothing in the store. Contract <code className="font-mono text-xs">{report.contractVersion}</code>.
+                </p>
+            </dd>
+        </>
     );
 }
 

@@ -39,6 +39,15 @@
     }
 }
 
+/*
+ * A report is light whatever the viewer's system theme or appearance setting: that setting writes `color-scheme` on
+ * <html>, and a dark scheme makes Chromium paint every sheet's margins black under the light report.
+ */
+:root:has([data-report-layout]) {
+    color-scheme: light !important;
+    background: #ffffff;
+}
+
 /* The list reports (runs, failures, waiting, queues): the same Letter sheet, turned, so wide tables keep every column. */
 @page landscape {
     size: letter landscape;
@@ -158,6 +167,12 @@
     [data-report] figure,
     [data-report] li {
         break-inside: avoid;
+    }
+
+    /* A card or table a page break splits is closed on both sides: each part keeps its border, corners and padding. */
+    [data-report] * {
+        -webkit-box-decoration-break: clone;
+        box-decoration-break: clone;
     }
 
     [data-report] h1,
