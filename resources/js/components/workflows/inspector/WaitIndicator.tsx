@@ -67,11 +67,19 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     </KnownValue>
                 </Fact>
             </Facts>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                {wait.from === 'wait'
-                    ? "Read from the store's waits table, which holds a token while the run owns it."
-                    : 'Read from the journal entry. The store removes its waits row when the run stops owning the token.'}
-            </p>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">{waitSourceNote(wait)}</p>
         </Section>
     );
+}
+
+/** Where the wait's record came from, in the reader's own terms. */
+export function waitSourceNote(wait: ResolvedWait): string {
+    if (wait.from === 'journal') {
+        return 'Read from the journal entry. The store keeps a waits row only while the run owns the token.';
+    }
+
+    if (wait.table === 'workflow_waits') return 'Read from workflow_waits, which holds a token while the run owns it.';
+    if (wait.table) return `Read from ${wait.table}.`;
+
+    return wait.source === 'runtimeApi' ? 'Read through the runtime API.' : 'Read from the workflow store.';
 }

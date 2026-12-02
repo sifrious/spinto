@@ -63,6 +63,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
                             resumedAt: wait.resumedAt,
                             from: 'wait',
                             source: wait.provenance.source,
+                            table: wait.provenance.table,
                         }}
                     />
                 </div>

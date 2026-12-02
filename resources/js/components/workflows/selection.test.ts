@@ -12,7 +12,7 @@ describe('graphNeighbour', () => {
     });
 
     it('keeps the lane when moving out of a parallel column, falling back to the nearest', () => {
-        expect(graphNeighbour(graph, 'step:reserve subdomain', 'right')).toBe('wait:customers.3.approval');
+        expect(graphNeighbour(graph, 'step:reserve subdomain', 'right')).toBe('wait:customers.1.approval');
         expect(graphNeighbour(graph, 'step:reserve subdomain', 'left')).toBe('step:create account');
     });
 
@@ -37,7 +37,7 @@ describe('graphNeighbour', () => {
     });
 
     it('reaches the frontier of an unfinished run', () => {
-        expect(graphNeighbour(waitingRun().graph, 'wait:customers.1.approval', 'right')).toBe('run:frontier');
+        expect(graphNeighbour(waitingRun().graph, 'wait:customers.3.approval', 'right')).toBe('run:frontier');
     });
 });
 

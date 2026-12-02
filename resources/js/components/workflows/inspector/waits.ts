@@ -13,6 +13,8 @@ export interface ResolvedWait {
     /** `wait` when read from the store's waits table, `journal` when derived from the entry. */
     from: 'wait' | 'journal';
     source: Source;
+    /** The store table the record came from, when the reader names one. */
+    table: string | null;
 }
 
 export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
@@ -29,6 +31,7 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
             resumedAt: stored.resumedAt,
             from: 'wait',
             source: stored.provenance.source,
+            table: stored.provenance.table,
         };
     }
 
@@ -48,6 +51,7 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
                   : { state: 'none' },
         from: 'journal',
         source: entry.provenance.source,
+        table: entry.provenance.table,
     };
 }
 
