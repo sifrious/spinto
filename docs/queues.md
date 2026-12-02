@@ -83,6 +83,11 @@ To keep a driver that's slow or down from being asked over and over:
 - A driver whose last question failed is asked again in the background. A read waits a quarter of a second for it, shows what Spinto has, and the next read has the answer.
 - One read asks at most 16 drivers at once, and the others as those finish.
 
+Two things follow that are worth knowing while you're looking at an outage:
+
+- A driver that has recovered can read as `stale` or `unavailable` for up to a minute, until its pause ends and it's asked again. `askedAt` says when that last was.
+- The framework has no error type for a driver it was built without, so `notCompiled` is recognised from the framework's error text. A framework upgrade can change that text, and such a connection would then read as `failed`. Spinto's tests ask the framework itself and fail when that happens.
+
 The budget for the queues page is 2.5 seconds for the first read after a driver stops answering, half a second while it stays down, and for the environment page nothing at all, because it asks no driver. These are the measurements it comes from, on one Mac with a development build and stand-ins for Redis and SQS that answer, refuse or never answer. They compare versions; they don't promise what your drivers do:
 
 | Connections | Never answering | Page | 0.1.0, p50 / p95 / p99 | Now, p50 / p95 / p99 |
@@ -92,8 +97,8 @@ The budget for the queues page is 2.5 seconds for the first read after a driver 
 | 10 | 0 | queues | 5.0 / 5.4 / 5.6 ms | 1.4 / 1.7 / 1.9 ms |
 | 5 | 3 | queues, first read | 7.17 / 7.17 / 7.17 s | 2.01 / 2.01 / 2.01 s |
 | 10 | 6 | queues, first read | 18.03 / 18.04 / 18.04 s | 2.02 / 2.04 / 2.04 s |
-| 5 | 3 | queues, read every 5 seconds for 2 minutes | 7.17 s each time | 7 ms / 0.26 s / 2.01 s |
-| 10 | 6 | queues, read every 5 seconds for 2 minutes | 18.03 s each time | 6 ms / 0.26 s / 2.03 s |
+| 5 | 3 | queues, read every 5 seconds for 2 minutes | not measured: 7.17 s is what every read takes | 7 ms / 0.26 s / 2.01 s |
+| 10 | 6 | queues, read every 5 seconds for 2 minutes | not measured: 18.03 s is what every read takes | 6 ms / 0.26 s / 2.03 s |
 | 10 | 6 | environment | 18.03 / 18.05 / 18.05 s | 2.1 / 5.5 / 5.5 ms |
 
 The rows with no driver down read back to back, so "now" mostly reuses an answer. A driver that answers in half a second was asked 210 times by 10 people reading 20 times each. The same reads now reach it twice.

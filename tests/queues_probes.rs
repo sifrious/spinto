@@ -292,6 +292,39 @@ async fn the_environment_asks_no_driver() {
     assert!(matches!(size("sync").accuracy, Known::Unsupported { .. }));
 }
 
+/// The framework has no error type for a driver it was built without, so Spinto recognises the
+/// error by its text. This asks the framework itself: when its wording changes, this fails, rather
+/// than such a connection reading as a driver that's down.
+#[laravel::test]
+async fn a_driver_the_framework_was_built_without_is_recognised_by_its_error() {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_envs([("QUEUE_CONNECTION", "sync")])
+        .with_config(|config, _| {
+            config.queue.connections.clear();
+            config.queue.default = "redis".into();
+            config
+                .queue
+                .add_connection("redis", ConnectionConfig::Redis(Default::default()));
+            config
+                .queue
+                .add_connection("sqs", ConnectionConfig::Sqs(Default::default()));
+        })
+        .create();
+
+    let depths = app.scope(async || Queues::new().depths().await).await;
+
+    for connection in ["redis", "sqs"] {
+        let depth = depth(&depths, connection);
+        assert_eq!(
+            state(depth),
+            (ProbeState::Unsupported, Some(ProbeReason::NotCompiled)),
+            "{connection}"
+        );
+        assert_no_counts(depth);
+    }
+}
+
 #[laravel::test]
 async fn a_driver_that_stops_answering_keeps_its_last_counts_marked_stale() {
     let backend = Backend::new(&[("jobs", Does::Answer(4))]);
