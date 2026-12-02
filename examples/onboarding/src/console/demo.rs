@@ -3,6 +3,7 @@ use std::time::{Duration, Instant};
 use laravel::console::{Console, command};
 use laravel::db::{self, col};
 use laravel::model::{create, update};
+use laravel::workflow::store::EntryStatus;
 use laravel::workflow::{self, Resumed, RunId, RunInfo, Status};
 
 use crate::models::Customer;
@@ -187,86 +188,90 @@ pub async fn scenario(
         retry_backoff_seconds: 1,
         ..DemoRun::default()
     };
+    let hour = 60 * 60;
 
     console.info("Starting the demo scenario. Keep `queue:work` running while it does.");
 
-    let mut summary = Vec::new();
-    let mut failed = false;
-
-    for (label, run, next) in [
+    let scenarios = [
         (
-            "completed",
             DemoRun {
                 failures: 1,
                 ..quick.clone()
             },
-            Next::Approve,
+            Decision::Approve,
+            Target::Completed,
         ),
-        ("waiting for approval", quick.clone(), Next::Leave),
+        (quick.clone(), Decision::None, Target::WaitingForApproval),
         (
-            "sleeping",
             DemoRun {
-                cooling_off_seconds: 6 * 60 * 60,
+                cooling_off_seconds: 6 * hour,
                 ..quick.clone()
             },
-            Next::Approve,
+            Decision::Approve,
+            Target::Sleeping,
         ),
         (
-            "waiting to retry",
             DemoRun {
                 failures: 5,
-                retry_backoff_seconds: 60 * 60,
+                retry_backoff_seconds: hour,
                 ..quick.clone()
             },
-            Next::Approve,
+            Decision::Approve,
+            Target::Retrying,
         ),
         (
-            "failed for good",
             DemoRun {
                 fail_hard: true,
                 ..quick.clone()
             },
-            Next::Approve,
+            Decision::Approve,
+            Target::FailedForGood,
         ),
-        ("rejected", quick.clone(), Next::Reject),
-        ("cancelled", quick.clone(), Next::Cancel),
+        (quick.clone(), Decision::Reject, Target::Rejected),
+        (quick.clone(), Decision::Cancel, Target::Cancelled),
         (
-            "purged",
             DemoRun {
                 purge: true,
                 ..quick.clone()
             },
-            Next::Approve,
+            Decision::Approve,
+            Target::Purged,
         ),
-    ] {
-        let (run_id, customer) = run.start().await?;
-        let reached = drive(run_id, customer.id, next, timeout).await?;
+    ];
 
-        match reached {
-            Some(info) => {
-                summary.push([
-                    label.to_owned(),
-                    run_id.to_string(),
-                    customer.id.to_string(),
-                    describe(&info),
-                ]);
-            }
+    let mut summary = Vec::new();
+    let mut missed = 0;
+
+    for (run, decision, target) in scenarios {
+        let (run_id, customer) = run.start().await?;
+        let reached = drive(run_id, customer.id, decision, target, timeout).await?;
+
+        let status = match &reached {
+            Some(info) => describe(info),
             None => {
-                failed = true;
-                summary.push([
-                    label.to_owned(),
-                    run_id.to_string(),
-                    customer.id.to_string(),
-                    "timed out: is a worker running?".to_owned(),
-                ]);
+                missed += 1;
+                let now = workflow::find(run_id)
+                    .await?
+                    .map(|info| describe(&info))
+                    .unwrap_or_default();
+                format!("NOT REACHED, still {now}")
             }
-        }
+        };
+
+        summary.push([
+            target.label().to_owned(),
+            run_id.to_string(),
+            customer.id.to_string(),
+            status,
+        ]);
     }
 
     console.table(["Meant to show", "Run", "Customer", "Status now"], summary);
 
-    if failed {
-        console.error("Some runs didn't get there in time. Start `queue:work` and run the scenario again.");
+    if missed > 0 {
+        console.error(format!(
+            "{missed} runs didn't reach their state in time. Is `queue:work` running?"
+        ));
 
         return Ok(1);
     }
@@ -276,81 +281,108 @@ pub async fn scenario(
     Ok(0)
 }
 
+/// What the scenario does once a run asks for approval.
 #[derive(Debug, Clone, Copy)]
-enum Next {
-    Leave,
+enum Decision {
+    None,
     Approve,
     Reject,
     Cancel,
 }
 
-/// Waits for the run to ask for approval, does what the scenario wants with it, and waits for
-/// the run to settle in the state it is meant to show.
-async fn drive(run_id: RunId, customer: i64, next: Next, timeout: Duration) -> laravel::Result<Option<RunInfo>> {
-    let waiting = poll(timeout, || async {
+/// The state a scenario run is left in.
+#[derive(Debug, Clone, Copy)]
+enum Target {
+    Completed,
+    WaitingForApproval,
+    Sleeping,
+    Retrying,
+    FailedForGood,
+    Rejected,
+    Cancelled,
+    Purged,
+}
+
+impl Target {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Completed => "completed",
+            Self::WaitingForApproval => "waiting for approval",
+            Self::Sleeping => "sleeping",
+            Self::Retrying => "waiting to retry",
+            Self::FailedForGood => "failed for good",
+            Self::Rejected => "rejected",
+            Self::Cancelled => "cancelled",
+            Self::Purged => "purged",
+        }
+    }
+
+    fn reached(self, info: &RunInfo) -> bool {
+        let pending = |name: &str| {
+            info.steps()
+                .iter()
+                .any(|step| step.name() == name && step.status() == EntryStatus::Pending)
+        };
+
+        match self {
+            Self::Completed => info.status() == Status::Completed && !info.purged(),
+            Self::WaitingForApproval => info.status() == Status::Waiting && info.waiting_for().next().is_some(),
+            Self::Sleeping => info.status() == Status::Waiting && pending("cooling-off period"),
+            Self::Retrying => info.status() == Status::Waiting && pending("provision workspace"),
+            Self::FailedForGood => info.status() == Status::Failed,
+            Self::Rejected => {
+                info.status() == Status::Completed && info.steps().iter().any(|step| step.name() == "notify rejection")
+            }
+            Self::Cancelled => info.status() == Status::Cancelled,
+            Self::Purged => info.status() == Status::Completed && info.purged(),
+        }
+    }
+}
+
+/// Waits for the run to ask for approval, makes the scenario's decision, and waits for the run to
+/// reach its target state.
+async fn drive(
+    run_id: RunId,
+    customer: i64,
+    decision: Decision,
+    target: Target,
+    timeout: Duration,
+) -> laravel::Result<Option<RunInfo>> {
+    let asked = poll(timeout, || async {
         Ok(workflow::waiting_for(approval(customer)).await?.is_some())
     })
     .await?;
-    if !waiting {
+    if !asked {
         return Ok(None);
     }
 
-    match next {
-        Next::Leave => {}
-        Next::Approve => {
-            workflow::resume(
-                approval(customer),
-                Approval::Approved {
-                    by: "ops@spinto.test".into(),
-                },
-            )
-            .await?;
+    let by = "ops@spinto.test".to_owned();
+    match decision {
+        Decision::None => {}
+        Decision::Approve => {
+            workflow::resume(approval(customer), Approval::Approved { by }).await?;
         }
-        Next::Reject => {
+        Decision::Reject => {
             let reason = "the company registration number didn't check out".to_owned();
-            workflow::resume(
-                approval(customer),
-                Approval::Rejected {
-                    by: "ops@spinto.test".into(),
-                    reason,
-                },
-            )
-            .await?;
+            workflow::resume(approval(customer), Approval::Rejected { by, reason }).await?;
         }
-        Next::Cancel => {
+        Decision::Cancel => {
             workflow::cancel(run_id)
                 .reason("the customer withdrew before approval")
                 .await?;
         }
     }
 
-    let settled = poll(timeout, || async {
-        let Some(info) = workflow::find(run_id).await? else {
-            return Ok(false);
-        };
-
-        Ok(match next {
-            Next::Leave | Next::Cancel => matches!(info.status(), Status::Waiting | Status::Cancelled),
-            Next::Approve | Next::Reject => {
-                matches!(info.status(), Status::Completed | Status::Failed | Status::Cancelled)
-                    || (info.status() == Status::Waiting && waiting_after_approval(&info))
-            }
-        })
+    let reached = poll(timeout, || async {
+        Ok(workflow::find(run_id).await?.is_some_and(|info| target.reached(&info)))
     })
     .await?;
 
-    if !settled {
+    if !reached {
         return Ok(None);
     }
 
     workflow::find(run_id).await
-}
-
-/// Whether a run that was approved is now suspended on its own: asleep, or waiting to try again.
-fn waiting_after_approval(info: &RunInfo) -> bool {
-    info.steps()
-        .iter()
-        .any(|step| step.name() == "cooling-off period" || (step.name() == "provision workspace" && step.tries() > 0))
 }
 
 async fn poll<F, Fut>(timeout: Duration, mut check: F) -> laravel::Result<bool>
@@ -377,7 +409,7 @@ fn describe(info: &RunInfo) -> String {
         .steps()
         .iter()
         .rev()
-        .find(|step| step.finished_at().is_none())
+        .find(|step| step.status() == EntryStatus::Pending)
         .map(|step| format!(" at {}", step.name()))
         .unwrap_or_default();
     let purged = if info.purged() { ", data purged" } else { "" };
