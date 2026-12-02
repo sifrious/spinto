@@ -22,8 +22,9 @@ use crate::workflows::{Reader, ReaderError};
 /// never claims more than the records hold.
 pub const LIMITS: &str = "What the runtime records: one journal row per step, sleep, wait or inbox value, written when a try ends. \
 A step that is running right now has no row until its try finishes, so the newest entry may not be what is executing. \
-There is no per-attempt history: a step keeps its try count and its last error only, earlier tries' errors and times are gone, \
-and a try cut short by a killed worker isn't counted. Purged runs have no input, output or entry outputs. \
+The store keeps a step's try count and its last error only, and doesn't count a try cut short by a stopped worker. \
+Spinto's observer, in workers that run it, records each try as it starts and ends, a cut-short try included: an entry's `attempts` give each try's `source`, \
+and the run's `observations` evidence check says what was merged. Runs from before the observer ran, or older than its retention, have only the store's record. Purged runs have no input, output or entry outputs. \
 Wait tokens and resume values are deleted when a run ends. The graph is the observed order of entries, not the workflow's declared control flow. \
 Payloads pass through Spinto's payload policy (secret-looking keys and values redacted, or payloads hidden), and hidden context values are never returned.";
 

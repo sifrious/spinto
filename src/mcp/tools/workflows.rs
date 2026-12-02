@@ -14,7 +14,7 @@ use crate::mcp::{search, text};
 use crate::workflows::Reader;
 
 const CAPABILITIES: &str = "What this Spinto install can read: the workflow store and its tables, whether runs can be listed, \
-whether step outputs are recorded, the attempt-history model (`tryCountAndLastError`: a try count and the last error per step, no per-attempt history), \
+whether step outputs are recorded, the store's attempt-history model (`tryCountAndLastError`: a try count and the last error per step; Spinto's observations add each try), \
 the payload policy, and a check that the store's tables have the columns Spinto reads. Call it first when another tool's result looks incomplete.";
 
 const OVERVIEW: &str = "Counts and durations over a time range, as the dashboard's overview shows them: runs created in the range by status, \
@@ -30,17 +30,18 @@ its last failure (redacted), attributes and provenance. Pass `nextCursor` back a
 const GET_RUN: &str = "Fetches one run as the dashboard's run page shows it: summary, error, the names of its logged context values (never values), \
 waits, evidence checks that tie the record to the runtime, and by default its journal entries. \
 Add `payloads` to `include` for the redacted input, output and entry outputs, `timeline` for timestamped events, and `graph` for the observed execution graph. \
-A step that is running right now has no journal row yet. Each step keeps its try count and last error only, not a history of attempts. \
+A step that is running right now has no journal row yet. The store keeps each step's try count and last error; the entries' `attempts` add the tries Spinto observed, \
+each with its `source`, and the `observations` evidence check says what was merged. \
 Purged runs have no payloads.";
 
 const GET_ENTRY: &str = "Inspects one step of a run: any journal entry (a step, sleep, wait or inbox value), by its ID (`kind:name`, such as `step:provision workspace`) or its index: \
 status, tries, scheduled wake time, redacted output, last error, the wait it belongs to, and its timeline events. \
-The runtime keeps one row per entry and overwrites it on each try, so earlier tries' errors and times aren't available, \
-and a step that is running right now has no entry until its try ends.";
+The runtime keeps one row per entry and overwrites it on each try; earlier tries' errors and times come from Spinto's observations when it observed them \
+(each attempt's `source` says which), and a step that is running right now has no entry until its try ends.";
 
 const LIST_FAILURES: &str = "Lists the runs on the dashboard's Failures page, newest first, with each run's redacted error and the entry it stopped at. \
 Same filters and paging as list_workflow_runs. A step that failed and will be tried again belongs to a run that is still waiting \
-(activity `retryScheduled`, see list_waiting_workflows). The error is the last try's: earlier tries' errors aren't recorded.";
+(activity `retryScheduled`, see list_waiting_workflows). The error is the last try's; inspect_workflow_step lists the earlier tries Spinto observed.";
 
 const LIST_WAITING: &str = "Lists the runs on the dashboard's Waiting page, newest first: runs sleeping, awaiting a resume (with the tokens they wait for), \
 or waiting out a retry backoff, each with `wakeAt`, when the runtime will advance it on its own. \

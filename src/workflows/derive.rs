@@ -884,9 +884,8 @@ pub fn timeline(
                                     .into(),
                             ),
                             1 => None,
-                            count => Some(format!(
-                                "Succeeded on try {count}. The runtime doesn't record when the earlier tries ran."
-                            )),
+                            // The earlier tries' own events come from Spinto's observations.
+                            count => Some(format!("Succeeded on try {count}.")),
                         };
                         push(
                             finished_at,

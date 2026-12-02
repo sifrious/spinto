@@ -191,10 +191,10 @@ async fn tool_descriptions_say_what_the_runtime_does_not_record() {
     };
 
     assert!(description("inspect_workflow_run").contains("running right now has no journal row"));
-    assert!(description("inspect_workflow_run").contains("not a history of attempts"));
+    assert!(description("inspect_workflow_run").contains("add the tries Spinto observed"));
     assert!(
         description("inspect_workflow_step")
-            .contains("earlier tries' errors and times aren't available")
+            .contains("earlier tries' errors and times come from Spinto's observations")
     );
     assert!(description("list_workflow_runs").contains("killed worker isn't counted"));
 }
@@ -224,7 +224,7 @@ async fn a_legacy_client_can_initialize_without_a_session() {
     assert!(
         reply["result"]["instructions"]
             .as_str()
-            .is_some_and(|text| text.contains("no per-attempt history"))
+            .is_some_and(|text| text.contains("keeps a step's try count and its last error only"))
     );
 
     let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} });

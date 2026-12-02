@@ -321,8 +321,12 @@ One journal entry, by its ID (`kind:name`, such as `step:provision workspace`) o
 ```text
 Run 01a234ea-2fec-7250-beb7-47d5acc45161 (customers.onboard), entry #5 step:provision workspace completed, 2 tries, took 6.0s
 First reached 2026-12-02T04:01:38Z, finished 2026-12-02T04:01:44Z.
-Tries recorded: 2. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.
+Tries recorded: 2. With Spinto's observations, including tries a stopped worker cut short:
+- try 1 failed (observation), finished 2026-12-02T04:01:39Z: the provisioning API answered 503 (controlled failure 1 of 1)
+- try 2 succeeded (observation), finished 2026-12-02T04:01:44Z
 ```
+
+Without Spinto's observations of the entry, from before its observer ran or past their retention, the last line reads "Spinto has no observation of this entry's tries, so only the store's count and latest error are known".
 
 <a name="search-workflows"></a>
 ### `search_workflows`
@@ -359,7 +363,7 @@ Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` li
 The workflow runtime writes a journal row when a try ends. Spinto reports only what those rows hold, and the server's instructions and the tool descriptions tell agents the same:
 
 - A step that is running right now has no row until its try finishes, so the newest entry may not be the one executing.
-- There is no per-attempt history. A step keeps its try count and its last error. Earlier tries' errors and times are gone, and a try cut short by a killed worker isn't counted.
+- The store keeps a step's try count and its last error only, and doesn't count a try cut short by a stopped worker. Spinto's [observations](observations.md) add each try, a cut-short one included, for runs its observer saw; each attempt's `source` says which record it came from, and the run's `observations` evidence check says what was merged.
 - Purged runs have no input, output or entry outputs.
 - Wait tokens and resume values are deleted when a run ends.
 - The graph is the order runs reached entries in, not the workflow's declared control flow.
