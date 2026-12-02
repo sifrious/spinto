@@ -179,7 +179,7 @@ export function queueGroups(queues: QueueCapabilities): CapabilityGroup[] {
 const histories: Record<string, Pick<CapabilityRow, 'status' | 'detail'>> = {
     tryCountAndLastError: {
         status: 'limited',
-        detail: "The runtime keeps each step's try count and the last failed try's error. Earlier tries' errors, and a try a stopped worker cut short, aren't recorded.",
+        detail: "The runtime keeps each step's try count and the last failed try's error. Spinto's observer adds each earlier try's time and error, and a try a stopped worker cut short, for the tries it saw after it was installed.",
     },
 };
 
@@ -226,7 +226,7 @@ export function capabilityGroups(capabilities: Capabilities): CapabilityGroup[] 
                     source: 'config.workflow',
                     ...flag(capabilities.stepOutputs, "Each step's stored output is shown in the run's inspector, after the payload policy.", 'Step outputs are never shown.'),
                 }),
-                row({ key: 'attemptHistory', label: 'Try history', source: 'workflow_steps', ...history }),
+                row({ key: 'attemptHistory', label: 'Try history', source: 'workflow_steps, spinto_observations', ...history }),
                 row({
                     key: 'runtimeEvents',
                     label: 'Runtime events',
