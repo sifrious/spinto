@@ -98,6 +98,8 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | check results | each expected behavior evaluated against a run's derived detail | R40, R41 |
 | runtime agreement | reader result compared with `workflow::find` | R11 |
 | staleness | now minus the last successful refresh | R17 |
+| report | the records one page shows for the chosen filters, cut to the chosen sections, with the filters, the read time and the omitted sections attached | R80, R81 |
+| visualization image | a standalone SVG drawn from the same layout the page uses (graph columns and lanes, timeline rows, attempt tree), and a PNG rasterized from it in the browser | R82 |
 
 ## Constraints
 - C1: Spinto never writes to any external state source.
@@ -112,3 +114,4 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C10: Wait tokens pass through credential redaction; signed resume and webhook URLs are never read.
 - C11: Spinto never replaces the host's trace exporter and never reads the runtime's private cache keys.
 - C12: Recording an observation never fails or noticeably slows the job that produced it.
+- C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.

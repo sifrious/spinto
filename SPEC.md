@@ -64,6 +64,14 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | R60 | E | When an authorized agent asks for runs, a run, an entry, failures, waiting runs, workflows, capabilities or a search, it gets the same records the pages show, with the same redaction. |
 | R61 | A | The agent interface speaks the Model Context Protocol, over a local command and over token-protected HTTP (owner: "an exposed mcp … pretty core"). |
 
+### Reports and exports
+| ID | E/A | Requirement |
+|----|-----|-------------|
+| R80 | E | When a developer exports a report (one run, a filtered list of runs, failures or waiting runs, queues with their failed jobs and batches, or the environment), the system gives the same records the page shows, with the same filters and the same redaction, as JSON and as a printable document. |
+| R81 | E | When a developer exports, they choose which sections the report includes and which filters apply, and the report states those filters, when its records were read, and which sections were left out. |
+| R82 | E | When a developer exports a visualization (a run's workflow graph, its execution timeline, or its attempt tree), the system gives it as an image file, and the printable report includes it. |
+| R83 | A | The printable document is a print-styled page in the dashboard's own design, on US Letter paper, which the browser saves as PDF (owner, 2 Dec: "the pdfs should use the designs from ui but be beautiful and letter sized"). |
+
 ### Technology the owner chose
 | ID | E/A | Requirement |
 |----|-----|-------------|
@@ -79,6 +87,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - Job history from before Spinto was installed.
 - Guessing future workflow steps, progress percentages or declared workflow graphs.
 - Any model or AI service.
+- PDF files made by Spinto itself, and exports from a command line or MCP. The browser makes the PDF (R83); agents already get the same JSON from the MCP tools.
 - Horizon-style metric snapshots, tags, monitored tags, silencing and long-wait alerts. Each is new stored state; each waits until someone needs it.
 - Listing pending jobs. Only the database driver can list them; the counts in R20 come first.
 
