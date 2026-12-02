@@ -1226,7 +1226,8 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
     }
 }
 
-/// The names of the context values the run started with. Hidden context values aren't named.
+/// The names of the context values the run started with. A name that looks like a credential is
+/// replaced by `[redacted N]`, as payload keys are. Hidden context values aren't named.
 pub fn context_keys(run: &RunRow, payloads: &RunPayloads) -> Known<Vec<String>> {
     let Some(context) = payloads.context.as_deref() else {
         return Known::unsupported("`laravel::workflow::find` doesn't return a run's context");
@@ -1239,7 +1240,10 @@ pub fn context_keys(run: &RunRow, payloads: &RunPayloads) -> Known<Vec<String>> 
         return Known::unknown("the stored context isn't a JSON object");
     };
     match context.get("logged") {
-        Some(serde_json::Value::Object(logged)) => Known::value(logged.keys().cloned().collect()),
+        Some(serde_json::Value::Object(logged)) => {
+            let mut names = Names::default();
+            Known::value(logged.keys().map(|key| names.show(key)).collect())
+        }
         None => Known::value(Vec::new()),
         Some(_) => Known::unknown("the stored context's `logged` values aren't a JSON object"),
     }
