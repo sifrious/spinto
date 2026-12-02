@@ -380,10 +380,12 @@ static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)([^\s@/]+)(@)").expect("valid pattern")
 });
 
-/// Keys and tokens that providers prefix, and JWTs.
+/// Keys and tokens that providers prefix, and JWTs. A prefix counts at the start of a word or
+/// after an underscore, and the words joined before it go with it: `stripe_sk_live_…` is replaced
+/// whole, while `risk_live_…` and `task_test_…` aren't keys.
 static PREFIXED_KEY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r"\b(?:",
+        r"\b(?:[A-Za-z0-9_]*_)?(?:",
         r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9_]{4,}",
         r"|(?:tok|whsec|seti|pi_secret)_[A-Za-z0-9_]{6,}",
         r"|sk-[A-Za-z0-9_\-]{20,}",

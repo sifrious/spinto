@@ -146,6 +146,11 @@ fn credential_looking_values_are_redacted_under_any_key() {
         ),
         ("ghp_abcdefghijklmnopqrstuvwxyz0123456789", "[redacted]"),
         ("AKIAIOSFODNN7EXAMPLE", "[redacted]"),
+        // A prefix after an underscore counts, and the words joined before it go with it.
+        ("stripe_sk_live_51HxYz9 retried", "[redacted] retried"),
+        ("key: billing_sk_test_abcd_old", "key: [redacted]"),
+        ("legacy_ghp_abcdefghijklmnopqrstuvwxyz0123", "[redacted]"),
+        ("aws_AKIAIOSFODNN7EXAMPLE", "[redacted]"),
     ] {
         assert_eq!(redact_text(text), expected, "{text}");
     }
@@ -162,6 +167,13 @@ fn ordinary_values_survive() {
         "acct_0003",
         "/var/www/app/storage/framework/cache/data",
         "build_welcome_pack_for_customer_with_long_name",
+        // A provider prefix inside a word isn't a key.
+        "risk_live_review",
+        "task_test_runner",
+        "desk_live_chat_widget",
+        "stock_items_restocked",
+        "send welcome email",
+        "provision workspace",
     ] {
         assert_eq!(redact_text(text), text);
     }
