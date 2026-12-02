@@ -12,6 +12,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 pub mod admin;
+pub mod checks;
 
 /// The version of these contracts, sent with every page and MCP response.
 pub const CONTRACT_VERSION: &str = "spinto.v1";

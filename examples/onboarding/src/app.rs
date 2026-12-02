@@ -9,7 +9,11 @@ use crate::routes;
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_providers(|providers| {
-            providers.add(spinto::Spinto::new().authorize(SpintoAccess));
+            providers.add(
+                spinto::Spinto::new()
+                    .authorize(SpintoAccess)
+                    .expect(crate::checks::behaviors()),
+            );
         })
         .with_migrations(laravel::db::migrations!("database/migrations"))
         .with_schema(laravel::db::schema!("database/schema"))
