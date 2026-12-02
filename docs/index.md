@@ -3,15 +3,16 @@ layout: docs
 title: Introduction
 nav_title: Introduction
 permalink: /docs/
-description: Install Spinto, watch your Laravel for Rust workflows, and keep it safe in production.
+description: Start with the Quickstart, then install Spinto, watch your Laravel for Rust workflows, and keep it safe in production.
 ---
 
 Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) durable workflows. It runs inside your application, reads the workflow store, and never writes to it. These pages are copied from the [`docs` folder](https://github.com/sifrious/spinto/tree/main/docs) on the `main` branch.
 
-If you want to see it first, [watch the tour](../tour/). If you're ready to try it, start with [Installation](installation/).
+If you want to see it first, [watch the tour](../tour/). If you're ready to try it, start with the [Quickstart](quickstart/).
 
 ## Getting started
 
+- [Quickstart](quickstart/) takes you from a clone to a dashboard showing a real run, in about five minutes.
 - [Installation](installation/) adds Spinto to your application, decides who may open it, and lists its settings.
 - [Deployment](deployment/) shows how to run it next to your own queue workers or on Laravel Cloud.
 - [Compatibility](compatibility/) lists the `laravel-rust` versions Spinto is checked against, the workflow store columns it reads, and what the runtime doesn't record.

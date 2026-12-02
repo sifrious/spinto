@@ -3,6 +3,7 @@
 - title: Getting started
   pages:
     - /docs/
+    - /docs/quickstart/
     - /docs/installation/
     - /docs/deployment/
     - /docs/compatibility/

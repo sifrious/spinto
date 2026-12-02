@@ -19,7 +19,8 @@ ref=${1:-main}
 sha=$(git rev-parse "$ref^{commit}")
 
 # source file|page in the site|permalink|title in the sidebar
-PAGES='docs/installation.md|docs/installation.md|/docs/installation/|Installation
+PAGES='docs/quickstart.md|docs/quickstart.md|/docs/quickstart/|Quickstart
+docs/installation.md|docs/installation.md|/docs/installation/|Installation
 docs/deployment.md|docs/deployment.md|/docs/deployment/|Deployment
 docs/compatibility/laravel-rust.md|docs/compatibility.md|/docs/compatibility/|Compatibility
 docs/architecture/reader.md|docs/reader.md|/docs/reader/|The reader
