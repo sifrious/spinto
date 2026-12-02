@@ -20,6 +20,8 @@ export type EmptyDescription = {
  * What an empty list says, for the filters that emptied it: "No failed runs of customers.onboard matching “01a2” in
  * the last 24 hours". Without filters, the table's own empty state. Past the last page, that there's nothing older.
  */
+const runFilters = new Set(['status', 'workflow', 'search', 'attribute', 'range']);
+
 export function describeEmpty(table: Table, { noun, paged }: { noun: string; paged: boolean }): EmptyDescription {
     const value = (key: string) => table.filters.find((filter: Filter) => filter.key === key && filter.value)?.value ?? null;
     const label = (key: string) => {
@@ -33,7 +35,9 @@ export function describeEmpty(table: Table, { noun, paged }: { noun: string; pag
     const search = value('search');
     const attribute = value('attribute');
     const range = value('range') === 'all' ? null : value('range');
-    const filtered = [status, workflow, search, attribute, range].some((part) => part !== null);
+    // Filters other lists add, such as a failed job's connection and queue.
+    const others = table.filters.filter((filter) => !runFilters.has(filter.key) && filter.value).map((filter) => `with ${filter.label.toLowerCase()} “${filter.value}”`);
+    const filtered = [status, workflow, search, attribute, range].some((part) => part !== null) || others.length > 0;
 
     if (paged) {
         return {
@@ -54,11 +58,16 @@ export function describeEmpty(table: Table, { noun, paged }: { noun: string; pag
         search && `matching “${search}”`,
         attribute && `with ${attribute}`,
         range && (ranges[range] ?? `in ${label('range')}`),
+        ...others,
     ].filter(Boolean);
 
     return {
         heading: parts.join(' '),
-        body: range ? 'Nothing in the store matches these filters. Try a wider time range, or clear the filters.' : 'Nothing in the store matches these filters.',
+        body: range
+            ? 'Nothing in the store matches these filters. Try a wider time range, or clear the filters.'
+            : others.length > 0
+              ? 'Nothing matches these filters.'
+              : 'Nothing in the store matches these filters.',
         filtered,
         exhausted: false,
     };

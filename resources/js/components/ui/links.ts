@@ -4,9 +4,10 @@
  */
 export function externalHref(url: string): string | null {
     try {
-        const parsed = new URL(url);
+        const { protocol } = new URL(url);
 
-        return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : null;
+        // The URL as configured, so it reads as the operator wrote it.
+        return protocol === 'https:' || protocol === 'http:' ? url.trim() : null;
     } catch {
         return null;
     }

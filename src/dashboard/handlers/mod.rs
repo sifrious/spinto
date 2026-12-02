@@ -4,6 +4,7 @@ mod environment;
 mod failures;
 mod list;
 mod overview;
+mod queues;
 mod run;
 mod runs;
 mod waiting;
@@ -22,6 +23,11 @@ pub fn routes(route: &mut Router) {
     route.get("/failures", failures::index);
     route.get("/waiting", waiting::index);
     route.get("/workflows", workflows::index);
+    route.get("/queues", queues::index);
+    route.get("/failed-jobs", queues::failed_jobs);
+    route.get("/failed-jobs/{job}", queues::failed_job);
+    route.get("/batches", queues::batches);
+    route.get("/batches/{batch}", queues::batch);
     route.get("/environment", environment::show);
 }
 
@@ -68,9 +74,9 @@ const SECTIONS: [Section; 12] = [
     section("failures", "Failures", "/failures", "exclamation-triangle", WORKFLOWS, true),
     section("waiting", "Waiting", "/waiting", "pause-circle", WORKFLOWS, true),
     section("workflows", "Definitions", "/workflows", "rectangle-stack", WORKFLOWS, true),
-    section("queues", "Queues", "/queues", "inbox-stack", QUEUES, false),
-    section("failed-jobs", "Failed jobs", "/failed-jobs", "exclamation-circle", QUEUES, false),
-    section("batches", "Batches", "/batches", "rectangle-group", QUEUES, false),
+    section("queues", "Queues", "/queues", "inbox-stack", QUEUES, true),
+    section("failed-jobs", "Failed jobs", "/failed-jobs", "exclamation-circle", QUEUES, true),
+    section("batches", "Batches", "/batches", "rectangle-group", QUEUES, true),
     section("workers", "Workers", "/workers", "cpu-chip", None, false),
     section("traces", "Traces", "/traces", "bars-3-bottom-left", None, false),
     section("verification", "Verification", "/verification", "check-badge", None, false),
@@ -126,14 +132,19 @@ mod tests {
                 "failures",
                 "waiting",
                 "workflows",
+                "queues",
+                "failed-jobs",
+                "batches",
                 "environment"
             ]
         );
         assert_eq!(items[0].href, "/spinto");
         assert_eq!(items[4].label, "Definitions");
         assert_eq!(items[4].group.as_deref(), Some("Workflows"));
-        assert_eq!(items[5].href, "/spinto/environment");
-        assert_eq!(items[5].group, None);
+        assert_eq!(items[6].href, "/spinto/failed-jobs");
+        assert_eq!(items[6].group.as_deref(), Some("Queues"));
+        assert_eq!(items[8].href, "/spinto/environment");
+        assert_eq!(items[8].group, None);
     }
 
     #[test]

@@ -1,8 +1,7 @@
 import { Breadcrumbs, Heading, Table } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
-import type { Table as TableSchema } from '../../contracts/spinto';
-import { ActionCommands, ResourceTable, TableSection } from '../admin';
-import { EmptyState, Identifier, KnownValue, Meta, StatCard, StatusBadge, StatusCounts, Time } from '../ui';
+import { ActionCommands, TableSection } from '../admin';
+import { Identifier, KnownValue, Meta, StatCard, StatusBadge, StatusCounts, Time } from '../ui';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
 import { Section } from '../workflows/inspector/Section';
 import type { BatchDetail, BatchSummary } from './types';
@@ -37,24 +36,11 @@ export const batchCells: Partial<Record<string, (row: BatchSummary) => ReactNode
     progress: (row) => <BatchProgress batch={row} />,
 };
 
-/** Batches, newest first, each with its state and its counts (SPEC R22). */
-export function BatchesTable({ table, rows }: { table: TableSchema; rows: BatchSummary[] }) {
-    return (
-        <TableSection label="Batches">
-            {rows.length > 0 ? (
-                <ResourceTable table={table} rows={rows} caption="Batches, newest first" cells={batchCells} />
-            ) : (
-                <EmptyState heading={table.emptyState.heading} body={table.emptyState.body} />
-            )}
-        </TableSection>
-    );
-}
-
 /**
  * One batch: its state, its counts as the batch record keeps them, its member jobs, the commands that act on it, and
  * the checks that tie the page to the runtime's own reading of the batch (SPEC R22).
  */
-export function BatchDetailView({ detail, base }: { detail: BatchDetail; base: string }) {
+export function BatchDetailView({ detail, base, connection }: { detail: BatchDetail; base: string; connection?: ReactNode }) {
     const { batch, members } = detail;
     const ended = batch.state === 'cancelled' ? batch.cancelledAt : batch.finishedAt;
 
@@ -65,14 +51,17 @@ export function BatchDetailView({ detail, base }: { detail: BatchDetail; base: s
                     <Breadcrumbs.Item href={`${base}/batches`}>Batches</Breadcrumbs.Item>
                     <Breadcrumbs.Item>{batch.name.state === 'value' ? batch.name.value : 'Unnamed batch'}</Breadcrumbs.Item>
                 </Breadcrumbs>
-                <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                        <Heading size="xl" level={1} className="break-all">
-                            {batch.name.state === 'value' ? batch.name.value : 'Unnamed batch'}
-                        </Heading>
-                        <StatusBadge status={batch.state} size="base" />
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <Heading size="xl" level={1} className="break-all">
+                                {batch.name.state === 'value' ? batch.name.value : 'Unnamed batch'}
+                            </Heading>
+                            <StatusBadge status={batch.state} size="base" />
+                        </div>
+                        <Identifier value={batch.id} label="batch ID" full />
                     </div>
-                    <Identifier value={batch.id} label="batch ID" full />
+                    {connection}
                 </div>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:flex sm:flex-wrap sm:gap-x-10">
                     <Meta label="Created">
@@ -90,10 +79,10 @@ export function BatchDetailView({ detail, base }: { detail: BatchDetail; base: s
             </header>
 
             <section aria-label="Counts" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard label="Total" value={batch.totalJobs} counts="Jobs in the batch, as job_batches.total_jobs counts them." />
-                <StatCard label="Processed" value={batch.processedJobs} tone="success" counts="Jobs that succeeded or were skipped: total minus pending." />
-                <StatCard label="Pending" value={batch.pendingJobs} tone="info" counts="Jobs that haven't succeeded or been skipped yet, a failed job included until a retry succeeds." />
-                <StatCard label="Failed" value={batch.failedJobs} tone={batch.failedJobs > 0 ? 'danger' : 'neutral'} counts="Jobs that failed for good and haven't succeeded on a retry since." />
+                <StatCard label="Total" value={batch.totalJobs} counts="Jobs in the batch, from job_batches.total_jobs." />
+                <StatCard label="Processed" value={batch.processedJobs} tone="success" counts="Total minus pending, as the runtime counts it." />
+                <StatCard label="Pending" value={batch.pendingJobs} tone="info" counts="Jobs that haven't succeeded yet, failed jobs included, from job_batches.pending_jobs." />
+                <StatCard label="Failed" value={batch.failedJobs} tone={batch.failedJobs > 0 ? 'danger' : 'neutral'} counts="Jobs the batch counts as failed, from job_batches.failed_jobs." />
             </section>
 
             <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">

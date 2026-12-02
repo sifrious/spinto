@@ -15,3 +15,4 @@ export { between, formatBytes, formatClock, formatDateTime, formatDuration, form
 export { ScheduledTime, Time, type ScheduledTimeProps, type TimeProps } from './Time';
 export { ClockInterval, useNow } from './clock';
 export { iconFor, labelFor, toneColor, toneDot, toneFor, toneText, type Tone } from './tone';
+export { sentence, withCode } from './text';

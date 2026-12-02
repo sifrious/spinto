@@ -1,7 +1,7 @@
 import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
 import { ArrowTopRightOnSquareIcon, CloudIcon } from '@fluxui-dev/react/icons';
 import type { Known } from '../../contracts/spinto';
-import { Mono } from '../ui';
+import { externalHref, Mono } from '../ui';
 import type { CloudLink, Platform } from './types';
 
 /** What Laravel Cloud manages for an application, so Spinto links to it instead of copying it (SPEC R51). */
@@ -9,8 +9,12 @@ const owned = ['Failed jobs on managed queues', 'Logs', 'Queue workers and their
 
 /** A link into Laravel Cloud, which opens in a new tab and says so. */
 export function CloudButton({ link, children = 'Open Laravel Cloud' }: { link: CloudLink; children?: string }) {
+    const href = externalHref(link.url);
+
+    if (href === null) return null;
+
     return (
-        <Button href={link.url} target="_blank" rel="noopener noreferrer" size="sm" variant="primary" iconTrailing={ArrowTopRightOnSquareIcon} data-cloud-link={link.url}>
+        <Button href={href} target="_blank" rel="noopener noreferrer" size="sm" variant="primary" iconTrailing={ArrowTopRightOnSquareIcon} data-cloud-link={link.url}>
             {children}
             <span className="sr-only"> (opens in a new tab)</span>
         </Button>

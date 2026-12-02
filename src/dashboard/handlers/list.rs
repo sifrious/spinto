@@ -116,7 +116,41 @@ impl<T> Outcome<T> {
     }
 }
 
+impl<T> Outcome<T> {
+    /// A read of the queue's own tables, such as `failed_jobs`: its value, or why it failed, in
+    /// words about those tables rather than the workflow store's.
+    pub fn of_queue(what: &str, result: laravel::Result<T>) -> Self {
+        match result {
+            Ok(value) => Self::Ok { value },
+            Err(error) => Self::Error {
+                error: ReadError::queue(what, &error),
+            },
+        }
+    }
+}
+
 impl ReadError {
+    /// Why a read of the queue's tables failed. A filter Spinto refused reads as it does for runs;
+    /// any other failure is the database's, whose text goes to the log only.
+    pub fn queue(what: &str, error: &laravel::Error) -> Self {
+        if error.downcast_ref::<ReaderError>().is_some() {
+            return Self::new(what, error);
+        }
+
+        let title = format!("Spinto couldn't read {what}");
+        tracing::warn!(target: "spinto", kind = "storeError", error = %error, "{title}");
+
+        Self {
+            kind: "storeError",
+            title,
+            hint: "Spinto reads the queue's tables, such as failed_jobs and job_batches, through the \
+                   connection config.queue names for them. Check that the database is reachable and \
+                   migrated; the application's log has the error. This page tries again on its own."
+                .to_owned(),
+            missing: Vec::new(),
+        }
+    }
+
     /// What went wrong and what to do about it, from the reader's own errors where it gave one.
     /// The whole error goes to the log with `tracing::warn`.
     pub fn new(what: &str, error: &laravel::Error) -> Self {
@@ -409,6 +443,21 @@ mod tests {
 
         assert!(json.contains("\"invalidFilter\""));
         assert!(!json.contains("<script>"), "{json}");
+    }
+
+    #[test]
+    fn a_failed_queue_read_names_the_queue_tables_without_the_drivers_text() {
+        let driver = "relation \"failed_jobs\" does not exist at 10.0.0.5:5432";
+        let json = serde_json::to_value(Outcome::<u32>::of_queue(
+            "failed jobs",
+            Err(laravel::Error::msg(driver)),
+        ))
+        .unwrap();
+
+        assert_eq!(json["error"]["kind"], "storeError");
+        assert_eq!(json["error"]["title"], "Spinto couldn't read failed jobs");
+        assert!(!json.to_string().contains("10.0.0.5"));
+        assert!(!json.to_string().contains("workflow store"));
     }
 
     #[test]

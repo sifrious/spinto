@@ -1,10 +1,11 @@
 import { Breadcrumbs, Heading } from '@fluxui-dev/react';
-import { Link } from '@inertiajs/react';
+import { CloudIcon } from '@fluxui-dev/react/icons';
+import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Table } from '../../contracts/spinto';
-import { ActionCommands, ResourceTable, TableSection } from '../admin';
-import { CloudPointer } from '../platform/Cloud';
-import { EmptyState, Identifier, KnownValue, Meta, Mono, StatusBadge, Time } from '../ui';
+import { ActionCommands, CursorPagination, ListEmpty, readTrail, ResourceTable, TableSection } from '../admin';
+import { CloudButton, CloudPointer } from '../platform/Cloud';
+import { EmptyState, Identifier, KnownValue, Meta, Mono, StatusBadge, Time, sentence, withCode } from '../ui';
 import { ErrorInspector } from '../workflows/inspector/ErrorInspector';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
 import { PayloadInspector } from '../workflows/inspector/PayloadInspector';
@@ -37,30 +38,43 @@ export const failedJobCells: Partial<Record<string, (row: FailedJob) => ReactNod
 
 /**
  * Jobs that failed for good, newest first, from the `failed_jobs` table, with a pointer to Laravel Cloud for the
- * managed queues' failed jobs it keeps instead, and the commands that act on every failed job (SPEC R21, R51).
+ * managed queues' failed jobs it keeps instead, and the commands that act on every failed job (SPEC R21, R51). Where
+ * Cloud keeps the jobs, the list says so and links there; it is never an empty list.
  */
 export function FailedJobsTable({ table, jobs }: { table: Table; jobs: FailedJobs }) {
+    const { url } = usePage();
+
     return (
         <div className="space-y-6">
-            <CloudPointer
-                cloud={jobs.cloud}
-                heading="Laravel Cloud keeps the cloud connection’s failed jobs"
-                body="Jobs that fail on Cloud’s managed queues are kept in Cloud, not in the failed_jobs table, so they aren’t listed here."
-            />
-
-            {jobs.page.state === 'value' ? (
-                <TableSection label="Failed jobs">
-                    {jobs.page.value.items.length > 0 ? (
-                        <ResourceTable table={table} rows={jobs.page.value.items} caption="Failed jobs, newest first" cells={failedJobCells} />
-                    ) : (
-                        <EmptyState heading={table.emptyState.heading} body={table.emptyState.body} />
-                    )}
-                </TableSection>
-            ) : (
-                <TableSection label="Failed jobs">
-                    <EmptyState heading="Spinto can’t list failed jobs here" body={<KnownValue value={jobs.page} reason="below" />} />
-                </TableSection>
+            {jobs.page.state === 'value' && (
+                <CloudPointer
+                    cloud={jobs.cloud}
+                    heading="Laravel Cloud keeps the cloud connection’s failed jobs"
+                    body="Jobs that fail on Cloud’s managed queues are kept in Cloud, not in the failed jobs table, so they aren’t listed here."
+                />
             )}
+
+            <TableSection label="Failed jobs">
+                {jobs.page.state === 'value' ? (
+                    <>
+                        {jobs.page.value.items.length > 0 ? (
+                            <ResourceTable table={table} rows={jobs.page.value.items} caption="Failed jobs, newest first" cells={failedJobCells} />
+                        ) : (
+                            <ListEmpty table={table} noun="failed jobs" paged={readTrail(url).cursor !== null} url={url} />
+                        )}
+                        <CursorPagination page={jobs.page.value} noun="failed jobs" className="border-t border-zinc-800/10 pb-3 dark:border-white/15" />
+                    </>
+                ) : jobs.cloud.state === 'value' ? (
+                    <EmptyState
+                        icon={CloudIcon}
+                        heading="Kept by Laravel Cloud"
+                        body={'reason' in jobs.page ? withCode(sentence(jobs.page.reason)) : undefined}
+                        action={<CloudButton link={jobs.cloud.value}>Open in Laravel Cloud</CloudButton>}
+                    />
+                ) : (
+                    <EmptyState heading="Spinto can’t list failed jobs here" body={'reason' in jobs.page ? withCode(sentence(jobs.page.reason)) : undefined} />
+                )}
+            </TableSection>
 
             {jobs.actions.length > 0 && (
                 <section aria-labelledby="failed-jobs-commands" className="max-w-2xl space-y-3">

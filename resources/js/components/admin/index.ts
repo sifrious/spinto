@@ -5,7 +5,7 @@ export { describeEmpty, type EmptyDescription } from './emptyState';
 export { applyFilters, currentUrl, withQuery } from './query';
 export { ReadErrorCallout } from './ReadErrorCallout';
 export { ResourceFilters, type ResourceFiltersProps } from './ResourceFilters';
-export { ResourceList, type ResourceListProps } from './ResourceList';
+export { ListEmpty, ResourceList, type ResourceListProps } from './ResourceList';
 export { recordHref, ResourceTable, type ResourceTableProps } from './ResourceTable';
 export type { ListPageProps, Outcome, ReadError } from './types';
 export { useLiveReload, type LiveReload } from './useLiveReload';
