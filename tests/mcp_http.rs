@@ -250,7 +250,7 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
     );
     let reply = post(&app, &body, &headers, Some(TOKEN)).await.json();
 
-    // The memory store can't be listed: a tool error the agent can read, not a protocol error.
+    // A tool error the agent can read, not a protocol error.
     assert!(reply.get("error").is_none(), "{reply}");
     assert_eq!(
         reply["result"]["structuredContent"]["contractVersion"],
@@ -262,8 +262,14 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
     );
     assert_eq!(reply["result"]["isError"], true);
 
-    let kind = &reply["result"]["structuredContent"]["error"]["kind"];
-    assert!(kind == "unsupported" || kind == "storeError", "{kind}");
+    // The memory store can't list runs, and the message says what still works.
+    let error = &reply["result"]["structuredContent"]["error"];
+    assert_eq!(error["kind"], "unsupported");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("spinto_get_run"))
+    );
 }
 
 #[laravel::test]

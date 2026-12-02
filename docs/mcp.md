@@ -141,10 +141,11 @@ When a tool can't answer, the result has `isError: true` and an `error` with a `
 
 | `kind` | Meaning |
 | --- | --- |
-| `invalidArgument` | An argument is out of range, such as a one-character search. |
+| `invalidArgument` | An argument is out of range, such as a one-character search or an attribute filter without `=`. |
 | `notFound` | No run has that ID, or the run has no such entry. |
-| `unsupported` | The store can't answer this, such as listing runs in the `memory` store. |
-| `storeUnavailable` | The store's tables are missing or lack columns Spinto reads. |
+| `unsupported` | The default store isn't the database store, so runs can't be listed, counted or searched. `spinto_get_run` and `spinto_get_entry` still read one run through the runtime. |
+| `storeMissing` | `WORKFLOW_STORE` names a store `config.workflow` doesn't define. |
+| `schemaMismatch` | The workflow tables lack columns Spinto reads. The message lists them. |
 | `storeError` | Anything else, such as a lost database connection. The details stay in the application's log. |
 
 An unknown tool or an argument a tool doesn't take is a protocol error (`-32602`), not a tool result.

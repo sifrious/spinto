@@ -387,6 +387,11 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         .collect();
     assert_eq!(ids, [approved.as_str()]);
 
+    // The reader's own refusals arrive as tool errors with a kind.
+    let result = stdio.call("spinto_list_runs", json!({ "attribute": "customer" }));
+    assert_eq!(result["isError"], true);
+    assert_eq!(structured(&result)["error"]["kind"], "invalidArgument");
+
     let result = stdio.call("spinto_list_failures", json!({}));
     let failures = &structured(&result)["result"]["page"];
     assert_eq!(

@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::{search, text};
 use crate::contracts::{CONTRACT_VERSION, Provenance, RunDetail, RunFilters, Source};
-use crate::workflows::Reader;
+use crate::workflows::{Reader, ReaderError};
 
 /// What the workflow runtime records and what it doesn't. Every agent reads this in the server's
 /// instructions, and the tools that it concerns repeat the part that applies to them, so an agent
@@ -139,25 +139,45 @@ impl SpintoMcp {
     }
 }
 
-/// What a tool tells the agent when the reader refuses. The reader words its own refusals for a
-/// page to show, with a status that says what kind they are; anything else, such as a database
-/// driver's error, stays in the application's log rather than going over the wire.
+/// What a tool tells the agent when the reader refuses: a kind to branch on and a message that
+/// says what to do next. Any other error, such as a database driver's, stays in the
+/// application's log rather than going over the wire.
 fn refusal(error: &laravel::Error) -> (&'static str, String) {
-    let status = error.status().as_u16();
-    let kind = match status {
-        400..=499 => "invalidArgument",
-        501 => "unsupported",
-        503 => "storeUnavailable",
-        _ => {
-            return (
-                "storeError",
-                "Spinto couldn't read the workflow store. The application's log has the error."
-                    .to_owned(),
-            );
-        }
+    let Some(refusal) = error.downcast_ref::<ReaderError>() else {
+        return (
+            "storeError",
+            "Spinto couldn't read the workflow store. The application's log has the error."
+                .to_owned(),
+        );
     };
 
-    (kind, error.to_string())
+    match refusal {
+        ReaderError::ListingUnsupported { store, driver } => (
+            "unsupported",
+            format!(
+                "Listing, counting and searching runs needs the database workflow store, and the \
+                 default store `{store}` uses the `{driver}` driver. spinto_get_run and \
+                 spinto_get_entry still read one run by its ID through the runtime."
+            ),
+        ),
+        ReaderError::StoreMissing { store } => (
+            "storeMissing",
+            format!(
+                "The default workflow store `{store}` isn't defined in the application's \
+                 `config.workflow`. Check WORKFLOW_STORE."
+            ),
+        ),
+        ReaderError::Schema { missing } => (
+            "schemaMismatch",
+            format!(
+                "The workflow tables lack columns Spinto reads: {}. Run the application's \
+                 migrations, or check that this Spinto release supports the application's \
+                 Laravel for Rust version.",
+                missing.join(", ")
+            ),
+        ),
+        ReaderError::InvalidFilter(message) => ("invalidArgument", format!("{message}.")),
+    }
 }
 
 /// A tool's successful outcome: its record, where the record came from, and a concise text.
@@ -935,35 +955,85 @@ mod tests {
     use laravel::http::StatusCode;
 
     use super::refusal;
+    use crate::workflows::ReaderError;
 
     #[test]
-    fn the_readers_own_refusals_reach_the_agent_and_other_errors_stay_in_the_log() {
-        let invalid = laravel::Error::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            std::io::Error::other("bad range"),
-        );
-        assert_eq!(
-            refusal(&invalid),
-            ("invalidArgument", "bad range".to_owned())
-        );
+    fn each_reader_refusal_has_a_kind_and_a_next_step() {
+        let refused =
+            |error: ReaderError| refusal(&laravel::Error::new(StatusCode::BAD_REQUEST, error));
 
-        let unsupported = laravel::Error::new(
-            StatusCode::NOT_IMPLEMENTED,
-            std::io::Error::other("memory store"),
-        );
-        assert_eq!(refusal(&unsupported).0, "unsupported");
+        let (kind, message) = refused(ReaderError::ListingUnsupported {
+            store: "memory".into(),
+            driver: "memory".into(),
+        });
+        assert_eq!(kind, "unsupported");
+        assert!(message.contains("spinto_get_run"));
 
-        let schema = laravel::Error::new(
-            StatusCode::SERVICE_UNAVAILABLE,
-            std::io::Error::other("missing columns"),
-        );
-        assert_eq!(refusal(&schema).0, "storeUnavailable");
+        let (kind, message) = refused(ReaderError::StoreMissing {
+            store: "archive".into(),
+        });
+        assert_eq!(kind, "storeMissing");
+        assert!(message.contains("`archive`") && message.contains("WORKFLOW_STORE"));
 
+        let (kind, message) = refused(ReaderError::Schema {
+            missing: vec!["workflow_steps.wake_at".into()],
+        });
+        assert_eq!(kind, "schemaMismatch");
+        assert!(message.contains("workflow_steps.wake_at"));
+
+        let (kind, message) = refused(ReaderError::InvalidFilter(
+            "the range `2d` isn't one of 1h, 24h, 7d, 30d or all".into(),
+        ));
+        assert_eq!(kind, "invalidArgument");
+        assert!(message.starts_with("the range `2d`"));
+    }
+
+    #[test]
+    fn other_errors_stay_in_the_log() {
         let driver = laravel::Error::msg(
             "password authentication failed for user \"spinto\" at db.internal",
         );
         let (kind, message) = refusal(&driver);
+
         assert_eq!(kind, "storeError");
         assert!(!message.contains("db.internal"));
+    }
+
+    #[test]
+    fn the_default_answer_leaves_payloads_out_and_says_so() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/run-detail.failed.json"
+        );
+        let detail: crate::contracts::RunDetail =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("the fixture exists"))
+                .expect("a run detail");
+
+        let shaped = super::shape_run(&detail, &[super::Include::Entries]).expect("shapes");
+        assert!(shaped.get("input").is_none() && shaped.get("output").is_none());
+        assert!(
+            shaped["entries"]
+                .as_array()
+                .expect("entries")
+                .iter()
+                .all(|entry| entry.get("output").is_none())
+        );
+        assert_eq!(
+            shaped["omitted"],
+            serde_json::json!(["input", "output", "entries[].output", "timeline", "graph"])
+        );
+
+        let everything = [
+            super::Include::Entries,
+            super::Include::Payloads,
+            super::Include::Timeline,
+            super::Include::Graph,
+        ];
+        let shaped = super::shape_run(&detail, &everything).expect("shapes");
+        assert_eq!(shaped["omitted"], serde_json::json!([]));
+        assert_eq!(
+            shaped["input"],
+            serde_json::to_value(&detail.input).expect("serializes")
+        );
     }
 }

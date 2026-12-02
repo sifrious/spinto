@@ -115,15 +115,24 @@ pub fn overview(overview: &Overview) -> String {
 pub fn page(title: &str, page: &Paginated<RunSummary>) -> String {
     let mut text = String::new();
 
-    let total = match &page.total {
-        Known::Value { value } => format!(" of {value}"),
-        _ => String::new(),
-    };
-    let _ = writeln!(
-        text,
-        "{title}: {}{total} shown, newest first.",
-        page.items.len()
-    );
+    match &page.total {
+        Known::Value { value } => {
+            let _ = writeln!(
+                text,
+                "{title}: {} of {value} shown, newest first.",
+                page.items.len()
+            );
+        }
+        other => {
+            // Past the reader's count cap the total is a reason, not a number.
+            let _ = writeln!(
+                text,
+                "{title}: {} shown, newest first. Total: {}.",
+                page.items.len(),
+                known(other)
+            );
+        }
+    }
 
     for run in &page.items {
         let _ = writeln!(text, "- {}", summary_line(run));
@@ -578,5 +587,75 @@ mod tests {
         assert_eq!(word(&crate::contracts::EntryStatus::Completed), "completed");
         assert_eq!(plural(1, "try", "tries"), "1 try");
         assert_eq!(plural(2, "try", "tries"), "2 tries");
+    }
+
+    /// Records from real runs, as the reader returned them.
+    fn fixture<T: serde::de::DeserializeOwned>(name: &str) -> T {
+        let path = format!("{}/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"));
+        let json = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("{path} exists"));
+
+        serde_json::from_str(&json).unwrap_or_else(|error| panic!("{name}: {error}"))
+    }
+
+    const SECRETS: [&str; 2] = ["tok_live_demo_", "sk_test_demo_"];
+
+    #[test]
+    fn a_failed_run_reads_with_its_error_and_without_its_secrets() {
+        let detail: RunDetail = fixture("run-detail.failed.json");
+        let everything = [
+            Include::Entries,
+            Include::Payloads,
+            Include::Timeline,
+            Include::Graph,
+        ];
+        let text = run(&detail, &everything);
+
+        assert!(text.starts_with(&detail.run.id));
+        assert!(text.contains("failed (finished)"));
+        let error = detail
+            .error
+            .as_value()
+            .expect("the fixture failed with an error");
+        assert!(text.contains(&format!("Error: {}", error.first_line)));
+        assert!(text.contains("Payloads (values in the structured result)"));
+
+        for secret in SECRETS {
+            assert!(!text.contains(secret), "the text shows {secret}");
+        }
+    }
+
+    #[test]
+    fn every_fixture_renders_and_names_what_it_lists() {
+        let page: Paginated<RunSummary> = fixture("runs.page.json");
+        let text = super::page("Runs", &page);
+        for run in &page.items {
+            assert!(text.contains(&run.id));
+        }
+
+        let detail: RunDetail = fixture("run-detail.retrying.json");
+        for entry in &detail.entries {
+            assert!(super::entry(&detail, entry).contains(&entry.id));
+        }
+
+        let definitions: Vec<WorkflowDefinition> = fixture("workflows.json");
+        assert!(workflows(&definitions).contains(&definitions[0].name));
+
+        let overview: Overview = fixture("overview.json");
+        assert!(super::overview(&overview).contains("Unfinished right now"));
+
+        let capabilities: Capabilities = fixture("capabilities.json");
+        assert!(super::capabilities(&capabilities).contains("tryCountAndLastError"));
+    }
+
+    #[test]
+    fn a_total_past_the_count_cap_reads_as_the_readers_reason() {
+        let mut page: Paginated<RunSummary> = fixture("runs.page.json");
+        page.total = Known::unknown("more than 10000 runs match; Spinto stops counting there");
+
+        assert!(
+            super::page("Runs", &page).contains(
+                "Total: unknown (more than 10000 runs match; Spinto stops counting there)."
+            )
+        );
     }
 }
