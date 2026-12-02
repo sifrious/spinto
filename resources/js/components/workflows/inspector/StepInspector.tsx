@@ -1,0 +1,115 @@
+import { Separator } from '@fluxui-dev/react';
+import type { Entry, RunDetail } from '../../../contracts/spinto';
+import { KnownValue } from '../KnownValue';
+import { Time } from '../Time';
+import { between, formatDuration, formatOffset, formatRelative, formatTries } from '../format';
+import { AttemptStack } from './AttemptStack';
+import { ErrorInspector } from './ErrorInspector';
+import { EvidencePanel } from './EvidencePanel';
+import { PayloadInspector } from './PayloadInspector';
+import { Fact, Facts, Section } from './Section';
+import { WaitIndicator } from './WaitIndicator';
+import { waitFor } from './waits';
+
+const wakeLabels = { step: 'Next try', sleep: 'Wakes', wait: 'Times out', inbox: 'Times out', unrecognized: 'Wakes' } as const;
+
+/** One journal entry: when it ran, its tries or its wait, its output and its error. */
+export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry: Entry; now: number }) {
+    const origin = detail.run.createdAt;
+    const isStep = entry.kind === 'step';
+    const isWait = entry.kind === 'wait' || entry.kind === 'inbox';
+    const pending = entry.status === 'pending';
+    const soFar = pending ? formatDuration(between(entry.startedAt, detail.run.provenance.readAt)) : null;
+
+    return (
+        <div className="space-y-6">
+            <Section title="Timing">
+                <Facts>
+                    <Fact label="Started" note={isStep ? 'When the first recorded try began.' : undefined}>
+                        <Time at={entry.startedAt} field="workflow_steps.started_at" />{' '}
+                        <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{formatOffset(between(origin, entry.startedAt))}</span>
+                    </Fact>
+                    <Fact label="Finished">
+                        <KnownValue known={entry.finishedAt} labels={{ notYet: 'not yet' }}>
+                            {(at) => (
+                                <>
+                                    <Time at={at} field="workflow_steps.finished_at" />{' '}
+                                    <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{formatOffset(between(origin, at))}</span>
+                                </>
+                            )}
+                        </KnownValue>
+                    </Fact>
+                    {entry.wakeAt.state === 'value' && (
+                        <Fact label={wakeLabels[entry.kind]} note={pending ? undefined : 'Scheduled when the entry began; the actual finish is above.'}>
+                            <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
+                            <Time at={entry.wakeAt.value} format={isWait ? 'date' : 'clock'} field="workflow_steps.wake_at" />{' '}
+                            {pending && <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(entry.wakeAt.value, now)})</span>}
+                        </Fact>
+                    )}
+                    <Fact
+                        label="Duration"
+                        note={
+                            isStep
+                                ? entry.tries > 1
+                                    ? `Spans all ${entry.tries} tries, including the backoff waits between them.`
+                                    : 'From the start of the try to its end.'
+                                : undefined
+                        }
+                    >
+                        <KnownValue known={entry.durationMs} labels={{ notYet: soFar ? `${soFar} so far` : 'not yet' }}>
+                            {(ms) => <span className="font-mono">{formatDuration(ms)}</span>}
+                        </KnownValue>
+                    </Fact>
+                    {isStep && <Fact label="Tries">{formatTries(entry.tries)}</Fact>}
+                    <Fact label="Journal">
+                        #{entry.index + 1} of {detail.entries.length}, in the order the run first reached them
+                    </Fact>
+                </Facts>
+            </Section>
+
+            {isStep && (
+                <>
+                    <Separator variant="subtle" />
+                    <AttemptStack entry={entry} now={now} />
+                </>
+            )}
+
+            {isWait && (
+                <>
+                    <Separator variant="subtle" />
+                    <WaitIndicator wait={waitFor(entry, detail.waits)} now={now} title={entry.kind === 'inbox' ? 'Inbox read' : 'Wait'} />
+                </>
+            )}
+
+            {entry.error.state !== 'none' && entry.error.state !== 'notYet' && (
+                <>
+                    <Separator variant="subtle" />
+                    <ErrorInspector
+                        title={pending ? 'Last error' : 'Error'}
+                        error={entry.error}
+                        note={entry.tries > 1 || pending ? "The runtime keeps the last failed try's error only." : undefined}
+                    />
+                </>
+            )}
+
+            <Separator variant="subtle" />
+            <PayloadInspector
+                title={isWait ? 'Delivered value' : 'Output'}
+                payload={entry.output}
+                labels={{
+                    none: entry.kind === 'sleep' ? 'A sleep has no output.' : 'No value recorded.',
+                    notYet: pending ? (isWait ? 'Nothing delivered yet.' : 'No try has succeeded yet.') : 'Not yet.',
+                }}
+            />
+
+            <Separator variant="subtle" />
+            <EvidencePanel
+                checks={detail.evidence}
+                rows={[
+                    { record: 'Entry', provenance: entry.provenance },
+                    { record: 'Run', provenance: detail.run.provenance },
+                ]}
+            />
+        </div>
+    );
+}

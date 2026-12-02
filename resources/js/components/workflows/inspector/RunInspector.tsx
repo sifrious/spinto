@@ -1,0 +1,123 @@
+import { Separator } from '@fluxui-dev/react';
+import type { RunDetail } from '../../../contracts/spinto';
+import { KnownValue } from '../KnownValue';
+import { Time } from '../Time';
+import { activityLabel, entryStateLabel, scheduledPhrase, upcomingWake } from '../status';
+import { ErrorInspector } from './ErrorInspector';
+import { EvidencePanel } from './EvidencePanel';
+import { PayloadInspector } from './PayloadInspector';
+import { Fact, Facts, Section } from './Section';
+import { WaitIndicator } from './WaitIndicator';
+
+/** The run as a whole: what it started with, what it returned or why it failed, and where it came from. */
+export function RunInspector({ detail, now }: { detail: RunDetail; now: number }) {
+    const { run } = detail;
+    const purgedReason = run.purged ? 'Purged when the run ended.' : undefined;
+
+    return (
+        <div className="space-y-6">
+            <PayloadInspector title="Input" payload={detail.input} labels={{ unavailable: purgedReason }} />
+            <Separator variant="subtle" />
+            <PayloadInspector
+                title="Output"
+                payload={detail.output}
+                labels={{ notYet: "Not yet: the run hasn't finished.", none: run.status === 'failed' ? 'None: the run failed.' : 'No value recorded.' }}
+            />
+            {detail.error.state !== 'none' && detail.error.state !== 'notYet' && (
+                <>
+                    <Separator variant="subtle" />
+                    <ErrorInspector title="Run error" error={detail.error} />
+                </>
+            )}
+            <Separator variant="subtle" />
+            <Section title="Context">
+                <KnownValue known={detail.contextKeys}>
+                    {(keys) =>
+                        keys.length === 0 ? (
+                            <p className="text-sm text-zinc-500 dark:text-zinc-400">The run started with no logged context.</p>
+                        ) : (
+                            <ul className="flex flex-wrap gap-1.5">
+                                {keys.map((key) => (
+                                    <li key={key} className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                        {key}
+                                    </li>
+                                ))}
+                            </ul>
+                        )
+                    }
+                </KnownValue>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Names only. Context values are never shown, and hidden context isn't named.</p>
+            </Section>
+            {detail.waits.map((wait) => (
+                <div key={wait.token} className="space-y-6">
+                    <Separator variant="subtle" />
+                    <WaitIndicator
+                        now={now}
+                        title="Owned token"
+                        wait={{
+                            token: wait.token,
+                            state: wait.state,
+                            since: wait.since,
+                            timeoutAt: wait.timeoutAt,
+                            resumedAt: wait.resumedAt,
+                            from: 'wait',
+                            source: wait.provenance.source,
+                            table: wait.provenance.table,
+                        }}
+                    />
+                </div>
+            ))}
+            <Separator variant="subtle" />
+            <EvidencePanel
+                checks={detail.evidence}
+                rows={[
+                    { record: 'Run', provenance: run.provenance },
+                    ...detail.waits.map((wait) => ({ record: `Wait ${wait.token}`, provenance: wait.provenance })),
+                ]}
+            />
+        </div>
+    );
+}
+
+/**
+ * Where an unfinished run stands. The runtime writes an entry when a try ends, so whatever is
+ * running now has no record yet, and the workflow's code isn't visible to the store.
+ */
+export function FrontierInspector({ detail, now }: { detail: RunDetail; now: number }) {
+    const { run } = detail;
+    const currentId = run.currentEntry.state === 'value' ? run.currentEntry.value.id : null;
+    const current = detail.entries.find((entry) => entry.id === currentId);
+    const wake = upcomingWake(run);
+
+    return (
+        <div className="space-y-6">
+            <Section title="Where the run stands">
+                <Facts>
+                    <Fact label="Activity">{activityLabel(run.activity)}</Fact>
+                    <Fact label="Last entry">{current ? `${current.name} (${entryStateLabel(current)})` : <span className="text-zinc-500">none yet</span>}</Fact>
+                    <Fact label="Next wake">
+                        {wake ? (
+                            <>
+                                <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
+                                <Time at={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
+                            </>
+                        ) : (
+                            <span className="text-zinc-500 dark:text-zinc-400">{run.activity === 'running' ? 'none: a worker is running it' : 'none scheduled'}</span>
+                        )}
+                    </Fact>
+                    {run.waitingFor.length > 0 && <Fact label="Waiting for">{run.waitingFor.join(', ')}</Fact>}
+                </Facts>
+            </Section>
+            <Separator variant="subtle" />
+            <Section title="What comes next">
+                <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
+                    <p>The next step is unknown. The workflow's code decides it, and the store holds only what already happened.</p>
+                    <p>
+                        A step that is running right now has no record yet: the runtime writes a step's row when a try ends. Spinto shows it as soon as that row
+                        exists, and never draws steps it hasn't seen.
+                    </p>
+                </div>
+            </Section>
+        </div>
+    );
+}
