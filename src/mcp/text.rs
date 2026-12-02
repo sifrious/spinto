@@ -5,11 +5,12 @@
 use std::fmt::{Display, Write};
 
 use laravel::time::Timestamp;
+use serde::Serialize;
 
 use super::search::SearchOutcome;
 use super::server::Include;
 use crate::contracts::{
-    Capabilities, Entry, ErrorRecord, Known, Overview, Paginated, RunDetail, RunSummary,
+    Capabilities, Entry, ErrorRecord, Known, Overview, Paginated, Payload, RunDetail, RunSummary,
     WorkflowDefinition,
 };
 
@@ -37,7 +38,7 @@ pub fn capabilities(capabilities: &Capabilities) -> String {
         "Payload policy: {}. Read-only: {}.",
         capabilities.payloads, capabilities.read_only
     );
-    let _ = write!(text, "Schema check: {:?}", capabilities.schema.outcome);
+    let _ = write!(text, "Schema check: {}", word(&capabilities.schema.outcome));
 
     if !capabilities.schema.missing.is_empty() {
         let _ = write!(text, ", missing {}", capabilities.schema.missing.join(", "));
@@ -51,13 +52,21 @@ pub fn capabilities(capabilities: &Capabilities) -> String {
 pub fn overview(overview: &Overview) -> String {
     let mut text = String::new();
 
-    let _ = writeln!(
-        text,
-        "Runs created in {} (since {}): {}.",
-        overview.range,
-        known_time(&overview.since),
-        counts(&overview.created_by_status),
-    );
+    if overview.range == "all" {
+        let _ = writeln!(
+            text,
+            "Runs created at any time: {}.",
+            counts(&overview.created_by_status)
+        );
+    } else {
+        let _ = writeln!(
+            text,
+            "Runs created in the last {} (since {}): {}.",
+            overview.range,
+            known_time(&overview.since),
+            counts(&overview.created_by_status),
+        );
+    }
     let _ = writeln!(
         text,
         "Unfinished right now: {}.",
@@ -72,8 +81,8 @@ pub fn overview(overview: &Overview) -> String {
     let durations = &overview.durations;
     let _ = writeln!(
         text,
-        "Durations of {} finished runs: p50 {}, p95 {}, max {}.",
-        durations.count,
+        "Durations of {}: p50 {}, p95 {}, max {}.",
+        plural(durations.count, "finished run", "finished runs"),
         known_ms(&durations.p50_ms),
         known_ms(&durations.p95_ms),
         known_ms(&durations.max_ms),
@@ -137,14 +146,17 @@ pub fn workflows(definitions: &[WorkflowDefinition]) -> String {
         return "No workflow runs are in the store yet.".into();
     }
 
-    let mut text = format!("{} workflows seen in the store:\n", definitions.len());
+    let mut text = format!(
+        "{} seen in the store:\n",
+        plural(definitions.len() as u64, "workflow", "workflows")
+    );
 
     for definition in definitions {
         let _ = writeln!(
             text,
-            "- {}: {} runs ({}), last seen {}. Observed entries: {}.",
+            "- {}: {} ({}), last seen {}. Observed entries: {}.",
             definition.name,
-            definition.runs,
+            plural(definition.runs, "run", "runs"),
             counts(&definition.by_status),
             known_time(&definition.last_seen),
             if definition.observed_entries.is_empty() {
@@ -163,14 +175,20 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
     let run = &detail.run;
 
     let _ = writeln!(text, "{}", summary_line(run));
-    let _ = writeln!(
-        text,
-        "Created {}, finished {}, wakes {}, last activity {}.",
-        time(&run.created_at),
-        known_time(&run.finished_at),
-        known_time(&run.wake_at),
-        time(&run.last_activity_at),
-    );
+    let mut times = vec![format!("Created {}", time(&run.created_at))];
+
+    match &run.finished_at {
+        Known::Value { value } => times.push(format!("finished {}", time(value))),
+        Known::NotYet | Known::None => {}
+        other => times.push(format!("finished {}", known_time(other))),
+    }
+
+    if let Some(wake) = run.wake_at.as_value().filter(|_| !run.status.has_ended()) {
+        times.push(format!("wakes {}", time(wake)));
+    }
+
+    times.push(format!("last activity {}", time(&run.last_activity_at)));
+    let _ = writeln!(text, "{}.", times.join(", "));
 
     if let Some(error) = detail.error.as_value() {
         let _ = writeln!(text, "Error: {}", error.first_line);
@@ -195,8 +213,8 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
     if include.contains(&Include::Entries) {
         let _ = writeln!(
             text,
-            "Journal ({} entries, in the order the run first reached them):",
-            detail.entries.len()
+            "Journal ({}, in the order the run first reached them):",
+            plural(detail.entries.len() as u64, "entry", "entries")
         );
 
         for entry in &detail.entries {
@@ -214,9 +232,9 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
     for wait in &detail.waits {
         let _ = writeln!(
             text,
-            "Wait `{}`: {:?} since {}, times out {}.",
+            "Wait `{}`: {} since {}, times out {}.",
             wait.token,
-            wait.state,
+            word(&wait.state),
             known_time(&wait.since),
             known_time(&wait.timeout_at),
         );
@@ -225,11 +243,32 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
     let checks: Vec<String> = detail
         .evidence
         .iter()
-        .map(|check| format!("{} {:?}", check.id, check.outcome))
+        .map(|check| format!("{} {}", check.id, word(&check.outcome)))
         .collect();
 
     if !checks.is_empty() {
         let _ = writeln!(text, "Evidence: {}.", checks.join(", "));
+    }
+
+    if include.contains(&Include::Payloads) {
+        let mut parts = vec![
+            format!("input {}", payload(&detail.input)),
+            format!("output {}", payload(&detail.output)),
+        ];
+
+        for entry in &detail.entries {
+            if let Known::Value { value } = &entry.output
+                && !value.redacted_paths.is_empty()
+            {
+                parts.push(format!("{} output {}", entry.id, payload(&entry.output)));
+            }
+        }
+
+        let _ = writeln!(
+            text,
+            "Payloads (values in the structured result): {}.",
+            parts.join("; ")
+        );
     }
 
     let missing: Vec<&str> = [
@@ -262,13 +301,22 @@ pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
         entry_line(entry)
     );
 
-    let _ = writeln!(
-        text,
-        "First reached {}, finished {}, wakes {}.",
-        time(&entry.started_at),
-        known_time(&entry.finished_at),
-        known_time(&entry.wake_at),
-    );
+    let mut times = vec![format!("First reached {}", time(&entry.started_at))];
+
+    match &entry.finished_at {
+        Known::Value { value } => times.push(format!("finished {}", time(value))),
+        other => {
+            if !matches!(other, Known::NotYet | Known::None) {
+                times.push(format!("finished {}", known_time(other)));
+            }
+
+            if let Some(wake) = entry.wake_at.as_value() {
+                times.push(format!("wakes {}", time(wake)));
+            }
+        }
+    }
+
+    let _ = writeln!(text, "{}.", times.join(", "));
 
     if let Some(error) = entry.error.as_value() {
         let _ = writeln!(text, "Last error: {}", error.message);
@@ -285,12 +333,16 @@ pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
 
 pub fn search(outcome: &SearchOutcome) -> String {
     let mut text = format!(
-        "{} matches for `{}` (read {} workflows, {} run summaries, {} journals; {}).\n",
-        outcome.matches.len(),
+        "{} for `{}` (read {}, {}, {}; {}).\n",
+        plural(outcome.matches.len() as u64, "match", "matches"),
         outcome.query,
-        outcome.scanned.workflows,
-        outcome.scanned.run_summaries,
-        outcome.scanned.run_journals,
+        plural(outcome.scanned.workflows as u64, "workflow", "workflows"),
+        plural(
+            outcome.scanned.run_summaries as u64,
+            "run summary",
+            "run summaries"
+        ),
+        plural(outcome.scanned.run_journals as u64, "journal", "journals"),
         if outcome.complete {
             "every run covered"
         } else {
@@ -316,21 +368,21 @@ pub fn search(outcome: &SearchOutcome) -> String {
 /// One run on one line: ID, workflow, status and activity, where it stands, and its failure.
 pub fn summary_line(run: &RunSummary) -> String {
     let mut line = format!(
-        "{} {} {} ({:?}), {}{}",
+        "{} {} {} ({}), {}{}",
         run.id,
         run.workflow,
         run.status_raw,
-        run.activity,
+        word(&run.activity),
         duration(run.duration_ms),
         if run.duration_is_final { "" } else { " so far" },
     );
 
     if let Some(entry) = run.current_entry.as_value() {
-        let _ = write!(line, ", at {} ({:?})", entry.id, entry.status);
+        let _ = write!(line, ", at {} ({})", entry.id, word(&entry.status));
     }
 
-    if let Some(tries) = run.tries.as_value() {
-        let _ = write!(line, ", {tries} tries");
+    if let Some(tries) = run.tries.as_value().filter(|tries| **tries > 0) {
+        let _ = write!(line, ", {}", plural(u64::from(*tries), "try", "tries"));
     }
 
     if !run.waiting_for.is_empty() {
@@ -345,16 +397,21 @@ pub fn summary_line(run: &RunSummary) -> String {
 }
 
 fn entry_line(entry: &Entry) -> String {
-    let mut line = format!(
-        "#{} {} {}, {} tries",
-        entry.index, entry.id, entry.status_raw, entry.tries
-    );
+    let mut line = format!("#{} {} {}", entry.index, entry.id, entry.status_raw);
+
+    if entry.tries > 0 {
+        let _ = write!(line, ", {}", plural(u64::from(entry.tries), "try", "tries"));
+    }
 
     if let Some(ms) = entry.duration_ms.as_value() {
         let _ = write!(line, ", took {}", duration(*ms));
     }
 
-    if let Some(wake) = entry.wake_at.as_value() {
+    if let Some(wake) = entry
+        .wake_at
+        .as_value()
+        .filter(|_| entry.finished_at.as_value().is_none())
+    {
         let _ = write!(line, ", wakes {}", time(wake));
     }
 
@@ -367,6 +424,42 @@ fn entry_line(entry: &Entry) -> String {
     }
 
     line
+}
+
+/// What a payload holds, never its values: which paths the policy redacted, or why there is none.
+fn payload(value: &Payload) -> String {
+    match value {
+        Known::Value { value } if value.redacted_paths.is_empty() => {
+            format!(
+                "shown, nothing redacted{}",
+                if value.truncated { ", truncated" } else { "" }
+            )
+        }
+        Known::Value { value } => format!(
+            "shown with {} redacted{}",
+            value.redacted_paths.join(", "),
+            if value.truncated { ", truncated" } else { "" }
+        ),
+        other => known(&strip(other)),
+    }
+}
+
+/// A contract enum as the JSON spells it, such as `awaitingResume`, so the text and the
+/// structured result use the same words.
+fn word<T: Serialize>(value: &T) -> String {
+    match serde_json::to_value(value) {
+        Ok(serde_json::Value::String(word)) => word,
+        Ok(other) => other.to_string(),
+        Err(_) => "unknown".into(),
+    }
+}
+
+fn plural(count: u64, one: &str, many: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
 }
 
 fn counts(counts: &std::collections::BTreeMap<String, u64>) -> String {
@@ -461,5 +554,29 @@ mod tests {
         assert_eq!(known(&Known::<u32>::NotYet), "not yet");
         assert_eq!(known(&Known::value(3)), "3");
         assert_eq!(known_ms(&Known::NotYet), "not yet");
+    }
+
+    #[test]
+    fn a_payload_is_described_by_its_redacted_paths_never_its_values() {
+        let payload = Known::value(crate::contracts::RedactedJson {
+            json: serde_json::json!({ "account_id": "acct_000001", "api_key": "[redacted]" }),
+            redacted_paths: vec!["/api_key".into()],
+            truncated: false,
+            bytes: 72,
+        });
+
+        assert_eq!(super::payload(&payload), "shown with /api_key redacted");
+        assert!(!super::payload(&payload).contains("acct_000001"));
+        assert_eq!(
+            super::payload(&Known::unavailable("the run was purged")),
+            "unavailable (the run was purged)"
+        );
+    }
+
+    #[test]
+    fn enums_read_as_the_json_spells_them() {
+        assert_eq!(word(&crate::contracts::EntryStatus::Completed), "completed");
+        assert_eq!(plural(1, "try", "tries"), "1 try");
+        assert_eq!(plural(2, "try", "tries"), "2 tries");
     }
 }
