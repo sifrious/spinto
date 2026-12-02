@@ -331,7 +331,9 @@ fn attempts_by_key(
                 attempt.outcome = Known::from_option(row.outcome.clone(), Known::None);
                 attempt.finished_at = Known::value(row.at);
                 attempt.duration_ms = Known::from_option(row.duration_ms, Known::None);
-                attempt.trace = trace_link(row.trace_id.as_deref(), template);
+                if row.trace_id.is_some() {
+                    attempt.trace = trace_link(row.trace_id.as_deref(), template);
+                }
             }
             JOB_FAILED => {
                 let attempt = attempts
@@ -1065,6 +1067,14 @@ fn observed_events(
     events
 }
 
+fn counted(count: usize, one: &str, many: &str) -> String {
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
 /// What the observer saw of a run, merged into its detail: the entries' tries, the timeline, and
 /// where an unfinished run stands. Returns the evidence check that says what was merged.
 pub fn observe(
@@ -1094,10 +1104,17 @@ pub fn observe(
     }
     detail.timeline = timeline;
 
-    if let Some(observed) = tries.iter().rev().find(|observed| {
-        matches!(observed.state, TryState::Running | TryState::Interrupted)
-            && !detail.run.status.has_ended()
-    }) {
+    // Only a running run is at a step that has no row yet: a try that is running now, or, once the
+    // lease lapsed, the try its stopped worker left behind.
+    let at_step = tries
+        .iter()
+        .rev()
+        .find(|observed| match detail.run.activity {
+            Activity::Running => observed.state == TryState::Running,
+            Activity::LeaseLapsed => observed.state == TryState::Interrupted,
+            _ => false,
+        });
+    if let Some(observed) = at_step {
         let started = observed
             .started_at
             .map(|at| format!(" at {at}"))
@@ -1146,7 +1163,11 @@ pub fn observe(
         (
             CheckOutcome::Pass,
             format!(
-                "Spinto observed {tried} step tries, {cut_short} tries cut short by a stopped worker, {advances} advances and {endings} run endings, and merged them into the tries and the timeline. Observations are kept for {retention_days} days."
+                "Spinto observed {}, {} cut short by a stopped worker, {} and {}, and merged them into the tries and the timeline. Observations are kept for {retention_days} days.",
+                counted(tried, "step try", "step tries"),
+                counted(cut_short, "try", "tries"),
+                counted(advances, "advance", "advances"),
+                counted(endings, "run ending", "run endings"),
             ),
         )
     };

@@ -96,7 +96,8 @@ pub async fn flush() -> usize {
             Err(error) => {
                 let mut buffer = buffer();
                 buffer.dropped += chunk.len() as u64;
-                buffer.error = Some(error.to_string());
+                // The error quotes the statement, which runs to tens of kilobytes for a full chunk.
+                buffer.error = Some(error.to_string().chars().take(300).collect());
             }
         }
     }

@@ -28,7 +28,7 @@ fn a_legacy_client_initializes_lists_the_tools_and_calls_one() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert_eq!(names.len(), 9);
+    assert_eq!(names.len(), 13);
     assert!(names.contains(&"inspect_workflow_run"));
     assert!(names.contains(&"search_workflows"));
 
@@ -58,7 +58,7 @@ fn a_current_client_discovers_and_calls_without_a_handshake() {
 
     let reply = server.request("tools/list", json!({ "_meta": meta }));
     assert_eq!(reply["result"]["ttlMs"], 0);
-    assert_eq!(reply["result"]["tools"].as_array().map(Vec::len), Some(9));
+    assert_eq!(reply["result"]["tools"].as_array().map(Vec::len), Some(13));
 
     let reply = server.request(
         "tools/call",
