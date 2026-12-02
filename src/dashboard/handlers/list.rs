@@ -8,6 +8,7 @@ use crate::contracts::RunFilters;
 use crate::contracts::admin::{
     Column, ColumnKind, EmptyState, Filter, FilterKind, FilterOption, Table,
 };
+use crate::workflows::ReaderError;
 
 /// The time ranges the overview and the list pages offer, with their short and long labels.
 pub const RANGES: [(&str, &str, &str); 5] = [
@@ -102,20 +103,62 @@ impl<T> Outcome<T> {
         match result {
             Ok(value) => Self::Ok { value },
             Err(error) => {
-                let message = error.to_string();
-                tracing::warn!(target: "spinto", error = %message, "Spinto couldn't read {what} from the workflow store");
+                let error = ReadError::new(what, &error);
+                tracing::warn!(target: "spinto", error = %error.message, "{}", error.title);
 
-                Self::Error {
-                    error: ReadError {
-                        title: format!("Spinto couldn't read {what} from the workflow store"),
-                        message,
-                        hint: "Spinto reads the workflow tables through the application's database \
-                               connection. Check that the database is reachable and that the workflow \
-                               migrations have run. This page tries again on its own."
-                            .into(),
-                    },
-                }
+                Self::Error { error }
             }
+        }
+    }
+}
+
+impl ReadError {
+    /// What went wrong and what to do about it, from the reader's own errors where it gave one.
+    pub fn new(what: &str, error: &laravel::Error) -> Self {
+        let message = error.to_string();
+        let (title, hint) = match error.downcast_ref::<ReaderError>() {
+            Some(ReaderError::ListingUnsupported { store, driver }) => (
+                format!("Spinto can't list {what} from this workflow store"),
+                format!(
+                    "Listing, counting and searching runs needs a database workflow store. The default \
+                     store, `{store}`, uses the `{driver}` driver, which only finds one run at a time. \
+                     Make a database store the default in `config.workflow` to use this page; a run's \
+                     own page still opens by its ID."
+                ),
+            ),
+            Some(ReaderError::StoreMissing { store }) => (
+                "The default workflow store isn't defined".to_owned(),
+                format!(
+                    "`config.workflow.default` names the store `{store}`, but `config.workflow.stores` \
+                     doesn't define it. Define the store, or name one that exists."
+                ),
+            ),
+            Some(ReaderError::Schema { missing }) => (
+                "The workflow tables are missing what Spinto reads".to_owned(),
+                format!(
+                    "Spinto reads the workflow store's tables and expects the columns the workflow \
+                     migrations create. Missing: {}. Run the application's migrations, then reload.",
+                    missing.join(", ")
+                ),
+            ),
+            Some(ReaderError::InvalidFilter(_)) => (
+                "Spinto can't use this filter".to_owned(),
+                "Change the filter or clear it. Time ranges are 1h, 24h, 7d, 30d and all, and an \
+                 attribute filter reads name=value."
+                    .to_owned(),
+            ),
+            None => (
+                format!("Spinto couldn't read {what} from the workflow store"),
+                "Spinto reads the workflow tables through the application's database connection. \
+                 Check that the database is reachable. This page tries again on its own."
+                    .to_owned(),
+            ),
+        };
+
+        Self {
+            title,
+            message,
+            hint,
         }
     }
 }
@@ -291,6 +334,37 @@ mod tests {
         assert_eq!(
             json["error"]["title"],
             "Spinto couldn't read runs from the workflow store"
+        );
+    }
+
+    #[test]
+    fn a_reader_error_says_what_to_do() {
+        let error: laravel::Error = laravel::Error::new(
+            laravel::http::StatusCode::NOT_IMPLEMENTED,
+            ReaderError::ListingUnsupported {
+                store: "memory".into(),
+                driver: "memory".into(),
+            },
+        );
+        let read = ReadError::new("runs", &error);
+
+        assert_eq!(
+            read.title,
+            "Spinto can't list runs from this workflow store"
+        );
+        assert!(read.hint.contains("`memory` driver"));
+
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::SERVICE_UNAVAILABLE,
+            ReaderError::Schema {
+                missing: vec!["workflow_runs.wake_at".into()],
+            },
+        );
+
+        assert!(
+            ReadError::new("runs", &error)
+                .hint
+                .contains("Missing: workflow_runs.wake_at.")
         );
     }
 
