@@ -18,6 +18,16 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+/// The domain whose users run the demo's operations: approving customers and opening Spinto.
+pub const OPERATOR_DOMAIN: &str = "@spinto.test";
+
+impl User {
+    /// Whether the user operates the demo: a verified address at the operators' domain.
+    pub fn is_operator(&self) -> bool {
+        self.email_verified_at.is_some() && self.email.ends_with(OPERATOR_DOMAIN)
+    }
+}
+
 #[factory(User)]
 pub struct UserFactory;
 
@@ -29,6 +39,10 @@ impl UserFactory {
             email_verified_at: laravel::now(),
             password: "password",
         })
+    }
+
+    pub fn operator(self) -> Self {
+        self.state(|user, fake| user.email(format!("{}{OPERATOR_DOMAIN}", fake.unique().user_name())))
     }
 
     pub fn unverified(self) -> Self {

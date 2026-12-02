@@ -1,0 +1,28 @@
+{% extends "layouts.demo" %}
+
+{% block content %}
+    <header>
+        <div>
+            <h1>Log in to the onboarding demo</h1>
+            <p class="lede">Operators approve customers here and inspect their runs in Spinto.</p>
+        </div>
+    </header>
+
+    <form method="POST" action="{{ url("/login") }}" class="stack" style="max-width: 24rem">
+        {{ csrf_field() }}
+
+        <div>
+            <label for="email">Email</label>
+            <input id="email" type="email" name="email" value="{{ old("email") }}" autocomplete="username" required autofocus>
+            {% if error("email") %}<p class="error">{{ error("email") }}</p>{% endif %}
+        </div>
+
+        <div>
+            <label for="password">Password</label>
+            <input id="password" type="password" name="password" autocomplete="current-password" required>
+            {% if error("password") %}<p class="error">{{ error("password") }}</p>{% endif %}
+        </div>
+
+        <button type="submit" class="primary">Log in</button>
+    </form>
+{% endblock %}

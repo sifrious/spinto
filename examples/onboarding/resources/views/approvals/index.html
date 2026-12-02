@@ -1,0 +1,57 @@
+{% extends "layouts.demo" %}
+
+{% block content %}
+    <header>
+        <div>
+            <h1>Customers waiting for approval</h1>
+            <p class="lede">Signed in as {{ operator }}. Each decision resumes the customer's onboarding run.</p>
+        </div>
+        <div class="actions">
+            <a href="{{ url(spinto) }}">Open Spinto</a>
+            <form method="POST" action="{{ url("/logout") }}">
+                {{ csrf_field() }}
+                <button type="submit">Log out</button>
+            </form>
+        </div>
+    </header>
+
+    {% if waiting %}
+        <table>
+            <thead>
+                <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Run</th>
+                    <th scope="col">Decision</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in waiting %}
+                    <tr>
+                        <td>
+                            {{ item.customer.name }}<br>
+                            <code>{{ item.customer.email }}</code>
+                        </td>
+                        <td><a href="{{ url(spinto ~ "/runs/" ~ item.run_id) }}"><code>{{ item.run_id }}</code></a></td>
+                        <td>
+                            <div class="actions">
+                                <form method="POST" action="{{ url("/approvals/" ~ item.customer.id) }}">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="decision" value="approve">
+                                    <button type="submit" class="primary">Approve</button>
+                                </form>
+                                <form method="POST" action="{{ url("/approvals/" ~ item.customer.id) }}">
+                                    {{ csrf_field() }}
+                                    <input type="hidden" name="decision" value="reject">
+                                    <input type="text" name="reason" placeholder="Why not?" aria-label="Reason for rejecting {{ item.customer.name }}" required maxlength="200">
+                                    <button type="submit" class="danger">Reject</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    {% else %}
+        <p>No customer is waiting. Start one with <code>demo:start</code> while <code>queue:work</code> runs.</p>
+    {% endif %}
+{% endblock %}
