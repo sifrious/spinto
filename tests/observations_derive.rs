@@ -8,7 +8,7 @@ use spinto::contracts::observations::WorkerLiveness;
 use spinto::contracts::{Attempt, AttemptOutcome, Known, Provenance, Source};
 use spinto::observations::derive::{self, TryState};
 use spinto::observations::rows::{ObservationRow, SightingRow};
-use spinto::workflows::redaction::PayloadPolicy;
+use spinto::workflows::redaction::{Names, PayloadPolicy};
 
 const RUN: &str = "019ae0b2-5c41-7d3a-9e11-3f7c2a8b6d10";
 
@@ -443,4 +443,57 @@ fn retention_starts_whole_days_before_now() {
         derive::retained_since(at("2026-12-09T10:00:00"), 0),
         at("2026-12-08T10:00:00")
     );
+}
+
+/// C10: an observed step whose name looks like a credential gets the number the run's journal gave
+/// it, so its tries still join their entry, and a step the journal hasn't recorded yet gets the
+/// next number. No observed name leaves the server raw.
+#[test]
+fn observed_step_names_get_the_journals_replacements() {
+    let mut names = Names::default();
+    assert_eq!(names.show("charge sk_live_card_000042"), "[redacted 1]");
+    let mut rows = vec![
+        ended(
+            row(
+                "step-try",
+                "step:charge sk_live_card_000042",
+                1,
+                "2026-12-02T09:00:01",
+            ),
+            "succeeded",
+            40,
+        ),
+        row(
+            "step-started",
+            "step:refund sk_live_card_000043",
+            1,
+            "2026-12-02T09:00:02",
+        ),
+        row(
+            "step-started",
+            "step:validate customer",
+            1,
+            "2026-12-02T09:00:00",
+        ),
+        job_attempt("database:7", 1, "succeeded", "2026-12-02T09:00:03"),
+    ];
+
+    derive::show_steps(&mut rows, &mut names);
+    let parts: Vec<&str> = rows.iter().map(|row| row.part.as_str()).collect();
+    assert_eq!(
+        parts,
+        [
+            "step:[redacted 1]",
+            "step:[redacted 2]",
+            "step:validate customer",
+            ""
+        ]
+    );
+    let tries = derive::tries(RUN, &rows, false);
+    assert!(
+        tries
+            .iter()
+            .any(|observed| observed.name() == "[redacted 1]")
+    );
+    assert!(!format!("{tries:?}").contains("sk_live"));
 }

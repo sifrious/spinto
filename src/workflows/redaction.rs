@@ -235,7 +235,49 @@ impl PayloadPolicy {
     }
 }
 
-/// The first non-empty line of a message, trimmed and cut to 300 characters.
+/// Entry names and wait tokens as Spinto shows them (R2, C10). A name that looks like a credential
+/// is replaced whole by `[redacted N]`, numbered in the order the run reached it, so entry IDs stay
+/// unique within the run without holding the secret, or a hash of it that would confirm a guess. A
+/// stored name that already holds `[redacted` is replaced too, so every `[redacted N]` shown is
+/// Spinto's own.
+///
+/// One `Names` serves one run: its journal first, then whatever else names its entries, such as
+/// Spinto's observations of its steps.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Names {
+    replaced: Vec<String>,
+}
+
+impl Names {
+    /// `name` as Spinto shows it.
+    pub fn show(&mut self, name: &str) -> String {
+        if !name.contains("[redacted") && redact_text(name) == name {
+            return name.to_owned();
+        }
+        let number = match self.replaced.iter().position(|known| known == name) {
+            Some(index) => index + 1,
+            None => {
+                self.replaced.push(name.to_owned());
+                self.replaced.len()
+            }
+        };
+
+        format!("[redacted {number}]")
+    }
+
+    /// Whether a shown name is one [`Names::show`] replaced.
+    pub fn is_replaced(shown: &str) -> bool {
+        shown.contains("[redacted")
+    }
+}
+
+/// Never prints the names it replaced.
+impl std::fmt::Debug for Names {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Names({} replaced)", self.replaced.len())
+    }
+}
+
 /// A key's lowercased words: `cardNumber` is `card`, `number`; `x-api-key` is `x`, `api`, `key`;
 /// `cvc2` is `cvc`.
 fn key_words(key: &str) -> Vec<String> {
@@ -264,6 +306,7 @@ fn key_words(key: &str) -> Vec<String> {
     words
 }
 
+/// The first non-empty line of a message, trimmed and cut to 300 characters.
 pub fn first_line(message: &str) -> String {
     let line = message
         .lines()

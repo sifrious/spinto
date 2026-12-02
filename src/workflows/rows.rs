@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 
 use laravel::time::Timestamp;
 
+use super::redaction::Names;
 use crate::contracts::Source;
 
 /// A `workflow_runs` row, without the payload columns (`input`, `context`, `output`), which only
@@ -95,6 +96,9 @@ pub struct RunRecord {
     pub waits: Option<Vec<WaitRow>>,
     /// `None` when the resumes table couldn't be read.
     pub resumes: Option<Vec<ResumeRow>>,
+    /// The entry names and tokens above that were replaced, for everything else that names the
+    /// run's entries.
+    pub names: Names,
 }
 
 /// The tables of a database workflow store.

@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use laravel::workflow::{RunId, RunInfo};
 
 use super::derive;
-use super::redaction::PayloadPolicy;
+use super::redaction::{Names, PayloadPolicy};
 use super::rows::{RunPayloads, RunRecord, RunRow, Scope, StepRow, Tables};
 use super::store::{DatabaseStore, MAX_ENTRIES};
 use crate::config::SpintoConfig;
@@ -596,6 +596,14 @@ impl Reader {
     /// One run with its journal, waits, timeline and observed graph, checked against the runtime.
     /// `None` when the store has no run with the ID.
     pub async fn run(&self, id: &str) -> laravel::Result<Option<RunDetail>> {
+        Ok(self.run_and_names(id).await?.map(|(detail, _)| detail))
+    }
+
+    /// [`Reader::run`], with the names it replaced, for whatever else names the run's entries.
+    pub(crate) async fn run_and_names(
+        &self,
+        id: &str,
+    ) -> laravel::Result<Option<(RunDetail, Names)>> {
         let Ok(run_id) = id.trim().parse::<RunId>() else {
             return Ok(None);
         };
@@ -629,7 +637,7 @@ impl Reader {
                 }
 
                 let mut detail = derive::detail(&record, &scope, &policy);
-                let observed = crate::observations::observe(&mut detail).await;
+                let observed = crate::observations::observe(&mut detail, &mut record.names).await;
                 detail.evidence.push(agreement);
                 let schema = store.schema().await;
                 detail.evidence.push(EvidenceCheck {
@@ -653,7 +661,7 @@ impl Reader {
                 }
                 detail.evidence.push(observed);
 
-                Ok(Some(detail))
+                Ok(Some((detail, record.names)))
             }
             Store::Other { name, driver } => {
                 let Some(info) = laravel::workflow::find(run_id).await? else {
@@ -666,9 +674,9 @@ impl Reader {
                     read_at: self.now(),
                     source: Source::RuntimeApi,
                 };
-                let record = from_info(&info);
+                let mut record = from_info(&info);
                 let mut detail = derive::detail(&record, &scope, &policy);
-                let observed = crate::observations::observe(&mut detail).await;
+                let observed = crate::observations::observe(&mut detail, &mut record.names).await;
                 detail.evidence.push(EvidenceCheck {
                     id: "runtime-agreement".into(),
                     label: "Agrees with the runtime".into(),
@@ -692,7 +700,7 @@ impl Reader {
                 }
                 detail.evidence.push(observed);
 
-                Ok(Some(detail))
+                Ok(Some((detail, record.names)))
             }
         }
     }
@@ -984,7 +992,8 @@ fn runtime_agreement(record: &RunRecord, info: &laravel::Result<Option<RunInfo>>
             info.status().as_str()
         ));
     }
-    let steps = info.steps();
+    // The runtime's entries, with their names shown the way the store's are.
+    let steps = from_info(info).steps;
     if steps.len() != record.steps.len() {
         differences.push(format!(
             "entries: the store has {}, the runtime {}",
@@ -992,12 +1001,12 @@ fn runtime_agreement(record: &RunRecord, info: &laravel::Result<Option<RunInfo>>
             steps.len()
         ));
     }
-    for (index, (row, step)) in record.steps.iter().zip(steps).enumerate() {
+    for (index, (row, step)) in record.steps.iter().zip(&steps).enumerate() {
         let theirs = (
-            step.kind().as_str(),
-            step.name(),
-            step.status().as_str(),
-            i64::from(step.tries()),
+            step.kind.as_str(),
+            step.name.as_str(),
+            step.status.as_str(),
+            step.tries,
         );
         let ours = (
             row.kind.as_str(),
@@ -1112,7 +1121,7 @@ fn from_info(info: &RunInfo) -> RunRecord {
         .flatten()
         .and_then(|output| serde_json::to_string(&output).ok());
 
-    RunRecord {
+    let mut record = RunRecord {
         run: RunRow {
             id: info.id().to_string(),
             workflow: info.workflow().to_owned(),
@@ -1155,5 +1164,9 @@ fn from_info(info: &RunInfo) -> RunRecord {
         attributes: info.attributes().clone(),
         waits: None,
         resumes: None,
-    }
+        names: Names::default(),
+    };
+    derive::show_names(&mut record.names, &mut record.steps, &mut [], &mut []);
+
+    record
 }
