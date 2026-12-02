@@ -1,1 +1,378 @@
 //! The payload policy: which JSON keys and values are hidden before anything leaves the server.
+//!
+//! Every payload (a run's input and output, a step's output, a resumed value) and every error and
+//! attribute value goes through a [`PayloadPolicy`] before the reader returns it:
+//!
+//! - `SPINTO_PAYLOADS=hidden` replaces every payload with [`Known::Redacted`].
+//! - A JSON key that looks secret has its whole value replaced with `"[redacted]"`, and its JSON
+//!   pointer is listed in `redactedPaths`. A key is secret when it contains one of
+//!   [`SECRET_KEY_PARTS`], when one of its words is in [`SECRET_KEY_WORDS`], when its last word is
+//!   `key` (`api_key`, `signing-key`, `publicKey`), or when it contains one of the extra substrings
+//!   in `SPINTO_REDACT_KEYS`.
+//! - A string value that looks like a credential, anywhere, has the credential replaced: bearer
+//!   and basic authorization values, provider keys such as `sk_live_…` and `tok_…`, JWTs,
+//!   `password=…`-style pairs, passwords in URLs, and long hex or base64 strings. Emails stay.
+//! - A payload whose redacted JSON is larger than `SPINTO_PAYLOAD_LIMIT` bytes is cut: `json`
+//!   becomes a string holding the first bytes of the redacted JSON text, and `truncated` is set.
+//!
+//! Error messages and attribute values get the value patterns too. The policy errs towards hiding:
+//! `tokenizer` contains `token` and is hidden. Short words such as `auth`, `card` and `ssn` match
+//! only as whole words, so `author`, `discard` and `classname` stay visible.
+
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use serde_json::Value;
+
+use crate::config::SpintoConfig;
+use crate::contracts::{ErrorRecord, Known, Payload, RedactedJson};
+
+/// What a redacted value is replaced with.
+pub const REDACTED: &str = "[redacted]";
+
+/// Key fragments that mark a value as secret wherever they appear in a key, matched
+/// case-insensitively: `user_password`, `accessToken`, `x-api-key`, `sessionid`.
+pub const SECRET_KEY_PARTS: [&str; 15] = [
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "authorization",
+    "authkey",
+    "cookie",
+    "credential",
+    "private",
+    "creditcard",
+    "cardnumber",
+    "sessionid",
+    "sessid",
+];
+
+/// Short key words that would over-match as substrings (`author`, `discard`, `classname`), so they
+/// mark a value as secret only as a whole word of the key: `auth_header`, `cardNumber`, `userSSN`,
+/// `x-session-id`, `cvc2`. Words split at anything that isn't a letter and at lower-to-upper case
+/// changes.
+pub const SECRET_KEY_WORDS: [&str; 8] = [
+    "auth", "oauth", "session", "card", "cvv", "cvc", "iban", "ssn",
+];
+
+/// How much of a payload the dashboard shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PayloadMode {
+    /// Show payloads with secret-looking keys and values replaced.
+    Redacted,
+    /// Show no payloads at all.
+    Hidden,
+}
+
+/// The policy every payload, error and attribute passes through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PayloadPolicy {
+    pub mode: PayloadMode,
+    /// Extra key substrings to redact, lowercased.
+    pub extra_keys: Vec<String>,
+    /// The most bytes of redacted JSON a payload may show.
+    pub limit: usize,
+}
+
+impl Default for PayloadPolicy {
+    fn default() -> Self {
+        Self {
+            mode: PayloadMode::Redacted,
+            extra_keys: Vec::new(),
+            limit: 65_536,
+        }
+    }
+}
+
+impl PayloadPolicy {
+    /// The policy `SPINTO_PAYLOADS`, `SPINTO_REDACT_KEYS` and `SPINTO_PAYLOAD_LIMIT` describe. Any
+    /// `SPINTO_PAYLOADS` value other than `redacted` hides payloads, so a typo never shows more.
+    pub fn from_config(config: &SpintoConfig) -> Self {
+        Self {
+            mode: if config.payloads.trim().eq_ignore_ascii_case("redacted") {
+                PayloadMode::Redacted
+            } else {
+                PayloadMode::Hidden
+            },
+            extra_keys: config
+                .redact_keys
+                .iter()
+                .map(|key| key.trim().to_ascii_lowercase())
+                .filter(|key| !key.is_empty())
+                .collect(),
+            limit: config.payload_limit,
+        }
+    }
+
+    /// The policy's name, as `Capabilities.payloads` reports it.
+    pub fn describe(&self) -> String {
+        match self.mode {
+            PayloadMode::Hidden => "hidden".into(),
+            PayloadMode::Redacted => "redacted".into(),
+        }
+    }
+
+    /// Whether a JSON key or an attribute name marks its value as secret.
+    pub fn is_secret_key(&self, key: &str) -> bool {
+        let lower = key.to_ascii_lowercase();
+        let words = key_words(key);
+
+        SECRET_KEY_PARTS.iter().any(|part| lower.contains(part))
+            || words
+                .iter()
+                .any(|word| SECRET_KEY_WORDS.contains(&word.as_str()))
+            || words.last().is_some_and(|word| word == "key")
+            || self
+                .extra_keys
+                .iter()
+                .any(|part| lower.contains(part.as_str()))
+    }
+
+    /// A stored JSON text, as the dashboard may show it.
+    pub fn payload(&self, stored: &str) -> Payload {
+        if self.mode == PayloadMode::Hidden {
+            return Known::redacted("SPINTO_PAYLOADS=hidden: the dashboard shows no payloads");
+        }
+        let Ok(value) = serde_json::from_str::<Value>(stored) else {
+            return Known::unknown(
+                "the stored text isn't JSON, so the payload policy can't check it",
+            );
+        };
+        let mut paths = Vec::new();
+        let value = self.redact_value(value, &mut String::new(), &mut paths);
+        let text = serde_json::to_string(&value).unwrap_or_default();
+        let (json, truncated) = if text.len() > self.limit {
+            (Value::String(cut(&text, self.limit).to_owned()), true)
+        } else {
+            (value, false)
+        };
+
+        Known::value(RedactedJson {
+            json,
+            redacted_paths: paths,
+            truncated,
+            bytes: stored.len(),
+        })
+    }
+
+    /// Redact a JSON value, recording the JSON pointer of each value it replaces.
+    pub fn redact_value(
+        &self,
+        value: Value,
+        pointer: &mut String,
+        paths: &mut Vec<String>,
+    ) -> Value {
+        match value {
+            Value::Object(map) => Value::Object(
+                map.into_iter()
+                    .map(|(key, value)| {
+                        let length = pointer.len();
+                        pointer.push('/');
+                        pointer.push_str(&key.replace('~', "~0").replace('/', "~1"));
+                        let value = if self.is_secret_key(&key) {
+                            paths.push(pointer.clone());
+                            Value::String(REDACTED.into())
+                        } else {
+                            self.redact_value(value, pointer, paths)
+                        };
+                        pointer.truncate(length);
+                        (key, value)
+                    })
+                    .collect(),
+            ),
+            Value::Array(items) => Value::Array(
+                items
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| {
+                        let length = pointer.len();
+                        pointer.push('/');
+                        pointer.push_str(&index.to_string());
+                        let value = self.redact_value(value, pointer, paths);
+                        pointer.truncate(length);
+                        value
+                    })
+                    .collect(),
+            ),
+            Value::String(text) => {
+                let redacted = redact_text(&text);
+                if redacted != text {
+                    paths.push(pointer.clone());
+                }
+                Value::String(redacted)
+            }
+            other => other,
+        }
+    }
+
+    /// Free text, such as an error message or an attribute value, with credential-looking values
+    /// replaced.
+    pub fn text(&self, text: &str) -> String {
+        redact_text(text)
+    }
+
+    /// An attribute's value, hidden entirely when its name looks secret.
+    pub fn attribute(&self, name: &str, value: &str) -> String {
+        if self.is_secret_key(name) {
+            REDACTED.into()
+        } else {
+            redact_text(value)
+        }
+    }
+
+    /// An error message, redacted, with its first line.
+    pub fn error(&self, message: &str) -> ErrorRecord {
+        let message = redact_text(message);
+        let first_line = first_line(&message);
+
+        ErrorRecord {
+            message,
+            first_line,
+        }
+    }
+}
+
+/// The first non-empty line of a message, trimmed and cut to 300 characters.
+/// A key's lowercased words: `cardNumber` is `card`, `number`; `x-api-key` is `x`, `api`, `key`;
+/// `cvc2` is `cvc`.
+fn key_words(key: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut previous_lower = false;
+
+    for character in key.chars() {
+        if !character.is_ascii_alphabetic() {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+            previous_lower = false;
+            continue;
+        }
+        if character.is_ascii_uppercase() && previous_lower && !word.is_empty() {
+            words.push(std::mem::take(&mut word));
+        }
+        previous_lower = character.is_ascii_lowercase();
+        word.push(character.to_ascii_lowercase());
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+
+    words
+}
+
+pub fn first_line(message: &str) -> String {
+    let line = message
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    match line.char_indices().nth(300) {
+        Some((end, _)) => format!("{}…", &line[..end]),
+        None => line.to_owned(),
+    }
+}
+
+/// The longest prefix of `text` that is at most `limit` bytes and ends on a character boundary.
+fn cut(text: &str, limit: usize) -> &str {
+    let mut end = limit.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+/// `Bearer …` and `Basic …` authorization values.
+static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(Bearer|bearer|BEARER|Basic)(\s+)([A-Za-z0-9\-._~+/]{8,}=*)")
+        .expect("valid pattern")
+});
+
+/// `password=…`, `api_key: …` and similar pairs in free text.
+static SECRET_PAIR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b([a-z0-9_\-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_\-]*)(["']?\s*[=:]\s*["']?)([^\s"',;&]+)"#)
+        .expect("valid pattern")
+});
+
+/// The password in a URL such as `postgres://user:password@host`.
+static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)([^\s@/]+)(@)").expect("valid pattern")
+});
+
+/// Keys and tokens that providers prefix, and JWTs.
+static PREFIXED_KEY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"\b(?:",
+        r"(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9_]{4,}",
+        r"|(?:tok|whsec|seti|pi_secret)_[A-Za-z0-9_]{6,}",
+        r"|sk-[A-Za-z0-9_\-]{20,}",
+        r"|gh[pousr]_[A-Za-z0-9]{20,}",
+        r"|github_pat_[A-Za-z0-9_]{20,}",
+        r"|glpat-[A-Za-z0-9_\-]{20,}",
+        r"|xox[abprs]-[A-Za-z0-9\-]{10,}",
+        r"|AKIA[0-9A-Z]{16}",
+        r"|AIza[0-9A-Za-z_\-]{35}",
+        r"|eyJ[A-Za-z0-9_\-]{5,}\.eyJ[A-Za-z0-9_\-]{5,}\.[A-Za-z0-9_\-]{5,}",
+        r")"
+    ))
+    .expect("valid pattern")
+});
+
+/// Long runs of hex or base64, checked further in [`looks_random`].
+static LONG_TOKEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[A-Za-z0-9+/_\-]{32,}={0,2}").expect("valid pattern"));
+
+/// Replace every credential-looking part of `text`.
+pub fn redact_text(text: &str) -> String {
+    let text = AUTHORIZATION.replace_all(text, |caps: &Captures<'_>| {
+        let credential = &caps[3];
+        // `Basic` precedes ordinary words in prose, so it needs something base64-looking after it.
+        let encoded = credential.contains('=')
+            || credential
+                .chars()
+                .any(|c| c.is_ascii_digit() || c.is_ascii_uppercase());
+        if &caps[1] == "Basic" && !encoded {
+            caps[0].to_owned()
+        } else {
+            format!("{}{}{REDACTED}", &caps[1], &caps[2])
+        }
+    });
+    let text = URL_PASSWORD.replace_all(&text, |caps: &Captures<'_>| {
+        format!("{}{REDACTED}{}", &caps[1], &caps[3])
+    });
+    let text = SECRET_PAIR.replace_all(&text, |caps: &Captures<'_>| {
+        if &caps[3] == REDACTED {
+            caps[0].to_owned()
+        } else {
+            format!("{}{}{REDACTED}", &caps[1], &caps[2])
+        }
+    });
+    let text = PREFIXED_KEY.replace_all(&text, REDACTED);
+    let text = LONG_TOKEN.replace_all(&text, |caps: &Captures<'_>| {
+        if looks_random(&caps[0]) {
+            REDACTED.to_owned()
+        } else {
+            caps[0].to_owned()
+        }
+    });
+
+    text.into_owned()
+}
+
+/// Whether a long token looks like a secret: 32 or more hex digits, or 40 or more base64
+/// characters mixing upper case, lower case and digits. Words joined by underscores, paths and
+/// UUIDs (whose dashes keep each hex run short) don't qualify.
+fn looks_random(token: &str) -> bool {
+    let body = token.trim_end_matches('=');
+    if body.len() >= 32 && body.chars().all(|c| c.is_ascii_hexdigit()) {
+        return true;
+    }
+
+    body.len() >= 40
+        && body.chars().any(|c| c.is_ascii_digit())
+        && body.chars().any(|c| c.is_ascii_uppercase())
+        && body.chars().any(|c| c.is_ascii_lowercase())
+}

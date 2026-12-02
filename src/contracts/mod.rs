@@ -47,19 +47,27 @@ impl<T> Known<T> {
     }
 
     pub fn unsupported(reason: impl Into<String>) -> Self {
-        Self::Unsupported { reason: reason.into() }
+        Self::Unsupported {
+            reason: reason.into(),
+        }
     }
 
     pub fn unavailable(reason: impl Into<String>) -> Self {
-        Self::Unavailable { reason: reason.into() }
+        Self::Unavailable {
+            reason: reason.into(),
+        }
     }
 
     pub fn redacted(reason: impl Into<String>) -> Self {
-        Self::Redacted { reason: reason.into() }
+        Self::Redacted {
+            reason: reason.into(),
+        }
     }
 
     pub fn unknown(reason: impl Into<String>) -> Self {
-        Self::Unknown { reason: reason.into() }
+        Self::Unknown {
+            reason: reason.into(),
+        }
     }
 
     pub fn as_value(&self) -> Option<&T> {
@@ -338,6 +346,9 @@ pub enum WaitState {
     TimedOut,
     /// Claimed at start, not waited on yet.
     Claimed,
+    /// The wait ended, and the store no longer records whether a resume or its timeout ended it:
+    /// the run's data was purged when it finished.
+    Unknown,
 }
 
 /// A point on the run's timeline. Ordered by `at`, then by the order the runtime recorded entries.

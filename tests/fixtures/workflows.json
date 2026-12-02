@@ -1,0 +1,35 @@
+[
+  {
+    "name": "customers.onboard",
+    "registered": {
+      "state": "unsupported",
+      "reason": "Spinto sees workflow names only in stored runs; the host application doesn't register its workflow types with Spinto"
+    },
+    "runs": 5,
+    "firstSeen": {
+      "state": "value",
+      "value": "2026-12-02T03:58:25.476053Z"
+    },
+    "lastSeen": {
+      "state": "value",
+      "value": "2026-12-02T03:58:25.586757Z"
+    },
+    "byStatus": {
+      "cancelled": 1,
+      "completed": 2,
+      "failed": 1,
+      "waiting": 1
+    },
+    "observedEntries": [
+      "validate customer",
+      "create account",
+      "create billing profile",
+      "reserve subdomain",
+      "provision workspace",
+      "notify rejection",
+      "build welcome pack",
+      "cooling-off period",
+      "send welcome email"
+    ]
+  }
+]

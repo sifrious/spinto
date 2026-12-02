@@ -1,0 +1,36 @@
+{
+  "contractVersion": "spinto.v1",
+  "store": {
+    "name": "database",
+    "driver": "database",
+    "connection": null,
+    "tables": {
+      "attributes": "workflow_attributes",
+      "resumes": "workflow_resumes",
+      "runs": "workflow_runs",
+      "steps": "workflow_steps",
+      "waits": "workflow_waits"
+    }
+  },
+  "listing": {
+    "state": "value",
+    "value": true
+  },
+  "stepOutputs": {
+    "state": "value",
+    "value": true
+  },
+  "attemptHistory": "tryCountAndLastError",
+  "runtimeEvents": [
+    "RunCompleted",
+    "RunFailed",
+    "RunCancelled"
+  ],
+  "readOnly": true,
+  "schema": {
+    "outcome": "pass",
+    "missing": [],
+    "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3)."
+  },
+  "payloads": "redacted"
+}

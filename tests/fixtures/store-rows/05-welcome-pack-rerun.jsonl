@@ -1,0 +1,9 @@
+## run
+{"id":"01a234c7-65e3-7c96-8b40-f1ee6d1bd59e","workflow":"customers.onboard","status":"running","wake_at":"2026-12-02T03:23:54.804198","leased_until":"2026-12-02T03:25:59.33218","created_at":"2026-12-02T03:23:32.707797","finished_at":null,"error":null}
+## steps
+{"id":11,"kind":"step","name":"validate customer","status":"completed","tries":1,"error":null,"wake_at":null,"started_at":"2026-12-02T03:23:35.724145","finished_at":"2026-12-02T03:23:35.728002"}
+{"id":12,"kind":"step","name":"create account","status":"completed","tries":1,"error":null,"wake_at":null,"started_at":"2026-12-02T03:23:35.730324","finished_at":"2026-12-02T03:23:35.730986"}
+{"id":13,"kind":"step","name":"create billing profile","status":"completed","tries":1,"error":null,"wake_at":null,"started_at":"2026-12-02T03:23:35.732219","finished_at":"2026-12-02T03:23:35.733837"}
+{"id":14,"kind":"step","name":"reserve subdomain","status":"completed","tries":1,"error":null,"wake_at":null,"started_at":"2026-12-02T03:23:35.732409","finished_at":"2026-12-02T03:23:35.74194"}
+{"id":15,"kind":"wait","name":"customers.3.approval","status":"completed","tries":0,"error":null,"wake_at":"2026-12-09T03:23:35.747124","started_at":"2026-12-02T03:23:35.747124","finished_at":"2026-12-02T03:23:38.779667"}
+{"id":17,"kind":"step","name":"provision workspace","status":"completed","tries":3,"error":null,"wake_at":null,"started_at":"2026-12-02T03:23:38.780832","finished_at":"2026-12-02T03:23:56.826071"}
