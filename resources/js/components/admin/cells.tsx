@@ -20,11 +20,17 @@ export function Cell({ column, row, href }: { column: Column; row: object; href?
             return typeof value === 'string' ? <Identifier value={value} href={href} label={column.label} /> : <Fallback value={value} />;
 
         case 'status': {
-            if (typeof value !== 'string') return <Fallback value={value} />;
             const activity = column.key === 'status' ? (valueAt(row, 'activity') as Activity | undefined) : undefined;
             const raw = valueAt(row, `${column.key}Raw`);
 
-            return <StatusBadge status={value} activity={activity} raw={typeof raw === 'string' ? raw : undefined} />;
+            return (
+                <Known
+                    value={value}
+                    render={(status) =>
+                        typeof status === 'string' ? <StatusBadge status={status} activity={activity} raw={typeof raw === 'string' ? raw : undefined} /> : <Fallback value={status} />
+                    }
+                />
+            );
         }
 
         case 'timestamp':

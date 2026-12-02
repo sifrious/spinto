@@ -1,7 +1,7 @@
 //! `checks::evaluate` over run details the reader wrote from real runs. Pure: no store, no clock,
 //! no container. The fixtures prove how results read, never what the runtime does.
 
-use spinto::checks::{Behavior, Verdict, evaluate};
+use spinto::checks::{Behavior, Verdict, declared_workflows, evaluate, results};
 use spinto::contracts::checks::EXPECTATION_PREFIX;
 use spinto::contracts::{CheckOutcome, Known, RunDetail, RunStatus, Source};
 
@@ -168,6 +168,90 @@ fn the_checks_fixtures_round_trip() {
                 .any(|check| check.id.starts_with(EXPECTATION_PREFIX)),
             "{} has expected behaviors",
             detail.run.id
+        );
+    }
+}
+
+#[test]
+fn declared_workflows_keep_their_first_declaration_order() {
+    let behaviors = [
+        Behavior::new("customers.onboard", "a", |_: &RunDetail| unreachable!()),
+        Behavior::new("invoices.send", "b", |_: &RunDetail| unreachable!()),
+        Behavior::new("customers.onboard", "c", |_: &RunDetail| unreachable!()),
+    ];
+
+    assert_eq!(
+        declared_workflows(&behaviors),
+        [
+            (
+                "customers.onboard".to_owned(),
+                vec!["a".to_owned(), "c".to_owned()]
+            ),
+            ("invoices.send".to_owned(), vec!["b".to_owned()]),
+        ]
+    );
+    assert!(declared_workflows(&[]).is_empty());
+}
+
+#[test]
+fn results_evaluate_each_run_as_the_run_page_does() {
+    let run = completed();
+    let mut other = completed();
+    other.run.workflow = "invoices.send".into();
+    let behaviors = [
+        Behavior::new(
+            "customers.onboard",
+            "welcome pack within 1 s",
+            quick("step:build welcome pack", 1_000),
+        ),
+        Behavior::new(
+            "customers.onboard",
+            "email within 1 s",
+            quick("step:send welcome email", 1_000),
+        ),
+    ];
+
+    let found = results(&behaviors, "customers.onboard", &[run.clone(), other]);
+
+    assert_eq!(found.workflow, "customers.onboard");
+    assert_eq!(
+        found.behaviors,
+        ["welcome pack within 1 s", "email within 1 s"]
+    );
+    assert_eq!(found.runs.len(), 1, "a run of another workflow is left out");
+    assert_eq!(found.runs[0].run, run.run);
+    assert_eq!(found.runs[0].checks, evaluate(&behaviors, &run));
+}
+
+/// The verification page's records as the dashboard sent them for the demo data
+/// `scripts/demo/launch.sh` leaves. They must still match the contract exactly, and each run's
+/// checks line up with the workflow's behaviors.
+#[test]
+fn the_verification_fixture_round_trips() {
+    let json: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/verification.json")).expect("JSON");
+    let workflows: Vec<spinto::contracts::checks::WorkflowBehaviors> =
+        serde_json::from_value(json.clone()).expect("the verification records");
+    assert_eq!(serde_json::to_value(&workflows).expect("serializes"), json);
+
+    for workflow in &workflows {
+        assert!(workflow.runs.len() <= 25);
+        for run in &workflow.runs {
+            assert_eq!(run.run.workflow, workflow.workflow);
+            assert!(run.run.status.has_ended(), "{} has finished", run.run.id);
+            let labels: Vec<&str> = run
+                .checks
+                .iter()
+                .map(|check| check.label.as_str())
+                .collect();
+            assert_eq!(labels, workflow.behaviors);
+        }
+        assert!(
+            workflow
+                .runs
+                .windows(2)
+                .all(|pair| pair[0].run.id > pair[1].run.id),
+            "newest first"
         );
     }
 }

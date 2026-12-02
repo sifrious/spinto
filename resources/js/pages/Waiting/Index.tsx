@@ -78,6 +78,22 @@ function WaitingFor({ run }: { run: RunSummary }) {
         case 'running':
             return <Reason what="Nothing: a worker holds it" when={null} />;
 
+        case 'overdue':
+            return (
+                <Reason
+                    what={<>A worker to wake it{entry && <> at <Mono className="text-zinc-900 dark:text-white">{entry.name}</Mono></>}</>}
+                    when={wake ? <ScheduledTime value={wake} future="wakes" past="wake was due" /> : 'its wake time passed'}
+                />
+            );
+
+        case 'awaitingWorker':
+            return (
+                <Reason
+                    what={<>A worker to read the resumed{entry ? <> <Mono className="text-zinc-900 dark:text-white">{entry.name}</Mono></> : ' value'}</>}
+                    when="resumed, not read yet"
+                />
+            );
+
         default:
             return <Reason what="Something the pending entry doesn’t say" when={wake ? <ScheduledTime value={wake} future="wakes" past="wake was due" /> : null} />;
     }

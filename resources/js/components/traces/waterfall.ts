@@ -20,6 +20,8 @@ export interface WaterfallRow {
     error: ErrorRecord | null;
     /** Job attempts only. */
     trace: Known<TraceLink> | null;
+    /** Job attempts only: `connection:job_id`, for the job's history. */
+    job: string | null;
     /** Step tries only: the run's entry, for its inspector. */
     entryId: string | null;
     /** Why the row has no times, when it has none. */
@@ -77,6 +79,7 @@ export function waterfall(tree: AttemptTree, readAt: string): Waterfall {
                 durationMs: duration,
                 error: valueOf(attempt.error),
                 trace: attempt.trace,
+                job: attempt.job,
                 entryId: null,
                 missing: to === null || duration === null ? (reasonOf(attempt.finishedAt) ?? reasonOf(attempt.durationMs)) : null,
             });
@@ -94,6 +97,7 @@ export function waterfall(tree: AttemptTree, readAt: string): Waterfall {
                 durationMs: null,
                 error: null,
                 trace: null,
+                job: null,
                 entryId: null,
                 missing: reasonOf(job.attempt),
             });
@@ -112,6 +116,7 @@ export function waterfall(tree: AttemptTree, readAt: string): Waterfall {
                 ...times,
                 error: null,
                 trace: null,
+                job: null,
                 entryId: null,
             });
 
@@ -128,6 +133,7 @@ export function waterfall(tree: AttemptTree, readAt: string): Waterfall {
                     ...tryTimes,
                     error: valueOf(attemptOfStep.error),
                     trace: null,
+                    job: null,
                     entryId: attemptOfStep.entryId,
                 });
             });

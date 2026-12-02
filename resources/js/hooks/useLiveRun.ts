@@ -9,7 +9,7 @@ import { useDocumentHidden } from './useBrowser';
 /**
  * Keeps an open run page current by re-reading the store.
  *
- * Polling is the transport: Inertia's `usePoll` sends a partial reload of the `detail` prop while
+ * Polling is the transport: Inertia's `usePoll` sends a partial reload of the `detail` and `attempts` props while
  * the run is unfinished, and stops once it has ended. The server reads the store again on every
  * reload, so the page never patches state of its own; a reload after a failure replaces `detail`
  * whole, which is the reconciliation. Polls pause while the tab is hidden, back off after a
@@ -111,7 +111,7 @@ export function useLiveRun(detail: RunDetail | null, intervalMs: number): LiveRu
 
     const options = useCallback(
         (): ReloadOptions => ({
-            only: ['detail'],
+            only: ['detail', 'attempts'],
             // Keep the address bar as the selection left it, even if a reload raced a click.
             preserveUrl: true,
             onBefore: () => {

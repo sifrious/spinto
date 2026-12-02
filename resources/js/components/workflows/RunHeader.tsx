@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
 import { BehaviorSummary } from '../verification/BehaviorResults';
 import { splitChecks } from '../verification/behaviors';
+import { ActivityCallout } from './ActivityCallout';
 import { ReadOnlyActions } from './ReadOnlyActions';
 import { Duration, Identifier, KnownValue, Meta, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
@@ -101,6 +102,8 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                     <Callout.Text>Every record on this page comes from a hand-written fixture. It shows how the page looks and proves nothing about the runtime.</Callout.Text>
                 </Callout>
             )}
+
+            <ActivityCallout run={run} />
 
             {run.failure.state === 'value' && (
                 <Callout

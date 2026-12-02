@@ -1,0 +1,434 @@
+[
+  {
+    "workflow": "customers.onboard",
+    "behaviors": [
+      "build welcome pack finishes within 10 s",
+      "build welcome pack runs exactly once"
+    ],
+    "runs": [
+      {
+        "run": {
+          "id": "01a23554-6069-7eb3-83ac-afa5805b95fe",
+          "workflow": "customers.onboard",
+          "status": "completed",
+          "statusRaw": "completed",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:57:31.881904Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:59:26.525044Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:59:26.525044Z",
+          "durationMs": 114643,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "step:send welcome email",
+              "index": 8,
+              "kind": "step",
+              "name": "send welcome email",
+              "status": "completed"
+            }
+          },
+          "tries": {
+            "state": "value",
+            "value": 1
+          },
+          "failure": {
+            "state": "none"
+          },
+          "attributes": {
+            "customer": "9",
+            "phase": "onboarded",
+            "plan": "team"
+          },
+          "waitingFor": [],
+          "purged": false,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23554-6069-7eb3-83ac-afa5805b95fe",
+            "readAt": "2026-12-02T05:59:56.898201Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "fail",
+            "detail": "Expected at most 10 s; observed 20.0 s. Compared step:build welcome pack (workflow_steps: run_id=01a23554-6069-7eb3-83ac-afa5805b95fe, kind=step, name=build welcome pack).",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "fail",
+            "detail": "Expected 1 try; observed 2 tries, 1 cut short by a stopped worker. Compared step:build welcome pack (workflow_steps: run_id=01a23554-6069-7eb3-83ac-afa5805b95fe, kind=step, name=build welcome pack).",
+            "source": "derived"
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "01a23554-3913-720b-b3dc-4d6277a3bef3",
+          "workflow": "customers.onboard",
+          "status": "completed",
+          "statusRaw": "completed",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:57:21.81148Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:57:31.615929Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:57:31.615929Z",
+          "durationMs": 9804,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "step:send welcome email",
+              "index": 8,
+              "kind": "step",
+              "name": "send welcome email",
+              "status": "completed"
+            }
+          },
+          "tries": {
+            "state": "value",
+            "value": 1
+          },
+          "failure": {
+            "state": "none"
+          },
+          "attributes": {
+            "customer": "8",
+            "phase": "onboarded",
+            "plan": "team"
+          },
+          "waitingFor": [],
+          "purged": true,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23554-3913-720b-b3dc-4d6277a3bef3",
+            "readAt": "2026-12-02T05:59:56.90331Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "pass",
+            "detail": "Expected at most 10 s; observed 1.0 s. Compared step:build welcome pack (workflow_steps: run_id=01a23554-3913-720b-b3dc-4d6277a3bef3, kind=step, name=build welcome pack).",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "pass",
+            "detail": "Expected 1 try; observed 1 try. Compared step:build welcome pack (workflow_steps: run_id=01a23554-3913-720b-b3dc-4d6277a3bef3, kind=step, name=build welcome pack).",
+            "source": "derived"
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "01a23554-2d22-77b0-83d0-9db903180b14",
+          "workflow": "customers.onboard",
+          "status": "cancelled",
+          "statusRaw": "cancelled",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:57:18.754978Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:57:21.795352Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:57:21.795352Z",
+          "durationMs": 3040,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "wait:customers.7.approval",
+              "index": 4,
+              "kind": "wait",
+              "name": "customers.7.approval",
+              "status": "pending"
+            }
+          },
+          "tries": {
+            "state": "none"
+          },
+          "failure": {
+            "state": "value",
+            "value": {
+              "message": "the customer withdrew before approval",
+              "firstLine": "the customer withdrew before approval"
+            }
+          },
+          "attributes": {
+            "customer": "7",
+            "phase": "awaiting-approval",
+            "plan": "team"
+          },
+          "waitingFor": [
+            "customers.7.approval"
+          ],
+          "purged": false,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23554-2d22-77b0-83d0-9db903180b14",
+            "readAt": "2026-12-02T05:59:56.907322Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "notRun",
+            "detail": "Expected at most 10 s; the run hasn't got that far.",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "notRun",
+            "detail": "Expected 1 try; the run hasn't got that far.",
+            "source": "derived"
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "01a23554-1558-73ba-91e6-f0ca552b7b3d",
+          "workflow": "customers.onboard",
+          "status": "completed",
+          "statusRaw": "completed",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:57:12.664643Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:57:18.540259Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:57:18.540259Z",
+          "durationMs": 5875,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "step:notify rejection",
+              "index": 5,
+              "kind": "step",
+              "name": "notify rejection",
+              "status": "completed"
+            }
+          },
+          "tries": {
+            "state": "value",
+            "value": 1
+          },
+          "failure": {
+            "state": "none"
+          },
+          "attributes": {
+            "customer": "6",
+            "phase": "awaiting-approval",
+            "plan": "team"
+          },
+          "waitingFor": [],
+          "purged": false,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23554-1558-73ba-91e6-f0ca552b7b3d",
+            "readAt": "2026-12-02T05:59:56.910601Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "notRun",
+            "detail": "Expected at most 10 s; the run hasn't got that far.",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "notRun",
+            "detail": "Expected 1 try; the run hasn't got that far.",
+            "source": "derived"
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "01a23553-fd8a-7e14-8b5e-7b0a195c7292",
+          "workflow": "customers.onboard",
+          "status": "failed",
+          "statusRaw": "failed",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:57:06.570379Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:57:12.512663Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:57:12.512663Z",
+          "durationMs": 5942,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "step:provision workspace",
+              "index": 5,
+              "kind": "step",
+              "name": "provision workspace",
+              "status": "failed"
+            }
+          },
+          "tries": {
+            "state": "value",
+            "value": 1
+          },
+          "failure": {
+            "state": "value",
+            "value": {
+              "message": "the step `provision workspace` failed: the provisioning API refused customer 5: their plan is suspended (permanent, not retried)",
+              "firstLine": "the step `provision workspace` failed: the provisioning API refused customer 5: their plan is suspended (permanent, not retried)"
+            }
+          },
+          "attributes": {
+            "customer": "5",
+            "phase": "provisioning",
+            "plan": "suspended"
+          },
+          "waitingFor": [],
+          "purged": false,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23553-fd8a-7e14-8b5e-7b0a195c7292",
+            "readAt": "2026-12-02T05:59:56.914652Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "notRun",
+            "detail": "Expected at most 10 s; the run hasn't got that far.",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "notRun",
+            "detail": "Expected 1 try; the run hasn't got that far.",
+            "source": "derived"
+          }
+        ]
+      },
+      {
+        "run": {
+          "id": "01a23553-8b59-7434-9a85-4a9f546d2da0",
+          "workflow": "customers.onboard",
+          "status": "completed",
+          "statusRaw": "completed",
+          "activity": "finished",
+          "queue": "database:default",
+          "createdAt": "2026-12-02T05:56:37.337958Z",
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T05:56:50.39496Z"
+          },
+          "wakeAt": {
+            "state": "none"
+          },
+          "lastActivityAt": "2026-12-02T05:56:50.39496Z",
+          "durationMs": 13057,
+          "durationIsFinal": true,
+          "currentEntry": {
+            "state": "value",
+            "value": {
+              "id": "step:send welcome email",
+              "index": 8,
+              "kind": "step",
+              "name": "send welcome email",
+              "status": "completed"
+            }
+          },
+          "tries": {
+            "state": "value",
+            "value": 1
+          },
+          "failure": {
+            "state": "none"
+          },
+          "attributes": {
+            "customer": "1",
+            "phase": "onboarded",
+            "plan": "team"
+          },
+          "waitingFor": [],
+          "purged": false,
+          "provenance": {
+            "source": "workflowStore",
+            "store": "database",
+            "connection": null,
+            "table": "workflow_runs",
+            "key": "id=01a23553-8b59-7434-9a85-4a9f546d2da0",
+            "readAt": "2026-12-02T05:59:56.918497Z"
+          }
+        },
+        "checks": [
+          {
+            "id": "expectation:build welcome pack finishes within 10 s",
+            "label": "build welcome pack finishes within 10 s",
+            "outcome": "pass",
+            "detail": "Expected at most 10 s; observed 1.0 s. Compared step:build welcome pack (workflow_steps: run_id=01a23553-8b59-7434-9a85-4a9f546d2da0, kind=step, name=build welcome pack).",
+            "source": "derived"
+          },
+          {
+            "id": "expectation:build welcome pack runs exactly once",
+            "label": "build welcome pack runs exactly once",
+            "outcome": "pass",
+            "detail": "Expected 1 try; observed 1 try. Compared step:build welcome pack (workflow_steps: run_id=01a23553-8b59-7434-9a85-4a9f546d2da0, kind=step, name=build welcome pack).",
+            "source": "derived"
+          }
+        ]
+      }
+    ]
+  }
+]

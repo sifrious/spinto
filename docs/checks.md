@@ -111,6 +111,8 @@ Each result is an `EvidenceCheck` in the run's `evidence`, after Spinto's own ch
 
 The run page (`GET {SPINTO_PATH}/runs/{run}`) and the MCP tool `inspect_workflow_run` both call `spinto::checks::checked`, so a person and an agent see the same results for the same run. Results are computed on every read and never stored.
 
+The Verification page (`GET {SPINTO_PATH}/verification`) lists every workflow with declared behaviors and each behavior's result on the workflow's 25 newest finished runs: completed, failed or cancelled. It reads each run as the run page does and evaluates it with the same `evaluate`, through `spinto::checks::results`, so a result there always matches the run's own page, and each result links to that page. The page doesn't poll; reload it to check again. Older runs aren't checked there, only on their own pages.
+
 <a name="status"></a>
 ## Why a failing check never fails the run
 
@@ -147,6 +149,6 @@ Save a run's detail from the run page's Inertia response (`props.detail`) or fro
 <a name="limits"></a>
 ## Limits
 
-- Behaviors are checked when a run is opened, on its page or through `inspect_workflow_run`. Run lists and counts don't evaluate them.
+- Behaviors are checked when a run is opened, on its page or through `inspect_workflow_run`, and on the Verification page for each workflow's 25 newest finished runs. Run lists and counts don't evaluate them.
 - A behavior sees one run. Rules across runs, such as "no customer is onboarded twice", aren't expected behaviors.
 - The runtime keeps a step's try count and last error only. Until Spinto observes a step's tries, a behavior about individual tries can only be blocked or fail on a count above one.

@@ -1,7 +1,9 @@
 import type { ReloadOptions } from '@inertiajs/core';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import type { RunDetail } from '../../../contracts/spinto';
+import { observed } from '../../traces/testing';
 import { completedRun, failedRun, retryingRun, waitingRun } from './fixtures';
 import RunsShow, { type RunsShowProps } from '../../../pages/Runs/Show';
 
@@ -22,6 +24,11 @@ vi.mock('@inertiajs/react', () => ({
     },
     router: { replace: inertia.replace, reload: inertia.reload },
     Head: () => null,
+    Link: ({ href, children, className }: { href: string; children: ReactNode; className?: string }) => (
+        <a href={href} className={className}>
+            {children}
+        </a>
+    ),
 }));
 
 function props(detail: RunDetail | null, overrides: Partial<RunsShowProps> = {}): RunsShowProps {
@@ -315,7 +322,7 @@ describe('a waiting run', () => {
         expect(inspector.textContent).toContain('Read from workflow_waits, which holds a token while the run owns it.');
     });
 
-    it('polls while the run is unfinished, for the detail prop only, pausing in the background', () => {
+    it('polls while the run is unfinished, for the detail and attempts props only, pausing in the background', () => {
         render(<RunsShow {...props(waitingRun())} />);
 
         expect(inertia.start).toHaveBeenCalled();
@@ -324,7 +331,7 @@ describe('a waiting run', () => {
 
         expect(interval).toBe(5000);
         expect(options).toMatchObject({ autoStart: false, background: 'pause' });
-        expect(pollOptions()).toMatchObject({ only: ['detail'], preserveUrl: true });
+        expect(pollOptions()).toMatchObject({ only: ['detail', 'attempts'], preserveUrl: true });
     });
 
     it('marks the page stale on failure, backs off, and recovers', () => {
@@ -344,7 +351,7 @@ describe('a waiting run', () => {
             screen.getByRole('button', { name: /Retry now/ }).click();
         });
 
-        expect(inertia.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['detail'] }));
+        expect(inertia.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['detail', 'attempts'] }));
 
         act(() => {
             pollOptions().onSuccess?.({} as never);
@@ -568,5 +575,73 @@ describe('a missing run', () => {
 
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Run not found');
         expect(document.body.textContent).toContain('01a234c7-65e3-7c96-8b40-f1ee6d1bd59f');
+    });
+});
+
+describe('a run Spinto observed', () => {
+    it('draws its job attempts as a waterfall that shares the selection with the graph, and links each job to its history', () => {
+        render(<RunsShow {...props(observed.run(), { attempts: { state: 'ok', value: observed.tree() } })} />);
+
+        const section = screen.getByRole('region', { name: 'Job attempts' });
+        const tries = within(section).getAllByRole('button', { name: /^provision workspace ?, try \d$/ });
+
+        fireEvent.click(tries[0]!);
+
+        expect(node('step:provision workspace')!.getAttribute('aria-pressed')).toBe('true');
+        expect(document.querySelector('[data-inspector="entry"] h2')?.textContent).toBe('provision workspace');
+        expect(tries.every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true);
+
+        fireEvent.click(node('step:send welcome email')!);
+        expect(within(section).getByRole('button', { name: /^send welcome email ?, try 1$/ }).getAttribute('aria-pressed')).toBe('true');
+
+        const job = observed.tree().jobAttempts[0]!.attempt;
+
+        expect(job.state).toBe('value');
+        expect(within(section).getAllByRole('link')[0]!.getAttribute('href')).toBe(`/spinto/jobs/${encodeURIComponent(job.state === 'value' ? job.value.job : '')}`);
+    });
+
+    it('says why the attempts couldn’t be read, and leaves the rest of the run as it is', () => {
+        render(
+            <RunsShow
+                {...props(observed.run(), {
+                    attempts: { state: 'error', error: { kind: 'storeError', title: 'Spinto couldn’t read the run’s job attempts', hint: 'Run migrate.', missing: [] } },
+                })}
+            />,
+        );
+
+        expect(within(screen.getByRole('region', { name: 'Job attempts' })).getByText('Spinto couldn’t read the run’s job attempts')).toBeTruthy();
+        expect(document.querySelector('[data-graph]')).toBeTruthy();
+    });
+});
+
+describe('a run that should be moving', () => {
+    const stalled = (activity: 'overdue' | 'awaitingWorker' | 'leaseLapsed') => {
+        const detail = activity === 'leaseLapsed' ? retryingRun() : waitingRun();
+
+        detail.run.status = activity === 'leaseLapsed' ? 'running' : 'waiting';
+        detail.run.activity = activity;
+        detail.run.wakeAt = activity === 'overdue' ? { state: 'value', value: '2026-12-02T04:00:00Z' } : { state: 'none' };
+
+        return detail;
+    };
+
+    it.each([
+        ['overdue', 'Overdue', 'Overdue: no worker has woken this run'],
+        ['awaitingWorker', 'Resumed, waiting for a worker', 'Resumed, waiting for a worker'],
+        ['leaseLapsed', 'Lease lapsed', 'Lease lapsed: the worker may have stopped'],
+    ] as const)('reads %s in the header, says why, and gives workflow:recover', (activity, badge, heading) => {
+        render(<RunsShow {...props(stalled(activity))} />);
+
+        const header = document.querySelector('header')!;
+
+        expect(within(header).getAllByText(badge)[0]).toBeTruthy();
+        expect(header.querySelector(`[data-activity="${activity}"]`)?.textContent).toContain(heading);
+        expect(header.querySelector('[data-command="workflow:recover"]')).toBeTruthy();
+    });
+
+    it('explains nothing for a run that is simply waiting', () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        expect(document.querySelector('[data-activity]')).toBeNull();
     });
 });

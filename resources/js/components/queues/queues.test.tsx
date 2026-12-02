@@ -179,6 +179,9 @@ describe('a failed job', () => {
                 .filter((name) => /retry|forget|delete/i.test(name) && !name.startsWith('Copy')),
         ).toEqual([]);
         expect(document.body.textContent).toContain('failed_jobs');
+        expect(screen.getByRole('link', { name: 'Job history' }).getAttribute('href')).toBe(
+            `/spinto/jobs/${encodeURIComponent(`${job.value.items[0]!.connection}:01a23523-c0ce-7e24-a2bb-d1c07e3f8e44`)}`,
+        );
     });
 
     it('says the row is gone, or why it couldn’t be read', () => {
@@ -220,7 +223,10 @@ describe('batches', () => {
 
         expect(counts.textContent).toContain('Total4');
         expect(counts.textContent).toContain('Failed1');
-        expect(screen.getByRole('table', { name: 'Member jobs, in dispatch order' }).querySelectorAll('tbody tr')).toHaveLength(4);
+        const members = screen.getByRole('table', { name: 'Member jobs, in dispatch order' });
+
+        expect(members.querySelectorAll('tbody tr')).toHaveLength(4);
+        expect(within(members).getAllByRole('link')[0]!.getAttribute('href')).toBe(`/spinto/jobs/${finished().members[0]!.jobId}`);
         expect([...document.querySelectorAll('[data-command]')].map((command) => command.getAttribute('data-command'))).toEqual([
             'queue:retry-batch 01a23523-c0ce-7cc7-84e0-0bcc8357b92e',
             'queue:prune-batches --hours=24',
