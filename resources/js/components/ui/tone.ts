@@ -46,6 +46,7 @@ const tones: Record<string, Tone> = {
     resumed: 'success',
     timedOut: 'warning',
     claimed: 'neutral',
+    abandoned: 'neutral',
 
     // Attempt outcomes.
     succeeded: 'success',
@@ -139,6 +140,7 @@ const icons: Record<string, IconComponent> = {
     blocked: ExclamationTriangleIcon,
     notRun: MinusCircleIcon,
     claimed: MinusCircleIcon,
+    abandoned: MinusCircleIcon,
     finished: MinusCircleIcon,
     supported: CheckCircleIcon,
     limited: MinusCircleIcon,
