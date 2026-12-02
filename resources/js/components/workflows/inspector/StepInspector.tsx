@@ -81,7 +81,7 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                 </>
             )}
 
-            {entry.error.state !== 'none' && (
+            {entry.error.state !== 'none' && entry.error.state !== 'notYet' && (
                 <>
                     <Separator variant="subtle" />
                     <ErrorInspector

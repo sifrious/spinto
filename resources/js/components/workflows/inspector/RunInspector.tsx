@@ -2,8 +2,7 @@ import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KnownValue } from '../KnownValue';
 import { Time } from '../Time';
-import { formatRelative } from '../format';
-import { activityLabel, entryStateLabel } from '../status';
+import { activityLabel, entryStateLabel, scheduledPhrase, upcomingWake } from '../status';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
 import { PayloadInspector } from './PayloadInspector';
@@ -24,7 +23,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
                 payload={detail.output}
                 labels={{ notYet: "Not yet: the run hasn't finished.", none: run.status === 'failed' ? 'None: the run failed.' : 'No value recorded.' }}
             />
-            {detail.error.state !== 'none' && (
+            {detail.error.state !== 'none' && detail.error.state !== 'notYet' && (
                 <>
                     <Separator variant="subtle" />
                     <ErrorInspector title="Run error" error={detail.error} />
@@ -88,6 +87,7 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
     const { run } = detail;
     const currentId = run.currentEntry.state === 'value' ? run.currentEntry.value.id : null;
     const current = detail.entries.find((entry) => entry.id === currentId);
+    const wake = upcomingWake(run);
 
     return (
         <div className="space-y-6">
@@ -96,14 +96,14 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
                     <Fact label="Activity">{activityLabel(run.activity)}</Fact>
                     <Fact label="Last entry">{current ? `${current.name} (${entryStateLabel(current)})` : <span className="text-zinc-500">none yet</span>}</Fact>
                     <Fact label="Next wake">
-                        <KnownValue known={run.wakeAt} labels={{ none: 'none scheduled', notYet: 'not yet' }}>
-                            {(at) => (
-                                <>
-                                    <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                                    <Time at={at} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(at, now)})</span>
-                                </>
-                            )}
-                        </KnownValue>
+                        {wake ? (
+                            <>
+                                <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
+                                <Time at={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
+                            </>
+                        ) : (
+                            <span className="text-zinc-500 dark:text-zinc-400">{run.activity === 'running' ? 'none: a worker is running it' : 'none scheduled'}</span>
+                        )}
                     </Fact>
                     {run.waitingFor.length > 0 && <Fact label="Waiting for">{run.waitingFor.join(', ')}</Fact>}
                 </Facts>

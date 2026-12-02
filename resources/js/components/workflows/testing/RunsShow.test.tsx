@@ -276,6 +276,25 @@ describe('a waiting run', () => {
         expect(document.body.textContent).toContain('awaiting resume');
     });
 
+    it("doesn't announce a run error for a run that simply hasn't finished", () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        expect(document.querySelector('[data-inspector="run"]')?.textContent).not.toContain('Run error');
+    });
+
+    it('shows timestamps inside the reader\'s sentences as times', () => {
+        const detail = waitingRun();
+        const reached = detail.timeline.find((event) => event.entryId === 'wait:customers.3.approval' && event.kind === 'entryReached')!;
+
+        reached.detail = 'Times out at 2026-12-09T03:58:25.67658Z.';
+        render(<RunsShow {...props(detail)} />);
+
+        const row = document.querySelector('[data-timeline] [data-entry="wait:customers.3.approval"] [data-event="entryReached"]')!;
+
+        expect(row.textContent).not.toContain('2026-12-09T03:58:25.67658Z');
+        expect(row.querySelector('time[datetime="2026-12-09T03:58:25.676Z"]')).toBeTruthy();
+    });
+
     it('explains the frontier when selected', () => {
         render(<RunsShow {...props(waitingRun(), { selected: 'run:frontier' })} />);
 
@@ -345,6 +364,21 @@ describe('a waiting run', () => {
 });
 
 describe('live refresh', () => {
+    it('stops and reads as final when a refresh brings the run to its end, even if success is reported after', () => {
+        const { rerender } = render(<RunsShow {...props(retryingRun())} />);
+
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+
+        rerender(<RunsShow {...props(completedRun())} />);
+
+        act(() => {
+            pollOptions().onSuccess?.({} as never);
+        });
+
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('final');
+        expect(inertia.stop).toHaveBeenCalled();
+    });
+
     it('keeps the same nodes on an unchanged refresh and marks nothing as changed', () => {
         const first = waitingRun();
         const { rerender } = render(<RunsShow {...props(first)} />);
@@ -359,6 +393,8 @@ describe('live refresh', () => {
 
         expect(node('wait:customers.3.approval')).toBe(before);
         expect(document.querySelectorAll('[data-changed]')).toHaveLength(0);
+        // Elapsed times still follow the latest read.
+        expect(screen.getByRole('list', { name: 'Timeline' }).textContent).toContain('Waiting 1 m 15 s so far');
     });
 
     it('marks entries that appeared or changed, then lets the highlight go', () => {

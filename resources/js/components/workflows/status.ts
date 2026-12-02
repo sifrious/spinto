@@ -1,4 +1,5 @@
-import type { Activity, EntryKind, EntryStatus, GraphNodeKind, RunStatus, Tone } from '../../contracts/spinto';
+import type { Activity, EntryKind, EntryStatus, GraphNodeKind, RunStatus, RunSummary, Tone } from '../../contracts/spinto';
+import { formatRelative } from './format';
 
 /**
  * The one mapping from a status to a tone. Every badge, node and bar on the run page colours
@@ -108,6 +109,23 @@ export function kindLabel(kind: EntryKind | GraphNodeKind, raw?: string): string
 /** Whether the run has ended, so nothing about it will change again. */
 export function hasEnded(status: RunStatus): boolean {
     return status === 'completed' || status === 'failed' || status === 'cancelled';
+}
+
+/**
+ * The run's next scheduled wake, when it is waiting for one. While a worker is running the run, or
+ * once it has ended, the stored `wake_at` is the previous schedule, so it isn't shown as the next.
+ */
+export function upcomingWake(run: Pick<RunSummary, 'wakeAt' | 'activity' | 'status'>): string | null {
+    if (run.wakeAt.state !== 'value' || run.activity === 'running' || hasEnded(run.status)) return null;
+
+    return run.wakeAt.value;
+}
+
+/** A scheduled time relative to now: `in 4 s`, or `was due 2 s ago` once it has passed. */
+export function scheduledPhrase(at: string, now: number): string {
+    const relative = formatRelative(at, now);
+
+    return relative.startsWith('in ') || relative === 'just now' ? relative : `was due ${relative}`;
 }
 
 /**

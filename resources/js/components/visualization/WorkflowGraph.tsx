@@ -63,6 +63,19 @@ export const WorkflowGraph = memo(function WorkflowGraph({ graph, entries, runTo
         if (selected) reveal(selected, !reducedMotion);
     }, [selected, reveal, reducedMotion]);
 
+    // As a live run records entries the frontier moves right; keep it in view unless the viewer
+    // is looking at something else.
+    const frontierColumn = layout.nodes.find((placed) => placed.node.id === frontier)?.node.column ?? null;
+    const firstColumn = useRef(frontierColumn);
+
+    useEffect(() => {
+        if (frontier === null || frontierColumn === firstColumn.current || selected !== null) return;
+
+        firstColumn.current = frontierColumn;
+        reveal(frontier, !reducedMotion);
+        // Only when the frontier moves, not when the selection or motion setting changes.
+    }, [frontierColumn]);
+
     const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
         if (event.key === 'Escape') {
             event.preventDefault();

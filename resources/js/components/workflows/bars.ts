@@ -1,7 +1,7 @@
 import type { BarSegment } from '../visualization/DurationBar';
 import type { Entry } from '../../contracts/spinto';
-import { between, formatDuration, formatRelative, toMillis } from './format';
-import { entryTone } from './status';
+import { between, formatDuration, toMillis } from './format';
+import { entryTone, scheduledPhrase as schedule } from './status';
 
 /**
  * What each entry's duration bar draws, and the sentence beside it. Every number comes from a
@@ -90,9 +90,9 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
     return { segments, caption: `Waiting ${elapsed} so far, with no timeout` };
 }
 
-/** `at 03:23:43, in 4 s` reads differently once the time has passed: `was due 2 s ago`. */
+/** `in 4 s`, or `(was due 2 s ago)` once the time has passed. */
 function scheduledPhrase(at: string, now: number): string {
-    const relative = formatRelative(at, now);
+    const phrase = schedule(at, now);
 
-    return relative.startsWith('in ') || relative === 'just now' ? relative : `(was due ${relative})`;
+    return phrase.startsWith('was due') ? `(${phrase})` : phrase;
 }

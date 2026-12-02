@@ -70,7 +70,9 @@ export function useLiveRun(detail: RunDetail | null, intervalMs: number): LiveRu
         return () => window.clearTimeout(timer);
     }, [applied.version, applied.transitions]);
 
-    const [connection, setConnection] = useState<Connection>(() => (ended ? { state: 'final' } : { state: 'live', checkedAt: null }));
+    // Never 'final' itself: a run that has ended is final whatever the last refresh reported, and
+    // Inertia calls onSuccess after it applies the read that ended the run.
+    const [connection, setConnection] = useState<Exclude<Connection, { state: 'final' }>>({ state: 'live', checkedAt: null });
     const control = useRef({ inFlight: false, failures: 0, nextAt: 0, checkedAt: null as number | null });
 
     const fail = useCallback(
@@ -153,10 +155,6 @@ export function useLiveRun(detail: RunDetail | null, intervalMs: number): LiveRu
         else start();
     }, [stopped, start, stop]);
 
-    useEffect(() => {
-        if (ended) setConnection({ state: 'final' });
-    }, [ended]);
-
     const refresh = useCallback(() => {
         control.current.nextAt = 0;
         router.reload(options());
@@ -176,7 +174,7 @@ export function useLiveRun(detail: RunDetail | null, intervalMs: number): LiveRu
     return {
         detail: applied.detail,
         transitions: applied.transitions,
-        connection,
+        connection: ended ? { state: 'final' } : connection,
         paused: hidden && !stopped,
         refresh,
     };

@@ -1,5 +1,5 @@
 import { Badge } from '@fluxui-dev/react';
-import { type KeyboardEvent, memo, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, type ReactNode, memo, useId, useMemo, useRef, useState } from 'react';
 import type { RunDetail, TimelineEvent, TimelineKind, Tone } from '../../contracts/spinto';
 import { DurationBar } from '../visualization/DurationBar';
 import { KindIcon } from './KindIcon';
@@ -89,7 +89,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     </Badge>
                 )}
                 <span className={scheduled ? 'text-zinc-500 italic dark:text-zinc-400' : 'text-zinc-700 dark:text-zinc-200'}>{word}</span>
-                {event.detail && <span className="text-zinc-500 dark:text-zinc-400">{event.detail}</span>}
+                {event.detail && <span className="text-zinc-500 dark:text-zinc-400">{withTimes(event.detail)}</span>}
                 <span className="ms-auto inline-flex items-baseline gap-2 font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                     {scheduled ? (
                         <span>{formatRelative(event.at, now)}</span>
@@ -197,3 +197,21 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
         </div>
     );
 });
+
+const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
+
+/** The reader's sentence, with any UTC timestamp in it shown as a `<time>` in the viewer's format. */
+export function withTimes(text: string): ReactNode[] {
+    const parts: ReactNode[] = [];
+    let last = 0;
+
+    for (const match of text.matchAll(ISO_TIME)) {
+        parts.push(text.slice(last, match.index));
+        parts.push(<Time key={match.index} at={match[0]} format="date" />);
+        last = match.index + match[0].length;
+    }
+
+    parts.push(text.slice(last));
+
+    return parts;
+}

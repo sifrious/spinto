@@ -9,8 +9,8 @@ import { KnownValue } from './KnownValue';
 import { ReadOnlyActions } from './ReadOnlyActions';
 import { StatusBadge } from './StatusBadge';
 import { Time } from './Time';
-import { formatDuration, formatRelative } from './format';
-import { activityLabel, statusLabel, toneFor, toneForActivity, toneText } from './status';
+import { formatDuration } from './format';
+import { activityLabel, scheduledPhrase, statusLabel, toneFor, toneForActivity, toneText, upcomingWake } from './status';
 
 export interface RunHeaderProps {
     detail: RunDetail;
@@ -29,6 +29,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
     const attributes = Object.entries(run.attributes);
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
     const fixture = run.provenance.source === 'fixture';
+    const wake = upcomingWake(run);
 
     return (
         <header className="space-y-5">
@@ -67,10 +68,10 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                 <Meta label="Queue">
                     <span className="font-mono">{run.queue}</span>
                 </Meta>
-                {run.wakeAt.state === 'value' && (
+                {wake && (
                     <Meta label="Next wake">
                         <span className="text-zinc-500 italic dark:text-zinc-400">scheduled </span>
-                        <span title={run.wakeAt.value}>{formatRelative(run.wakeAt.value, now)}</span>
+                        <span title={`${wake} UTC (workflow_runs.wake_at)`}>{scheduledPhrase(wake, now)}</span>
                     </Meta>
                 )}
                 {run.waitingFor.length > 0 && (

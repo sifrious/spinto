@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activityLabel, entryStateLabel, entryTone, hasEnded, kindLabel, statusLabel, toneFor, toneForActivity } from './status';
+import { activityLabel, entryStateLabel, entryTone, hasEnded, kindLabel, scheduledPhrase, statusLabel, toneFor, toneForActivity, upcomingWake } from './status';
 import { retryingRun, waitingRun } from './testing/fixtures';
 
 describe('toneFor', () => {
@@ -62,5 +62,28 @@ describe('entry state', () => {
 
         expect(entryStateLabel(approval)).toBe('timed out');
         expect(entryTone(approval)).toBe('warning');
+    });
+});
+
+describe('upcomingWake', () => {
+    const wakeAt = { state: 'value' as const, value: '2026-12-02T03:58:31.702483Z' };
+
+    it('shows the wake a waiting run is waiting for', () => {
+        expect(upcomingWake({ wakeAt, activity: 'retryScheduled', status: 'waiting' })).toBe('2026-12-02T03:58:31.702483Z');
+    });
+
+    it('hides the previous schedule while a worker runs the run, or once it has ended', () => {
+        expect(upcomingWake({ wakeAt, activity: 'running', status: 'running' })).toBeNull();
+        expect(upcomingWake({ wakeAt, activity: 'finished', status: 'completed' })).toBeNull();
+        expect(upcomingWake({ wakeAt: { state: 'none' }, activity: 'sleeping', status: 'waiting' })).toBeNull();
+    });
+});
+
+describe('scheduledPhrase', () => {
+    it('says when a scheduled time is coming, or that it has passed', () => {
+        const at = '2026-12-02T03:58:31Z';
+
+        expect(scheduledPhrase(at, Date.parse('2026-12-02T03:58:27Z'))).toBe('in 4 s');
+        expect(scheduledPhrase(at, Date.parse('2026-12-02T03:58:44Z'))).toBe('was due 13 s ago');
     });
 });

@@ -65,6 +65,9 @@ function RunPage({
     unknownEntry: string | null;
     runsHref: string;
 }) {
+    // The graph gets the deduplicated detail: it draws nothing that changes between identical
+    // reads. Elapsed times ("so far") are as of the latest read, so the timeline and inspector get
+    // every read; they re-render each second for relative times anyway, without remounting.
     const detail = live.detail!;
     const { selected, select } = useSelection(initial);
     const wide = useMediaQuery('(min-width: 1024px)', true);
@@ -157,7 +160,7 @@ function RunPage({
                                 Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
                             </Text>
                         </div>
-                        <ExecutionTimeline detail={detail} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
+                        <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
                     </section>
 
                     {!wide && (
@@ -165,7 +168,7 @@ function RunPage({
                             <Heading id="run-details-heading" size="lg" level={2}>
                                 Run details
                             </Heading>
-                            <RunInspector detail={detail} now={now} />
+                            <RunInspector detail={fresh} now={now} />
                         </section>
                     )}
                 </div>
@@ -173,7 +176,7 @@ function RunPage({
                 {wide && (
                     <aside aria-label="Inspector" className="min-w-0">
                         <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
-                            <Inspector detail={detail} selected={selected} onClose={() => select(null)} now={now} />
+                            <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} />
                         </div>
                     </aside>
                 )}
@@ -191,8 +194,8 @@ function RunPage({
                 >
                     {selected !== null && (
                         <div className="space-y-6 pt-2">
-                            <InspectorHeading detail={detail} selected={selected} />
-                            <Inspector detail={detail} selected={selected} onClose={() => select(null)} now={now} bare />
+                            <InspectorHeading detail={fresh} selected={selected} />
+                            <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} bare />
                         </div>
                     )}
                 </Modal>
