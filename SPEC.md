@@ -76,7 +76,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 ### Visualizations
 | ID | E/A | Requirement |
 |----|-----|-------------|
-| R90 | E | When a developer replays a run on its page, the system shows the run's graph and its entries' times as they stood at a chosen moment, moving only between times the store recorded, with the playback speed on screen. |
+| R90 | E | When a developer replays a run on its page, the system shows the run's graph and its entries' times as they stood at a chosen moment, holding only what was known then, and moves only between the run's creation, the times on its timeline (from the store and from Spinto's observer) and the time the store was read, with the playback speed on screen. |
 | R91 | A | Views are SVG and HTML drawn by Spinto's own components, with no charting or animation library, and motion follows the reader's reduced-motion setting (owner, 2 Dec: "use as few dependencies as possible for this and keep them consistent and beautiful"). |
 
 ### Technology the owner chose

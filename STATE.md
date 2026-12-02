@@ -100,7 +100,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | staleness | now minus the last successful refresh | R17 |
 | report | the records one page shows for the chosen filters, cut to the chosen sections, with the filters, the read time and the omitted sections attached | R80, R81 |
 | visualization image | a standalone SVG drawn from the same layout the page uses (graph columns and lanes, timeline rows, attempt tree), and a PNG rasterized from it in the browser | R82 |
-| replay frame | the run as it stood at a recorded moment: the entries reached by then, each one's ending only if it came by then, the graph cut to those entries, and the timeline events at or before it | R90 |
+| replay frame | the run as it stood at a recorded moment: the entries reached by then, each one's ending only if it came by then, the graph cut to those entries, and the timeline events at or before it, each as it read before any later record changed it (an interrupted try as started, an abandoned entry as pending with its lapsed scheduled time) | R90 |
 
 ## Constraints
 - C1: Spinto never writes to any external state source.

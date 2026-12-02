@@ -5,7 +5,9 @@ import { entryEnd, isScheduled, runSpan } from './timeline';
  * A run as it stood at one moment, cut from the detail the run page already has, for the page's own graph and timeline
  * to draw (SPEC R90). Pure, and it asks the server for nothing. Only recorded times move it: the store keeps when each
  * entry was reached and when it finished, not when each try ran, so an entry is running from its first reach to its
- * finish, and its earlier tries count only once an observation recorded their end.
+ * finish, and its earlier tries count only once an observation recorded their end. An event a later record changed
+ * reads as it did before that record (`earlier`), and an abandoned entry is pending, with its lapsed scheduled time,
+ * until its run ended.
  */
 
 const time = (at: string) => Date.parse(at);
@@ -29,31 +31,44 @@ export function replayStops(detail: RunDetail): number[] {
     return [...new Set([start, ...recorded, end])].filter((at) => at >= start && at <= end).sort((a, b) => a - b);
 }
 
-/** The last event the store recorded at or before `at`, or `null` before the first. */
-export function lastRecorded(detail: RunDetail, at: number): TimelineEvent | null {
+/** The events recorded at or before `at`, each as it read then. */
+function timelineAt(detail: RunDetail, at: number): TimelineEvent[] {
     const readAt = detail.run.provenance.readAt;
-    const happened = detail.timeline.filter((event) => !isScheduled(event, readAt) && time(event.at) <= at);
 
-    return happened.sort((a, b) => time(a.at) - time(b.at) || a.seq - b.seq).at(-1) ?? null;
+    return detail.timeline
+        .filter((event) => !isScheduled(event, readAt) && time(event.at) <= at)
+        .map(({ earlier, ...event }) => (earlier && at < time(earlier.until) ? { ...event, kind: earlier.kind, label: earlier.label, detail: earlier.detail } : event));
 }
 
-/** An entry the run had reached but not finished at `at`: its ending, result and retry time hadn't happened. */
+/** The last event recorded at or before `at`, as it read then, or `null` before the first. */
+export function lastRecorded(detail: RunDetail, at: number): TimelineEvent | null {
+    return timelineAt(detail, at).sort((a, b) => time(a.at) - time(b.at) || a.seq - b.seq).at(-1) ?? null;
+}
+
+/**
+ * An entry the run had reached but not finished at `at`: its ending and result hadn't happened. A step counts the tries
+ * started by then: those an observation saw end, and the next one once its retry time passed. Until then the retry is
+ * scheduled, with the last try's error. A sleep's wake time and a wait's timeout were set when it was reached; an
+ * abandoned entry's still applied, so it comes back from `lapsedWakeAt`.
+ */
 function unfinished(entry: Entry, at: number): Entry {
-    const earlier = entry.attempts.filter((attempt) => attempt.finishedAt.state === 'value' && time(attempt.finishedAt.value) <= at);
+    const ended = entry.attempts.filter((attempt) => attempt.finishedAt.state === 'value' && time(attempt.finishedAt.value) <= at);
+    const last = ended.at(-1);
+    const retry = entry.kind === 'step' && last?.retryAt.state === 'value' && time(last.retryAt.value) > at ? last : undefined;
+    const lapsed = entry.lapsedWakeAt === undefined ? entry.wakeAt : ({ state: 'value', value: entry.lapsedWakeAt } as const);
 
     return {
         ...entry,
         status: 'pending',
         statusRaw: 'pending',
-        tries: entry.kind === 'step' ? earlier.length + 1 : entry.tries,
-        attempts: earlier,
+        tries: entry.kind === 'step' ? ended.length + (retry ? 0 : 1) : entry.tries,
+        attempts: ended,
         finishedAt: { state: 'notYet' },
         durationMs: { state: 'notYet' },
         timedOut: false,
         output: { state: 'notYet' },
-        error: { state: 'notYet' },
-        // A sleep's wake time and a wait's timeout are set when it is reached; a step's retry time only after a try fails.
-        wakeAt: entry.kind === 'step' ? { state: 'notYet' } : entry.wakeAt,
+        error: retry ? retry.error : { state: 'notYet' },
+        wakeAt: entry.kind !== 'step' ? lapsed : retry ? retry.retryAt : { state: 'notYet' },
     };
 }
 
@@ -98,9 +113,10 @@ export function runAt(detail: RunDetail, at: number): RunDetail {
         });
     const open = entries.filter((entry) => entry.status === 'pending');
     const current = open[open.length - 1];
-    const status: RunStatus = entries.length === 0 ? 'pending' : open.some((entry) => entry.kind === 'wait' || entry.kind === 'inbox') ? 'waiting' : 'running';
+    // As the store reads it: a run is `waiting` while it sleeps or waits.
+    const status: RunStatus = entries.length === 0 ? 'pending' : open.some((entry) => entry.kind !== 'step') ? 'waiting' : 'running';
     const activity: Activity = entries.length === 0 ? 'queued' : current?.kind === 'sleep' ? 'sleeping' : status === 'waiting' ? 'awaitingResume' : 'running';
-    const timeline = detail.timeline.filter((event) => !isScheduled(event, readAt) && time(event.at) <= moment);
+    const timeline = timelineAt(detail, moment);
     const iso = new Date(moment).toISOString();
 
     return {
