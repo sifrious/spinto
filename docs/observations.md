@@ -141,7 +141,7 @@ Each of these reads is bounded, and says so in `bounds` when a limit cut it. [Ev
 Pass a page's `nextCursor` as `cursor` to get the next one. The pages together hold every attempt exactly once, however many ended at the same time, with any filters and any page size from 1 to 100:
 
 - The list is ordered by when the attempt ended, then by job, then by attempt number, all descending. No two attempts have the same three, and the next page starts at the first attempt after the last one shown, in that same order.
-- `nextCursor` is opaque text that starts with `v1.`. Anything else is refused, with the status `422` and a message that says to start from the first page. That includes the cursors of Spinto 0.1.0, which were a time alone and lost attempts that ended at the same time.
+- `nextCursor` is opaque text that starts with `v1.`. Anything else is refused, with a message that says to start from the first page: the page shows it in place of the list, an MCP answer has `isError`, and `Reader::job_attempts` returns an error whose status is `422`. That includes the cursors of Spinto 0.1.0, which were a time alone and lost attempts that ended at the same time.
 
 The list keeps changing while you page through it:
 

@@ -88,6 +88,10 @@ Durations and times are the store's own columns. A step's `started_at` is when i
 | blocked | The data the behavior needs wasn't recorded: tries from before Spinto observed the run, a try a stopped worker cut short (the runtime doesn't count it), a purged value. |
 | not run | The run hasn't reached what the behavior compares, such as a step it hasn't run yet or never ran. |
 
+Spinto blocks a result itself when [records are missing](architecture/reader.md#limits) that the behavior couldn't see: entries past the journal's limit, tokens or observations past theirs, or a table that couldn't be read. That goes for every outcome, "not run" included, because the step may be among the entries that weren't read. The check says what the records that were read showed.
+
+A run read through `laravel::workflow::find` has all of its entries and none of its tokens. A result stands there when the behavior names what it compared with `compared`, and all of it is entries. The API returns no entry's output either, and `entry.output` says so, so a behavior that reads one is for you to block.
+
 Prefer blocked to pass whenever the records can't prove the behavior. The example's "build welcome pack runs exactly once" counts every try of the step, including a try a stopped worker cut short (`AttemptOutcome::Interrupted`), which the runtime never counts and only Spinto's observer records. When Spinto didn't observe the step's tries, the runtime's `tries = 1` can't rule out an uncounted try, so the check is blocked, never passed. In a real run whose worker was killed in the middle of the welcome pack, the step ran twice (`demo:effects` shows two executions), the runtime recorded one try, and the check said blocked.
 
 <a name="results"></a>
@@ -150,6 +154,8 @@ Save a run's detail from the run page's Inertia response (`props.detail`) or fro
 ## Limits
 
 - Behaviors are checked when a run is opened, on its page or through `inspect_workflow_run`, and on the Verification page for each workflow's 25 newest finished runs. Run lists and counts don't evaluate them.
+- A finished run's `waits` are its wait entries. The store deletes the tokens a run owns when it ends, so "it claimed no other token" can't be checked afterwards.
+- `entry.ended_by` says whether a wait was resumed or timed out, and `entry.timed_out` is `None` when the store no longer says. Return blocked then, not pass.
 - A behavior sees one run. Rules across runs, such as "no customer is onboarded twice", aren't expected behaviors.
 - The runtime keeps a step's try count and last error only. Until Spinto observes a step's tries, a behavior about individual tries can only be blocked or fail on a count above one.
 - A behavior keyed on a step's name reads "not run" when that name looks like a credential, because the run shows it as `[redacted N]`.

@@ -260,7 +260,7 @@ One run as the run page shows it: the summary, error, names of logged context va
 `result.facts` is always there. It holds [six facts](architecture/reader.md#the-facts-of-a-run) about the run, and the text has a line for each:
 
 ```text
-Facts, none derived from another:
+Facts, none standing in for another:
 - execution: completed (finished)
 - evidence: partial
   - readLimit (partial): Journal entries: Spinto reads a run's newest 2000 entries. 98000 earlier entries weren't read.
@@ -360,7 +360,7 @@ Search reads a bounded amount, and `result.scanned` says how much:
 <a name="resources"></a>
 ## Resources
 
-Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` lists the 20 newest. Reading one returns the same envelope as `inspect_workflow_run` with every part included, as `application/json`. Clients that attach resources to a conversation can use them in place of the tool.
+Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` lists them newest first, 20 a page. Pass a page's `nextCursor` as `cursor` for the next one. Reading a run is the same read as `inspect_workflow_run` with every part included, declared behaviors too, and returns the same `contractVersion`, `provenance` and `result`, as `application/json`. Clients that attach resources to a conversation can use them in place of the tool.
 
 <a name="what-the-records-dont-hold"></a>
 ## What the records don't hold

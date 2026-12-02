@@ -101,7 +101,8 @@ The runtime's `waiting` status covers three situations. The run's pending entry 
 | `pending` | | `queued` |
 | `running` | | `running` |
 | `waiting` | a `sleep` | `sleeping` |
-| `waiting` | a `wait` or `inbox` | `awaitingResume` |
+| `waiting` | a `wait` or `inbox` | `awaitingResume`, or `awaitingWorker` once a resume delivered the value |
+| `waiting` | a `wait` or `inbox`, and Spinto couldn't read whether its value arrived | `unknown` |
 | `waiting` | a `step` with `tries > 0` and `wake_at` | `retryScheduled` |
 | `waiting` | none of these | `unknown` |
 | `completed`, `failed`, `cancelled` | | `finished` |
@@ -111,7 +112,7 @@ The runtime's `waiting` status covers three situations. The run's pending entry 
 ### The Current Entry
 
 - An unfinished run is at its pending entry whose `wake_at` equals the run's `wake_at`, else its first pending wait, else its last pending entry.
-- A failed run is at the entry that failed, so `failures` shows where.
+- A failed run is at the entry that failed last, so `failures` shows where. An entry that failed earlier may have been caught.
 - Otherwise the run is at the entry it reached last (latest `started_at`, then journal order).
 
 A running run has no row for the step it's running: the runtime writes a step's row when a try ends. Its current entry is the last one recorded, and its frontier says a step may be running but isn't recorded yet.
@@ -157,6 +158,10 @@ An event a later record changed carries `earlier`: the `kind`, `label` and `deta
 There is one `WaitCondition` per wait or inbox entry, and one per token the run owns in `workflow_waits` without having reached its wait (`claimed`). A delivered value the run hasn't read yet is `resumed`, with `resumedAt` from `workflow_resumes.created_at`. The store deletes resumes when a run ends, so a finished run's `resumedAt` is `unavailable`, and the entry's `finished_at` is when the run read the value.
 
 A completed wait without an output timed out. A purged run lost its outputs, so then only the times can tell: a wait that ended before its timeout was resumed, and otherwise the state is `unknown`.
+
+The wait's entry says the same in `endedBy`: `resumed`, `timedOut`, `notYet` while it is pending, or `unavailable` when the store no longer says. `timedOut`, the field of Spinto 0.1, has a value only when `endedBy` does, and is absent otherwise.
+
+A pending wait is `waiting` only when Spinto read that its value hasn't arrived. The waits table says so for the whole run, as it does on the lists, so a run that owns more tokens than Spinto reads keeps the right activity. Without that table, and for a run read through `laravel::workflow::find`, which lists a token whether or not its value arrived, a pending wait, its `resumedAt` and the run's activity are `unknown`. The lists need the table, and fail without it.
 
 A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume. Every entry the store still has as `pending` is `abandoned` too, in the journal, the graph and the current entry: it has no finish time and no `wakeAt`, its duration runs to the run's end, and the timeline schedules nothing for it. The stored wake or timeout time it held moves to `lapsedWakeAt`, which nothing shows as upcoming; a replay of the run before its end shows it as the entry's `wakeAt`.
 
@@ -269,12 +274,14 @@ Spinto asks for one row more than the limit, so a list that holds exactly as man
 
 Spinto reads the newest 2,000 entries of a run's journal. The newest ones say where the run is and how it ended, and reading one stretch leaves one hole, at the start, instead of one in the middle:
 
-- The graph goes from `run:start` to `run:unread`, then to the entries that were read. It still ends at `run:end` or `run:frontier`, because the run's own row says whether it ended. The frontier's label adds that it comes from the newest entries only.
+- The graph goes from `run:start` to `run:unread`, then to the entries that were read. It still ends at `run:end` or `run:frontier`, because the run's own row says whether it ended. The label there adds that the graph shows the newest entries only, unless it names a try Spinto saw start.
 - The timeline has a `gap` event where the unread entries belong, and the page draws no "nothing recorded" stretch: an unread entry may have been running.
-- The current entry and the activity come from what was read and from the run's row. When the pending entry could be one that wasn't read, they're `unknown`.
+- Where the run stands comes from its whole journal when it has at most 20,000 entries: Spinto reads the earlier ones' names, statuses and times, without their outputs and errors. The run's summary, its activity and the tokens in `waitingFor` are then the same as on the lists, which read 20,000 entries for a page.
+- In a longer journal they come from the newest entries. When the pending entry could be one that wasn't read, they're `unknown`, and `waitingFor` has a bound of its own.
 - Each entry keeps its place in the whole journal as its `index`.
 - `runtime-agreement` is `blocked`: `laravel::workflow::find` returns a whole journal at once, so Spinto doesn't call it for a cut one.
-- A [declared behavior](../checks.md) can't pass or fail on part of the journal. Its check is `blocked`, and says what the entries that were read showed.
+- A [declared behavior](../checks.md) has no result on part of the journal. Its check is `blocked`, whether the entries that were read pass it, fail it or don't show it.
+- Each section of a report says how many entries weren't read, since any of them can be the only one in the report.
 
 Page through the earlier entries with `journal`, newest first:
 
@@ -290,26 +297,28 @@ The first cursor is the `nextCursor` of the run's `journal` bound. Agents pass t
 | What | Limit | When it cuts |
 | --- | --- | --- |
 | A run's journal | 2,000 entries, the newest | `journal` bound, `readLimit` gap, `journal-limit` check, `run:unread` |
-| A run's tokens, and its resumed values | 2,000 each, in token order | `waits` and `resumes` bounds, `readLimit` gap |
+| The entries that say where a run stands | 20,000 | Current entry and activity `unknown`; `waitingFor` bound, `readLimit` gap |
+| A run's tokens, and its resumed values | 2,000 each, in token order | `waits` and `resumes` bounds, `readLimit` gap. A finished run's `waits` bound says the store deleted its tokens |
 | Observations of a run, and of the jobs that advanced it | 5,000, and 5,000 for each 200 jobs, the newest | `observations` and `jobObservations` bounds, `readLimit` gap, `observations` check `blocked` |
-| Entries of the runs on a page | 20,000 | `pageEntries` bound; the runs it didn't reach have an `unknown` current entry |
+| Entries of the runs on a page | 20,000 | `pageEntries` bound, or `recentRuns` and `recentFailures` on the overview; the runs it didn't reach have an `unknown` current entry |
 | Runs on a page | `per_page`, 1 to 100 | `nextCursor` |
 | A list's total | 10,000 | `total` is `unknown` |
 | Label values a search reads | 500 | `searchedValues` bound; `total` is `unknown` |
 | Overview: waiting runs classified | 5,000, the newest | `waitingRuns` bound; the rest count as `unknown` |
 | Overview: pending entries of those runs | 20,000 | `waitingEntries` bound |
 | Overview: workflows by status | 1,000 groups | `workflows` bound |
-| Durations, of runs and of jobs | 10,000, the newest | `durations` bound |
+| Durations, of runs and of jobs | 10,000, the newest | `durations` bound. `durations.count` is then the sample's size, and the overview says so |
 | Definitions: workflows | 500, by name | `workflows` bound. The lists' workflow filter offers the same 500, and the URL takes any name |
 | Definitions: runs read for observed entries | 20 of each workflow, 20,000 entries | Stated on the page; `workflowEntries` bound |
 | Job attempts on a page | `per_page`, 1 to 100 | `nextCursor`, or a `jobAttempts` bound when the connection can't send the cursor's time |
 | Observations of a page's jobs, and of one job | 5,000 for each 200 jobs | `observations` bound |
-| Jobs by name and outcome | 1,000 groups, the largest | `jobNames` bound; the totals count every attempt |
+| Jobs by name | 1,000 names, with the most attempts | `jobNames` bound, on the Traces page's job filter too. A name that is listed has all of its attempts, and the totals count every attempt |
 | Queue workers | 500, seen last | `workers` bound |
 | A batch's members | 1,000, by job ID | `member-limit` check; the counts by status cover every member |
 | Failed jobs and batches on a page, and their totals | 1 to 100, and 10,000 | `nextCursor`; `total` is `unknown` |
 | Verification | The newest 25 finished runs of each workflow | Stated on the page |
 | Reports | 25 to 1,000 rows, 100 by default | The report says when more match |
+| MCP `resources/list` | 20 runs a page | `nextCursor` |
 | MCP `search_workflows` | 500 run summaries, 25 journals, 50 matches | `complete`, `scanned`, `truncated` and `bounds` |
 | A payload | `SPINTO_PAYLOAD_LIMIT` | `truncated`, with the stored size |
 | An error's `firstLine` | 300 characters | `message` has the rest |
@@ -319,11 +328,12 @@ Some limits can't hide a record, so they have no bound:
 - The overview, the definitions and a batch count rows by status, up to 1,000, 10,000 and 100 groups. The runtime has six run statuses and four for a batch's members, so a full group list means rows it didn't write. The definitions then have a `workflowStatuses` bound.
 - The pages shorten what they show in place, never what they hold. An error on hover stops at 600 characters, with an ellipsis. A definition shows five step names, and the rest on hover. An ID is shortened to its ends, and copies whole.
 - A list of IDs is read in batches of 200. Every batch is read.
+- A list page's URL carries the cursors of the 20 pages before it, so it stays short enough for any server. Further back, "Newest" starts over.
 
 <a name="the-facts-of-a-run"></a>
 ## The Facts of a Run
 
-`RunDetail.facts` holds six facts. None is worked out from another, so a run can be completed, agree with the runtime, and still have records missing:
+`RunDetail.facts` holds six facts. None stands in for another, so a run can be completed, agree with the runtime, and still have records missing. Missing evidence does reach the others it limits: observations past their limit make `observation` `partial`, and missing records block `behavior`.
 
 | Fact | What it says |
 | --- | --- |
@@ -331,10 +341,12 @@ Some limits can't hide a record, so they have no bound:
 | `evidence` | Whether Spinto holds everything it asked for, with each `gap` and `bound`. |
 | `observation` | What [Spinto's observer](../observations.md) covered of the run. |
 | `reconciliation` | Whether the records agree with `laravel::workflow::find`. Agreement isn't completeness. |
-| `snapshot` | Whether the records were read at one moment. The database store's are read one after another, so it is `interval`, with both times. |
+| `snapshot` | Whether the records were read at one moment. The database store's are read one after another, so it is `interval`, with both times and the names of the reads that happened. |
 | `behavior` | How the declared behaviors did together. It is `notRun` when none is declared, and when the read doesn't evaluate them, and `detail` says which. |
 
 A table Spinto couldn't read is an `unreadable` gap, never an empty list. The application's log has the cause.
+
+A run detail that Spinto 0.1 wrote has no facts. It still loads, and each fact is `unknown` or `notRun`, with that as the reason.
 
 <a name="evidence-checks"></a>
 ## Evidence Checks
@@ -363,7 +375,7 @@ Every run, entry and wait carries `provenance`: `source`, `store`, `connection`,
 | `tests/read_bounds.rs` | The limits in [Every Limit](#every-limit) that cut a list or a count, at the limit and one above it, a journal of 100,000 entries, a missing table, and the same limits through the MCP tools. Rows the test wrote, on SQLite. |
 | `tests/reader_sqlite.rs` | The reader on the framework's database store on SQLite, with runs advanced by `RunsWorkflows`; a missing schema; a memory store. |
 | `tests/reader_postgres.rs` | The reader against runs the example's real `queue:work` process ran on PostgreSQL, compared with `workflow:show --json`. Ignored by default. |
-| `tests/reader_fixtures.rs` | Each fixture still deserializes into the contracts and serializes back unchanged. |
+| `tests/reader_fixtures.rs` | Each fixture still deserializes into the contracts and serializes back unchanged. The run detail that shipped with Spinto 0.1.0, kept as it was in `tests/fixtures/0.1.0`, still loads. |
 
 The fixtures in `tests/fixtures/*.json` are written by `reader_postgres` from real runs:
 
