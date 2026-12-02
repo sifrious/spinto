@@ -445,6 +445,29 @@ async fn stage(name: &str, batch: &str) -> (QueueDepth, FailedJobs, BatchDetail)
     let failed_rows = raw_failed().await;
     let (failed_output, failed_cli) = queue_failed();
     assert_failed_jobs(&failed, &failed_rows, &failed_cli);
+    for listed in failed
+        .page
+        .as_value()
+        .map_or(&[][..], |page| &page.items[..])
+    {
+        let mut one = Queues::new()
+            .failed_job(listed.id)
+            .await
+            .expect("one failed job is read")
+            .expect("the listed failed job is found by its id");
+        one.provenance.read_at = listed.provenance.read_at;
+        assert_eq!(
+            &one, listed,
+            "a failed job reads the same alone as in the list"
+        );
+    }
+    assert_eq!(
+        Queues::new()
+            .failed_job(i64::MAX)
+            .await
+            .expect("a missing row is read"),
+        None
+    );
 
     let (detail, batch_row, members, found) = agreeing_batch(batch).await;
 
@@ -655,13 +678,13 @@ async fn the_queue_reader_matches_rows_a_real_worker_wrote() {
     // The example isn't built with the `redis` or `sqs` features.
     assert!(matches!(size("redis"), Known::Unknown { .. }));
     assert!(matches!(size("sqs"), Known::Unknown { .. }));
-    for source in [&queues.failed_jobs, &queues.batches] {
+    // `migrate` creates Spinto's observations table with the application's own tables.
+    for source in [&queues.failed_jobs, &queues.batches, &queues.job_history] {
         assert_eq!(
             source.as_value().expect("readable").schema.outcome,
             CheckOutcome::Pass
         );
     }
-    assert!(matches!(queues.job_history, Known::Unsupported { .. }));
     assert!(matches!(
         queues.cloud_failed_jobs,
         Known::Unsupported { .. }

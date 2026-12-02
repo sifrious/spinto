@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::rows::{BatchRow, FailedRow, QueueTarget};
 use crate::contracts::admin::Action;
+use crate::contracts::observations::Worker;
 use crate::contracts::queues::{
     BatchMember, BatchState, BatchSummary, CloudLink, FailedJob, MemberStatus, Platform,
     PlatformKind, QueueDepth, SizeAccuracy,
@@ -340,6 +341,45 @@ pub fn batch_actions(batch: &BatchSummary) -> Vec<Action> {
             "queue:prune-batches --cancelled=24".into(),
         )),
         BatchState::InProgress => {}
+    }
+
+    actions
+}
+
+/// The commands that reach running workers: `queue:restart`, which each worker reads after its
+/// current job, and `queue:pause` and `queue:continue`, for every queue at once and for each
+/// `connection:queue` a worker that checked in works, in the order first seen.
+pub fn worker_actions(workers: &[Worker]) -> Vec<Action> {
+    let mut actions = vec![
+        command(
+            "restart",
+            "Restart every worker after its current job",
+            "queue:restart".into(),
+        ),
+        command("pause-all", "Pause every queue", "queue:pause --all".into()),
+        command(
+            "continue-all",
+            "Continue every queue that queue:pause --all paused",
+            "queue:continue --all".into(),
+        ),
+    ];
+    let mut seen = std::collections::BTreeSet::new();
+    for worker in workers {
+        for queue in &worker.queues {
+            let target = format!("{}:{queue}", worker.connection);
+            if seen.insert(target.clone()) {
+                actions.push(command(
+                    &format!("pause:{target}"),
+                    &format!("Pause {target}"),
+                    format!("queue:pause {target}"),
+                ));
+                actions.push(command(
+                    &format!("continue:{target}"),
+                    &format!("Continue {target}"),
+                    format!("queue:continue {target}"),
+                ));
+            }
+        }
     }
 
     actions
