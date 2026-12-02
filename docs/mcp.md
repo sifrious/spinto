@@ -122,6 +122,8 @@ Every tool returns two things:
 - a short text an agent can read at a glance. It names every run and entry ID it mentions, and it never contains payload values.
 - structured content with `contractVersion`, the tool's name, `provenance`, and the `spinto.v1` record in `result`.
 
+When a limit left something out, the text has a line that starts with "Not complete", and the record has `bounds`. `list_workflow_definitions` returns a list, so its `bounds` sit beside `result`. [Every limit](architecture/reader.md#every-limit) is listed with the reader's.
+
 `provenance` says where the record came from: the store, the connection, the table, the row's key and when Spinto read it. For example:
 
 ```json
@@ -255,6 +257,18 @@ One run as the run page shows it: the summary, error, names of logged context va
 
 `result.omitted` lists what the answer left out, so an agent never mistakes a missing field for an empty one.
 
+`result.facts` is always there. It holds [six facts](architecture/reader.md#the-facts-of-a-run) about the run, and the text has a line for each:
+
+```text
+Facts, none derived from another:
+- execution: completed (finished)
+- evidence: partial
+  - readLimit (partial): Journal entries: Spinto reads a run's newest 2000 entries. 98000 earlier entries weren't read.
+  - Earlier entries: pass journal_cursor `v1.OTgwMDE`.
+```
+
+Pass that cursor as `journal_cursor` to get a page of 100 earlier entries in `result.journal` instead of the run, and that page's `nextCursor` for the ones before it. Outputs are in the page only with `payloads`.
+
 Two fields keep what applied before the run moved on, and both are absent when there is nothing to keep:
 
 - An abandoned entry's `lapsedWakeAt` is the time the store had scheduled for it: when a sleep would wake, a wait would time out, or a failed step would retry. It no longer applies, because the run ended first, so the entry's `wakeAt` is empty and nothing waits for that time.
@@ -305,7 +319,7 @@ Payloads (values in the structured result): input shown with /billing_token reda
 <a name="inspect-workflow-step"></a>
 ### `inspect_workflow_step`
 
-One journal entry, by its ID (`kind:name`, such as `step:provision workspace`) or its index, with its last error, the wait it belongs to and its timeline events.
+One journal entry, by its ID (`kind:name`, such as `step:provision workspace`) or its index, with its last error, the wait it belongs to and its timeline events. In a journal longer than Spinto reads, an entry it doesn't find may be one of the earlier ones: the answer isn't an error, says so, and has `unread`, how many there are.
 
 ```text
 Run 01a234ea-2fec-7250-beb7-47d5acc45161 (customers.onboard), entry #5 step:provision workspace completed, 2 tries, took 6.0s
@@ -337,7 +351,7 @@ Search reads a bounded amount, and `result.scanned` says how much:
 - the newest 500 run summaries,
 - the full journals of the newest 25 runs, for entry names and entry errors.
 
-`result.complete` is `true` when that covered every run in the store. Search never looks inside payloads, so searching for a secret finds nothing:
+`result.complete` is `true` when that covered every run in the store and no limit cut a read. `result.bounds` names the ones that did. Search never looks inside payloads, so searching for a secret finds nothing:
 
 ```text
 0 matches for `tok_live_demo` (read 1 workflow, 9 run summaries, 9 journals; every run covered).

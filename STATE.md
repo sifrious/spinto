@@ -118,3 +118,4 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.
 - C14: Spinto never shows more certainty than its records support. The facts about a run (R100) are separate; a successful merge isn't completeness, agreement with the runtime isn't completeness, and a loss that can't be counted is unknown, never zero.
 - C15: A list is ordered by a key that is unique for its rows, and the next page starts exactly after the last row shown in that order. A cursor Spinto didn't write is refused and never repeated.
+- C16: A read asks for one row more than its limit, so a cut is known. A cut never turns into an empty list, a zero, an exact-looking total, a finished-looking graph or a passed behavior, and a table that can't be read is a gap, not an empty one.
