@@ -146,6 +146,11 @@ describe('timeline image', () => {
             expect([...document.querySelectorAll('text')].some((node) => node.textContent === 'Timeline')).toBe(false);
         }
 
+        // Rows are shared out evenly: 17 rows at 16 a page print as 9 and 8, not 16 and a lone row.
+        const seventeen = { ...chart, rows: Array.from({ length: 17 }, (_, index) => ({ ...chart.rows[0]!, key: `row-${index}`, title: `row ${index}` })) };
+        const counts = chartPages(seventeen, 16).map((page) => (page.match(/>row \d+</g) ?? []).length);
+        expect(counts).toEqual([9, 8]);
+
         const images = timelinePages(detail, Date.parse(detail.run.provenance.readAt));
         expect(images.map((image) => image.meta.view)).toEqual(images.map(() => 'spinto.timeline@1'));
     });

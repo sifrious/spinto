@@ -43,6 +43,8 @@ export default function RunReport({ report }: RunReportProps) {
     const { run } = detail;
     const now = Date.parse(report.readAt);
     const tree = records.attemptTree;
+    const timeline = timelinePages(detail, now);
+    const attempts = tree ? attemptTreePages(tree, run) : [];
 
     return (
         <ReportDocument
@@ -60,17 +62,17 @@ export default function RunReport({ report }: RunReportProps) {
                     title="Execution graph"
                     description="What ran, in the order the store recorded it. Entries stacked in one column overlapped in time."
                     aside={<ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />}
-                >
-                    {graphFits(detail.graph, PAGE_WIDTH) ? (
-                        <Images images={[graphImage(detail, false)]} what="graph" />
-                    ) : (
-                        <>
+                    lead={
+                        graphFits(detail.graph, PAGE_WIDTH) ? (
+                            <ImageFigure image={graphImage(detail, false)} what="graph" />
+                        ) : (
                             <Text size="sm" className="text-zinc-600" data-graph-list>
                                 The graph is wider than a Letter page, so the report lists its entries in the order the store recorded them. Its image is in the menu above.
                             </Text>
-                            <GraphList graph={detail.graph} entries={detail.entries} selected={null} onSelect={() => {}} />
-                        </>
-                    )}
+                        )
+                    }
+                >
+                    {!graphFits(detail.graph, PAGE_WIDTH) && <GraphList graph={detail.graph} entries={detail.entries} selected={null} onSelect={() => {}} />}
                 </ReportSection>
             )}
 
@@ -80,8 +82,9 @@ export default function RunReport({ report }: RunReportProps) {
                     title="Timeline"
                     description="Every entry on one time axis from when the run was created. Solid is work, light is waiting, dashed is scheduled, dotted is a stretch with nothing recorded."
                     aside={<ImageMenu what="timeline" label="timeline" image={() => timelineImage(detail, now)} />}
+                    lead={<ImageFigure image={timeline[0]!} what="timeline" />}
                 >
-                    <Images images={timelinePages(detail, now)} what="timeline" />
+                    <Images images={timeline.slice(1)} what="timeline" />
                 </ReportSection>
             )}
 
@@ -103,8 +106,9 @@ export default function RunReport({ report }: RunReportProps) {
                     title="Attempt tree"
                     description="Each job attempt that advanced the run, the advances it ran, and the step tries each advance ran, as Spinto observed them."
                     aside={<ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(tree, run)} />}
+                    lead={<ImageFigure image={attempts[0]!} what="attempts" />}
                 >
-                    <Images images={attemptTreePages(tree, run)} what="attempts" />
+                    <Images images={attempts.slice(1)} what="attempts" />
                     {tree.gaps.length > 0 && (
                         <ul className="list-disc space-y-1 ps-5 text-sm text-zinc-600">
                             {tree.gaps.map((gap) => (
@@ -166,18 +170,21 @@ function asDetail(report: Report): RunDetail | null {
     };
 }
 
-function Figure({ children }: { children: ReactNode }) {
-    return <figure className="break-inside-avoid">{children}</figure>;
+/** One image of a visualization, kept whole on paper and always light, as the report is. */
+function ImageFigure({ image, what }: { image: Image; what: string }) {
+    return (
+        <figure className="break-inside-avoid">
+            <img src={imageUrl(image, LIGHT_CSS)} alt={image.meta.description} className="h-auto max-w-full" data-image={what} />
+        </figure>
+    );
 }
 
-/** A visualization's images, one per page of rows, each kept whole on paper and always light, as the report is. */
+/** The rest of a chart's images, one per page of rows. */
 function Images({ images, what }: { images: Image[]; what: string }) {
-    return (
+    return images.length === 0 ? null : (
         <div className="space-y-3">
             {images.map((image, index) => (
-                <Figure key={index}>
-                    <img src={imageUrl(image, LIGHT_CSS)} alt={image.meta.description} className="h-auto max-w-full" data-image={what} />
-                </Figure>
+                <ImageFigure key={index} image={image} what={what} />
             ))}
         </div>
     );

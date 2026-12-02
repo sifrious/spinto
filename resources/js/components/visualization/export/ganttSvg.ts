@@ -327,14 +327,12 @@ export function attemptTreeChart(tree: AttemptTree, readAt: string, title: Headi
 
 /**
  * A chart for paper: drawings of at most `size` rows each, every one with the axis, so a long chart breaks between
- * images instead of through a row. Untitled, because the report titles the section.
+ * images instead of through a row. The rows are shared out evenly, so no page carries a lone row. Untitled, because
+ * the report titles the section.
  */
-export function chartPages(chart: Chart, size = 16): string[] {
-    const pages: string[] = [];
+export function chartPages(chart: Chart, size = 20): string[] {
+    const count = Math.max(1, Math.ceil(chart.rows.length / size));
+    const each = Math.max(1, Math.ceil(chart.rows.length / count));
 
-    for (let first = 0; first === 0 || first < chart.rows.length; first += size) {
-        pages.push(chartDrawing({ ...chart, rows: chart.rows.slice(first, first + size) }, false));
-    }
-
-    return pages;
+    return Array.from({ length: count }, (_, page) => chartDrawing({ ...chart, rows: chart.rows.slice(page * each, (page + 1) * each) }, false));
 }

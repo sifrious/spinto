@@ -6,9 +6,13 @@ import type { Paginated, Report, Table } from '../../contracts/spinto';
 import { BrandMark } from '../../layouts/AppShell';
 import { ResourceTable, TableSection, valueAt } from '../admin';
 import { KnownValue, Time, formatLocal, formatUtc, isKnown } from '../ui';
+import { cn } from '../ui/cn';
 import { sources } from '../workflows/inspector/EvidencePanel';
 
 const number = new Intl.NumberFormat('en');
+
+/** Lists print on landscape Letter, so every column the dashboard shows at full width fits without cutting a word. */
+const LANDSCAPE = new Set<Report['kind']>(['runs', 'failures', 'waiting', 'queues']);
 
 /**
  * A printable report on a US Letter sheet (SPEC R83): a toolbar on screen with the way back, the JSON of the same
@@ -18,13 +22,14 @@ const number = new Intl.NumberFormat('en');
 export function ReportDocument({ report, back, children }: { report: Report; back: { href: string; label: string }; children: ReactNode }) {
     const { url } = usePage();
     const json = withFormat(url, 'json');
+    const wide = LANDSCAPE.has(report.kind);
 
     return (
         <>
             <Head title={`${report.title} report · Spinto`} />
 
-            <div className="sticky top-0 z-10 border-b border-zinc-200 bg-white/90 backdrop-blur print:hidden" data-report-toolbar>
-                <div className="mx-auto flex max-w-[8.5in] flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <header className="sticky top-0 z-10 border-b border-zinc-200 bg-white/90 backdrop-blur print:hidden" data-report-toolbar>
+                <div className={cn('mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3', wide ? 'max-w-[11in]' : 'max-w-[8.5in]')}>
                     <Button href={back.href} variant="ghost" size="sm" icon={ArrowLeftIcon}>
                         {back.label}
                     </Button>
@@ -40,11 +45,15 @@ export function ReportDocument({ report, back, children }: { report: Report; bac
                         </Button>
                     </div>
                 </div>
-            </div>
+            </header>
 
             <main
-                className="mx-auto my-8 w-full max-w-[8.5in] bg-white px-[0.6in] py-[0.6in] shadow-sm ring-1 ring-zinc-200 print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0"
+                className={cn(
+                    'mx-auto my-8 w-full bg-white px-[0.6in] py-[0.6in] shadow-sm ring-1 ring-zinc-200 print:m-0 print:max-w-none print:p-0 print:shadow-none print:ring-0',
+                    wide ? 'max-w-[11in]' : 'max-w-[8.5in]',
+                )}
                 data-report={report.kind}
+                data-report-page={wide ? 'landscape' : 'portrait'}
             >
                 <ReportHeader report={report} />
                 <div className="mt-10 space-y-10">{children}</div>
@@ -153,22 +162,42 @@ export function ReportHeader({ report }: { report: Report }) {
     );
 }
 
-/** A section of a report: a heading that stays with what follows it on paper, and its content. */
-export function ReportSection({ id, title, description, aside, children }: { id: string; title: string; description?: ReactNode; aside?: ReactNode; children: ReactNode }) {
+/**
+ * A section of a report: its heading, and its content. `lead` prints on the same page as the heading, so a chart is
+ * never parted from its title by a page break; Chromium doesn't keep a heading with a picture that follows it.
+ */
+export function ReportSection({
+    id,
+    title,
+    description,
+    aside,
+    lead,
+    children,
+}: {
+    id: string;
+    title: string;
+    description?: ReactNode;
+    aside?: ReactNode;
+    lead?: ReactNode;
+    children?: ReactNode;
+}) {
     return (
         <section aria-labelledby={`report-${id}`} className="space-y-4" data-report-section={id}>
-            <div className="flex flex-wrap items-end justify-between gap-3 break-after-avoid">
-                <div className="min-w-0">
-                    <Heading id={`report-${id}`} size="lg" level={2}>
-                        {title}
-                    </Heading>
-                    {description && (
-                        <Text size="sm" className="mt-0.5 text-zinc-500">
-                            {description}
-                        </Text>
-                    )}
+            <div className="space-y-4 break-inside-avoid">
+                <div className="flex flex-wrap items-end justify-between gap-3 break-after-avoid">
+                    <div className="min-w-0">
+                        <Heading id={`report-${id}`} size="lg" level={2}>
+                            {title}
+                        </Heading>
+                        {description && (
+                            <Text size="sm" className="mt-0.5 text-zinc-500">
+                                {description}
+                            </Text>
+                        )}
+                    </div>
+                    {aside}
                 </div>
-                {aside}
+                {lead}
             </div>
             {children}
         </section>

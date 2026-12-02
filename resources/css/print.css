@@ -39,6 +39,31 @@
     }
 }
 
+/* The list reports (runs, failures, waiting, queues): the same Letter sheet, turned, so wide tables keep every column. */
+@page landscape {
+    size: letter landscape;
+}
+
+/*
+ * A table fits the sheet: drawn at seven eighths of the dashboard's size, as printed tables usually are, its columns
+ * sized to what they hold and its words wrapped at spaces, so nothing is cut short and Chromium never shrinks a whole
+ * page to fit one wide table.
+ */
+[data-report] [data-flux-table] {
+    table-layout: auto;
+    white-space: normal;
+    zoom: 0.875;
+}
+
+[data-report] [data-flux-table] td {
+    overflow-wrap: break-word;
+}
+
+[data-report] [data-flux-table] td .truncate {
+    overflow: visible;
+    white-space: normal;
+}
+
 /* A report doesn't navigate: the run page's breadcrumbs and its read-only actions stay on the run page. */
 [data-report] [data-flux-breadcrumbs],
 [data-report] [role='group'][aria-label='Run actions, read-only'] {
@@ -46,6 +71,21 @@
 }
 
 @media print {
+    /* The whole document, so nothing after the sheet (a toast region, a portal) opens a page of another size. */
+    body:has([data-report-page='landscape']) {
+        page: landscape;
+    }
+
+    /* A section's heading and a table's column headings stay with the first row below them. */
+    [data-report-section] > :first-child,
+    [data-report] [data-flux-columns] {
+        break-after: avoid;
+    }
+
+    [data-report] [data-flux-table] tbody tr:first-child {
+        break-before: avoid;
+    }
+
     html {
         print-color-adjust: exact;
         -webkit-print-color-adjust: exact;
@@ -63,10 +103,6 @@
         overflow: visible;
     }
 
-    [data-report] [data-flux-table] {
-        white-space: normal;
-    }
-
     [data-report] [data-flux-columns] {
         display: table-header-group;
         position: static;
@@ -80,7 +116,8 @@
 
     [data-report] h1,
     [data-report] h2,
-    [data-report] h3 {
+    [data-report] h3,
+    [data-report] :is(h1, h2, h3) + [data-flux-text] {
         break-after: avoid;
     }
 
