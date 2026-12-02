@@ -23,4 +23,6 @@ void createInertiaApp({
     title: (title) => title || 'Spinto',
     withApp: (app) => <FluxProvider>{app}</FluxProvider>,
     progress: { color: '#4f46e5', showSpinner: false, delay: 250 },
+    // The progress bar's <style> needs the document's CSP nonce, which the root view's scripts carry.
+    nonce: document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce,
 });

@@ -47,9 +47,10 @@ impl inertia::Middleware for SpintoInertia {
         )))
     }
 
-    /// Every page also gets `cspNonce`, the page's Content Security Policy nonce. Flux's Inertia
-    /// provider reads it by that name, and the frontend passes it to `createInertiaApp({ nonce })`
-    /// so the style elements Inertia adds, such as the progress bar's, carry it.
+    /// Every page also gets `cspNonce`, the page's Content Security Policy nonce, which Flux's
+    /// Inertia provider reads by that name. The style elements Inertia adds, such as the progress
+    /// bar's, take the nonce from the root view's scripts instead: `createInertiaApp({ nonce })`
+    /// needs it before Inertia reads the page.
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let settings = laravel::config().section::<SpintoConfig>().clone();
         let _ = request;
