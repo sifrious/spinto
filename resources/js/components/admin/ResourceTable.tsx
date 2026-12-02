@@ -116,8 +116,9 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
                                         className={cn(
                                             'py-2',
                                             column === primary && 'text-zinc-900 dark:text-white',
-                                            // An error takes the room the other columns leave, and its first line is cut to fit.
-                                            column.kind === 'error' && 'w-full max-w-0 min-w-36',
+                                            // An error takes the room the other columns leave, and its first line is cut to fit. A
+                                            // report prints it whole, in a column sized like the others.
+                                            column.kind === 'error' && 'w-full max-w-0 min-w-36 in-data-report:w-auto in-data-report:max-w-[28rem] in-data-report:min-w-0',
                                             column.hiddenBelow && hiddenBelow[column.hiddenBelow],
                                         )}
                                     >
