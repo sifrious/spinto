@@ -165,6 +165,7 @@ These rules are held by `examples/onboarding/tests/security_redaction.rs`. A tes
 | `SPINTO_PAYLOAD_LIMIT` | `65536` | Payloads larger than this many bytes are cut |
 | `SPINTO_POLL_SECONDS` | `5` | How often open pages re-read the store |
 | `SPINTO_MCP_TOKEN` | | The bearer token for the HTTP MCP endpoint. Unset keeps the endpoint off. Use at least 32 random characters |
+| `SPINTO_CLOUD_URL` | | Your environment's page in Laravel Cloud, for the queue pages' links. Must start with `https://`. Anything else stops the boot |
 
 <a name="run-scoping"></a>
 ## Limiting a user to some runs (planned)
