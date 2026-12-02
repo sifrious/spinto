@@ -91,7 +91,8 @@ pub async fn show(Query(query): Query<OverviewQuery>) -> Page {
 }
 
 /// The overview's stat cards: four counts of unfinished runs right now, whatever their age, and
-/// two counts of runs created in the range. Each says exactly what it counts.
+/// three counts of runs created in the range, one for each way a run ends. Each says exactly what
+/// it counts.
 pub fn stats(overview: &Overview, base: &str, range: &str) -> Vec<StatWidget> {
     let active = |key: &str| Some(overview.active_by_activity.get(key).copied().unwrap_or(0));
     let created = |key: &str| Some(overview.created_by_status.get(key).copied().unwrap_or(0));
@@ -102,15 +103,17 @@ pub fn stats(overview: &Overview, base: &str, range: &str) -> Vec<StatWidget> {
         "30d" => "in the last 30 days",
         _ => "at any time",
     };
-    let (failures, completed) = if range == "all" {
+    let (failures, completed, cancelled) = if range == "all" {
         (
             format!("{base}/failures"),
             format!("{base}/runs?status=completed"),
+            format!("{base}/runs?status=cancelled"),
         )
     } else {
         (
             format!("{base}/failures?range={range}"),
             format!("{base}/runs?status=completed&range={range}"),
+            format!("{base}/runs?status=cancelled&range={range}"),
         )
     };
 
@@ -172,6 +175,14 @@ pub fn stats(overview: &Overview, base: &str, range: &str) -> Vec<StatWidget> {
             Tone::Success,
             completed,
         ),
+        stat(
+            "cancelled",
+            "Cancelled",
+            created("cancelled"),
+            format!("Runs created {during} whose status is cancelled."),
+            Tone::Neutral,
+            cancelled,
+        ),
     ]
 }
 
@@ -212,6 +223,7 @@ mod tests {
         assert_eq!(value("awaitingResume"), Some(0));
         assert_eq!(value("failed"), Some(3));
         assert_eq!(value("completed"), Some(40));
+        assert_eq!(value("cancelled"), Some(0));
     }
 
     #[test]
@@ -229,6 +241,7 @@ mod tests {
 
         assert_eq!(href("failed"), "/spinto/failures?range=7d");
         assert_eq!(href("completed"), "/spinto/runs?status=completed&range=7d");
+        assert_eq!(href("cancelled"), "/spinto/runs?status=cancelled&range=7d");
 
         let all = super::stats(&overview(), "/spinto", "all");
         assert_eq!(
