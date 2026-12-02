@@ -17,6 +17,7 @@ const sources: Record<Source, string> = {
     derived: 'derived',
     fixture: 'fixture',
     observation: 'observed by Spinto',
+    queueStore: 'queue tables',
 };
 
 export interface ProvenanceRow {

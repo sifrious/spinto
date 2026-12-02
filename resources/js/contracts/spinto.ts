@@ -4,6 +4,8 @@
  * against these types by `npm run types:check`.
  */
 
+export * from './queues';
+
 export const CONTRACT_VERSION = 'spinto.v1';
 
 /** ISO 8601 timestamp, as the server serializes `laravel::time::Timestamp`. */
@@ -19,7 +21,7 @@ export type Known<T> =
     | { state: 'unsupported'; reason: string }
     | { state: 'unknown'; reason: string };
 
-export type Source = 'workflowStore' | 'runtimeApi' | 'derived' | 'fixture' | 'observation';
+export type Source = 'workflowStore' | 'runtimeApi' | 'derived' | 'fixture' | 'observation' | 'queueStore';
 
 export interface Provenance {
     source: Source;
