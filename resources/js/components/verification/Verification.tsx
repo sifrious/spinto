@@ -22,7 +22,7 @@ function Result({ run, href, check }: { run: BehaviorRun; href: string; check: B
 
 /**
  * One workflow's declared behaviors on its newest finished runs: how often each passed, then every run with each
- * behavior's result (SPEC R40, R41). Each result links to its run, whose page shows what the check expected, what it
+ * behavior's result (SPEC R40, R41, R42). Each result links to its run, whose page shows what the check expected, what it
  * observed and the records it compared. Below 640px each run is a card of its own.
  */
 export function WorkflowResults({ results, base, window }: { results: WorkflowBehaviors; base: string; window: number }) {

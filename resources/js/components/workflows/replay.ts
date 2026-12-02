@@ -1,5 +1,4 @@
-import type { EntryKind, RunDetail, RunStatus, TimelineEvent } from '../../../contracts/spinto';
-import type { Cue, Motion } from '../core/motion';
+import type { EntryKind, RunDetail, RunStatus, TimelineEvent } from '../../contracts/spinto';
 
 /**
  * A run as it stood at one moment, rebuilt from the timeline the run page already reads. Only recorded events move it:
@@ -82,25 +81,4 @@ export function frameAt(detail: RunDetail, at: number): ReplayFrame {
     }
 
     return { at, run, entries, last };
-}
-
-/**
- * Cues that replay a run's recorded events at `speed` times real time, for a field drawing the run's graph: each entry
- * is revealed when it was reached and emphasised when it finished. Long quiet stretches are shown at their real length
- * divided by `speed`; nothing is skipped or invented.
- */
-export function replayMotion(detail: RunDetail, speed = 1): Motion {
-    const { start } = replaySpan(detail);
-    const cues: Cue[] = [];
-    const scale = (at: string) => (Date.parse(at) - start) / speed;
-
-    for (const event of detail.timeline) {
-        if (!event.entryId || event.kind === 'scheduled') continue;
-        if (event.kind === 'entryReached') cues.push({ target: event.entryId, effect: 'reveal', at: scale(event.at), duration: 240 });
-        if (event.kind === 'entryCompleted' || event.kind === 'waitResumed' || event.kind === 'entryFailed') cues.push({ target: event.entryId, effect: 'emphasise', at: scale(event.at), duration: 600 });
-    }
-
-    const length = Math.max(0, ...cues.map((cue) => cue.at + cue.duration));
-
-    return { basis: 'observed', cues, length, speed };
 }

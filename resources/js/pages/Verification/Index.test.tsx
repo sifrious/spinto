@@ -30,6 +30,19 @@ describe('the verification page', () => {
         expect(within(section).getAllByRole('listitem').length).toBeGreaterThanOrEqual(workflows[0]!.behaviors.length);
     });
 
+    it('shows a run with no result for a behavior as not checked, never as passed (R42)', () => {
+        const workflows = results();
+        const [first, ...rest] = workflows[0]!.runs;
+        const unchecked = { ...first!, checks: first!.checks.slice(0, 1) };
+
+        renderPage('Verification/Index', VerificationIndex, { window: 25, workflows: { state: 'ok', value: [{ ...workflows[0]!, runs: [unchecked, ...rest] }] } }, '/spinto/verification');
+
+        const row = screen.getAllByRole('row').find((candidate) => candidate.getAttribute('data-run') === unchecked.run.id)!;
+
+        expect(row.querySelectorAll('[data-result]')).toHaveLength(1);
+        expect(row.textContent).toContain('not checked');
+    });
+
     it('doesn’t poll: it has no live connection status', () => {
         renderPage('Verification/Index', VerificationIndex, { window: 25, workflows: { state: 'ok', value: results() } }, '/spinto/verification');
 
