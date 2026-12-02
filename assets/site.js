@@ -7,11 +7,11 @@
   var dark = window.matchMedia('(prefers-color-scheme: dark)');
   var observe = 'IntersectionObserver' in window;
 
-  // Clips: <figure class="clip" data-clip="name" data-speed="×4"> holding a <video autoplay>.
+  // Clips: <figure data-clip="name" data-speed="×4"> holding a <video>, on the tour and the home page.
   // A small script in the page's <head> takes autoplay off each video as it's parsed, so no clip
-  // loads before it's on screen. Here, a clip plays while a quarter of it is visible.
+  // loads before it's on screen. Here, a clip plays while any part of it is on screen.
 
-  var videos = Array.prototype.slice.call(document.querySelectorAll('figure.clip video'));
+  var videos = Array.prototype.slice.call(document.querySelectorAll('figure[data-clip] video'));
 
   function setPosters() {
     videos.forEach(function (video) {
@@ -78,7 +78,7 @@
         if (entry.isIntersecting) play(entry.target);
         else entry.target.pause();
       });
-    }, { threshold: 0.25 });
+    }, { threshold: 0 });
     videos.forEach(function (video) { clipWatcher.observe(video); });
   }
 

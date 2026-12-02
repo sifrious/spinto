@@ -204,6 +204,13 @@ figure { margin: 0; }
 
 .frame { border: 1px solid var(--line); background: var(--card); }
 .frame img { width: 100%; }
+.frame video { display: block; width: 100%; height: auto; }
+/* The hero plays the clip on wider screens and shows a phone still below 640 px. */
+.frame .narrow-only { display: none; }
+@media (max-width: 640px) {
+  .frame .wide-only, .frame .speed { display: none; }
+  .frame .narrow-only { display: block; }
+}
 
 /* A screenshot that only exists in light mode is dimmed a little on a dark page. */
 @media (prefers-color-scheme: dark) { .light-only { filter: brightness(0.85); } }
@@ -317,23 +324,6 @@ figure { margin: 0; }
   .split .narrow { justify-self: end; }
 }
 .split .narrow { width: 100%; max-width: 460px; }
-
-/* Home: placeholder slot for a clip that isn't recorded yet */
-
-.slot {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 300px;
-  padding: 24px;
-  border: 1px dashed var(--line-strong);
-  background: var(--card);
-  color: var(--faint);
-  font: 12px/1.5 var(--mono);
-  letter-spacing: 0.06em;
-  text-align: center;
-  text-transform: uppercase;
-}
 
 /* Home: facts list */
 

@@ -52,13 +52,15 @@
       </section>
 
       <div class="hero-shot">
-        <figure class="frame" data-clip="run-live">
+        <figure class="frame" data-clip="run-live" data-speed="×2.5">
           <div class="media">
-            <picture>
-              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/img/phone-dark.png" width="390" height="844">
-              <source media="(max-width: 640px)" srcset="assets/img/phone-light.png" width="390" height="844">
-              <source media="(prefers-color-scheme: dark)" srcset="assets/img/hero-dark.png">
-              <img src="assets/img/hero-light.png" width="1280" height="900" alt="Spinto's run page for a customers.onboard run. The header says the run is waiting for customers.1.approval and times out in 6 days 23 hours. The execution graph shows create billing profile and reserve subdomain completed side by side, then the approval wait, then a dashed box labeled Next step unknown. The inspector on the right shows the wait's token, state and scheduled timeout.">
+            <video class="wide-only" muted loop playsinline preload="none" width="1280" height="800" poster="assets/clips/run-live.jpg" data-poster-dark="assets/clips/run-live-dark.jpg" aria-label="Spinto's run page for a customers.onboard run, at 2.5 times speed. The run is awaiting approval, then provision workspace fails twice and succeeds on try 3, the cooling-off sleep wakes, and the run completes.">
+              <source media="(prefers-color-scheme: dark)" src="assets/clips/run-live-dark.mp4" type="video/mp4">
+              <source src="assets/clips/run-live.mp4" type="video/mp4">
+            </video>
+            <picture class="narrow-only">
+              <source media="(prefers-color-scheme: dark)" srcset="assets/img/phone-dark.png">
+              <img src="assets/img/phone-light.png" width="390" height="844" alt="Spinto's run page on a phone, for a customers.onboard run waiting for its approval.">
             </picture>
           </div>
           <figcaption class="strip"><span>01 · The run page, live</span><span>Development build, real run</span></figcaption>
@@ -162,9 +164,13 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
             <p>A failing check never changes the run's status. A run can be completed while one of its checks fails.</p>
             <p class="more"><a href="docs/checks/">Declaring expected behaviors</a></p>
           </div>
-          <!-- Clip 09 goes here once it's recorded. tour.html shows the markup. -->
-          <figure data-clip="checks">
-            <div class="slot">Clip 09 · Checks on a completed run</div>
+          <figure data-clip="checks" data-speed="×1.25">
+            <div class="thumb media">
+              <video muted loop playsinline preload="none" width="1280" height="800" poster="assets/clips/checks.jpg" aria-label="A completed customers.onboard run whose worker was killed mid-step. Its evidence shows two passed checks, build welcome pack finishes within 10 s failed with 30.0 s observed, and build welcome pack runs exactly once blocked.">
+                <source src="assets/clips/checks.mp4" type="video/mp4">
+              </video>
+            </div>
+            <figcaption class="caption">The worker-kill run: completed, with one check failed and one blocked.</figcaption>
           </figure>
         </div>
       </section>
@@ -270,37 +276,37 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
         <ul class="teasers">
           <li>
             <a href="tour/#run-live">
-              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/hero-dark.png"><img src="assets/img/hero-light.png" width="1280" height="900" loading="lazy" alt=""></picture></div>
+              <div class="thumb"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/clips/run-live-dark.jpg"><img src="assets/clips/run-live.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">01</span><span class="title">The run page, live</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#graph-select">
-              <div class="thumb"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/graph-dark.png"><img src="assets/img/graph-light.png" width="752" height="232" loading="lazy" alt=""></picture></div>
+              <div class="thumb"><img src="assets/clips/graph-select.jpg" width="1280" height="800" loading="lazy" alt=""></div>
               <div class="label"><span class="n">02</span><span class="title">Click a step, see all of it</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#wait-resume">
-              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/wait-dark.png"><img src="assets/img/wait-light.png" width="456" height="760" loading="lazy" alt=""></picture></div>
+              <div class="thumb"><img src="assets/clips/wait-resume.jpg" width="1280" height="800" loading="lazy" alt=""></div>
               <div class="label"><span class="n">04</span><span class="title">Scheduled versus happened</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#retry">
-              <div class="thumb"><img class="light-only" src="assets/img/retry-light.png" width="752" height="160" loading="lazy" alt=""></div>
+              <div class="thumb"><img src="assets/clips/retry.jpg" width="1280" height="800" loading="lazy" alt=""></div>
               <div class="label"><span class="n">05</span><span class="title">A retry, then success</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#worker-kill">
-              <div class="thumb"><img class="light-only" src="assets/img/gap-light.png" width="752" height="80" loading="lazy" alt=""></div>
+              <div class="thumb"><img src="assets/clips/worker-kill.jpg" width="1280" height="800" loading="lazy" alt=""></div>
               <div class="label"><span class="n">08</span><span class="title">Kill the worker</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#phone">
-              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/phone-dark.png"><img src="assets/img/phone-light.png" width="390" height="844" loading="lazy" alt=""></picture></div>
+              <div class="thumb"><img src="assets/clips/phone.jpg" width="1280" height="800" loading="lazy" alt=""></div>
               <div class="label"><span class="n">14</span><span class="title">On a phone</span></div>
             </a>
           </li>

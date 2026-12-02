@@ -11,22 +11,22 @@ The source of the Spinto website. GitHub Pages builds this `gh-pages` branch wit
 - `assets/site.css` styles every page, in light and dark. Its custom properties (`--bg`, `--fg`, `--muted`, `--faint`, `--line`, `--line-strong`, `--card`, `--accent`, `--alert`, `--sans`, `--mono`) are what other stylesheets, such as a diagrams stylesheet, should use.
 - `assets/site.js` plays each tour clip only while it's on screen, builds the docs pages' "On this page" list, and starts `svg.dg` diagrams when they scroll into view. Under `prefers-reduced-motion: reduce` it never autoplays a clip and pauses diagrams.
 - `assets/img/` holds crops of real screenshots of the development build.
-- `assets/clips/` holds the tour's clips. It's empty until they're recorded.
+- `assets/clips/` holds the clips (`<name>.mp4`, H.264) and their posters (`<name>.jpg`, the first frame, where each loop starts and ends).
 - `404.html` is the page GitHub Pages serves for a missing path.
 
 Every link on the home and tour pages is relative, so the site works at `https://sifrious.github.io/spinto/` and at `https://spinto.dev/`. The docs layout and the 404 page use Liquid's `relative_url`.
 
 ## Adding a clip
 
-Each clip on the tour is a `<figure class="clip">` whose `data-clip` names it, such as `data-clip="worker-kill"`. Its `<video>` already points at `assets/clips/<name>.mp4` and `assets/clips/<name>.webm`, and shows a still from `assets/img/` as its poster until those files exist. To add a clip:
+Each clip is a `<figure data-clip="<name>">` holding a `<video>`, on the tour or the home page. To add or replace one:
 
-1. Put `<name>.mp4` (H.264) and `<name>.webm` in `assets/clips/`. The slot is 16:10.
-2. Point the video's `poster` at a frame of the clip. `data-poster-dark` sets a poster for dark mode.
+1. Put `<name>.mp4` (H.264, 1280×800) and `<name>.jpg` (its first frame) in `assets/clips/`. The slot is 16:10.
+2. Point the video's `poster` at the `.jpg`. `data-poster-dark` and a `<source media="(prefers-color-scheme: dark)">` give it a dark version, as `run-live` has.
 3. If the clip is sped up, set `data-speed` on the figure, such as `data-speed="×4"`. The badge appears on the clip.
 
 The videos keep `autoplay` so they still play without JavaScript. A short inline script in `tour.html`'s `<head>` takes `autoplay` off each video as the page is parsed, so a clip loads only when `assets/site.js` sees it on screen. A page that adds clips needs that script too.
 
-The home page's checks section has an empty slot, `<figure data-clip="checks">`, for clip 09. Copy the clip's markup from `tour.html` into it.
+The home page plays two clips, the hero (`run-live`) and the checks section (`checks`), without `autoplay` in the markup, so they need no inline script. Below 640 px the hero shows a phone still instead.
 
 ## Updating the docs
 
