@@ -32,6 +32,7 @@ pub fn shared(settings: &SpintoConfig) -> Panel {
         href: format!("{base}{href}"),
         icon: icon.into(),
         badge: None,
+        group: None,
     };
 
     Panel {

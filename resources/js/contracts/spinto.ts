@@ -289,6 +289,8 @@ export interface NavigationItem {
     href: string;
     icon: string;
     badge: { count: number; tone: Tone } | null;
+    /** The section the item is listed under, such as `Workflows`; `null` lists it on its own. */
+    group: string | null;
 }
 
 export interface Panel {
