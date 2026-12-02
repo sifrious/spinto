@@ -8,11 +8,11 @@ permalink: /tour/
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tour · Spinto</title>
-  <meta name="description" content="Fifteen clips of Spinto showing real runs of the example onboarding application: live run pages, retries, waits, a killed worker, checks, a phone and an agent reading a run.">
+  <meta name="description" content="Watch Spinto read a real workflow run: a step that retries, a wait, a killed worker, a failing check, the dashboard on a phone and an agent reading the same run.">
   <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spinto tour">
-  <meta property="og:description" content="Fifteen real runs, recorded as they happened.">
+  <meta property="og:description" content="Watch Spinto follow a run from approval to retry to recovery.">
   <meta property="og:url" content="https://spinto.dev/tour/">
   <meta property="og:image" content="https://spinto.dev/assets/img/og.png">
   <meta name="twitter:card" content="summary_large_image">
@@ -52,8 +52,9 @@ permalink: /tour/
     <main id="main">
       <section class="page-intro" aria-labelledby="tour-title">
         <p class="eyebrow">Tour</p>
-        <h1 id="tour-title">Fifteen real runs, recorded as they happened.</h1>
-        <p>Every clip records the example onboarding application with a real queue worker and a real Postgres store. Clips with long waits are sped up, and say by how much.</p>
+        <h1 id="tour-title">Watch Spinto read a real run.</h1>
+        <p>Each clip is a screen recording of Spinto reading the example onboarding application, with a real queue worker and a real Postgres store. You'll see a run wait, retry and finish, a worker killed mid-step, and an agent reading the result.</p>
+        <p>Clips with long waits are sped up. Each one says by how much.</p>
       </section>
 
       <div class="clips">
@@ -72,7 +73,7 @@ permalink: /tour/
               <source src="../assets/clips/graph-select.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">02</span><span><span class="title">Click a step, see all of it</span><span class="text">The timeline row and the inspector follow the graph.</span></span></figcaption>
+          <figcaption><span class="n">02</span><span><span class="title">Click a step, see all of it</span><span class="text">Select a step in the graph and the timeline and inspector follow.</span></span></figcaption>
         </figure>
         <figure class="clip" id="list-view" data-clip="list-view" data-speed="">
           <div class="thumb media">
@@ -88,7 +89,7 @@ permalink: /tour/
               <source src="../assets/clips/wait-resume.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">04</span><span><span class="title">Scheduled versus happened</span><span class="text">Resumed fills in only when the store records it.</span></span></figcaption>
+          <figcaption><span class="n">04</span><span><span class="title">Scheduled, then happened</span><span class="text">A wait shows Resumed only once the store records it.</span></span></figcaption>
         </figure>
         <figure class="clip" id="retry" data-clip="retry" data-speed="×1.5">
           <div class="thumb media">
@@ -96,7 +97,7 @@ permalink: /tour/
               <source src="../assets/clips/retry.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">05</span><span><span class="title">A retry, then success</span><span class="text">A 503 twice, then try 3 succeeds.</span></span></figcaption>
+          <figcaption><span class="n">05</span><span><span class="title">A retry, then success</span><span class="text">The step fails with a 503 twice, then succeeds on try 3.</span></span></figcaption>
         </figure>
         <figure class="clip" id="sleep" data-clip="sleep" data-speed="×1.5">
           <div class="thumb media">
@@ -120,7 +121,7 @@ permalink: /tour/
               <source src="../assets/clips/worker-kill.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">08</span><span><span class="title">Kill the worker</span><span class="text">SIGKILL mid-step. A second worker finishes the run.</span></span></figcaption>
+          <figcaption><span class="n">08</span><span><span class="title">Kill the worker</span><span class="text">A SIGKILL lands mid-step. A second worker finishes the run.</span></span></figcaption>
         </figure>
         <figure class="clip" id="checks" data-clip="checks" data-speed="×1.25">
           <div class="thumb media">
@@ -144,7 +145,7 @@ permalink: /tour/
               <source src="../assets/clips/runs-filter.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">11</span><span><span class="title">Filter runs</span><span class="text">By status, in the address bar so it can be shared.</span></span></figcaption>
+          <figcaption><span class="n">11</span><span><span class="title">Filter runs</span><span class="text">Filter by status. The filter lives in the address bar, so you can share it.</span></span></figcaption>
         </figure>
         <figure class="clip" id="waiting-list" data-clip="waiting-list" data-speed="">
           <div class="thumb media">
@@ -168,7 +169,7 @@ permalink: /tour/
               <source src="../assets/clips/phone.mp4" type="video/mp4">
             </video>
           </div>
-          <figcaption><span class="n">14</span><span><span class="title">On a phone</span><span class="text">Runs, a run, a step in a bottom sheet.</span></span></figcaption>
+          <figcaption><span class="n">14</span><span><span class="title">On a phone</span><span class="text">The runs list, a run, and a step in a bottom sheet.</span></span></figcaption>
         </figure>
         <figure class="clip" id="mcp" data-clip="mcp" data-speed="×3.5">
           <div class="thumb media">

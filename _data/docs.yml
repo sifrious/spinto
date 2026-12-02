@@ -6,14 +6,14 @@
     - /docs/installation/
     - /docs/deployment/
     - /docs/compatibility/
-- title: Using Spinto
+- title: Watching your workflows
   pages:
     - /docs/reader/
     - /docs/checks/
     - /docs/queues/
     - /docs/observations/
     - /docs/mcp/
-- title: Operating
+- title: Security and recovery
   pages:
     - /docs/security/
     - /docs/recovery/

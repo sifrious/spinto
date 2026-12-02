@@ -1,5 +1,5 @@
 title: Spinto
-description: A dashboard for Laravel for Rust durable workflows.
+description: A read-only dashboard for Laravel for Rust durable workflows.
 repository: sifrious/spinto
 markdown: kramdown
 kramdown:

@@ -84,7 +84,7 @@
         {%- if page.source %}
         <p class="source">From <a href="https://github.com/{{ site.repository }}/blob/{{ page.source_commit }}/{{ page.source }}"><code>{{ page.source }}</code></a> at commit <code>{{ page.source_commit | slice: 0, 7 }}</code>.</p>
         {%- endif %}
-        <div class="notice"><p><strong>Not released yet.</strong> These docs describe the development build on <code>main</code>. Names and options can change before the first release.</p></div>
+        <div class="notice"><p><strong>Spinto 0.1.0.</strong> These docs follow the <code>main</code> branch. Spinto isn't on crates.io yet, so you install it from a clone.</p></div>
         <div class="doc-body">
           {{ content | replace: '<pre class="highlight">', '<pre class="highlight" tabindex="0">' | replace: '<pre><code>', '<pre tabindex="0"><code>' | replace: '<table>', '<div class="table" tabindex="0"><table>' | replace: '</table>', '</table></div>' }}
         </div>
