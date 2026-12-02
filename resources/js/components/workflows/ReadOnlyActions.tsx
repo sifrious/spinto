@@ -20,23 +20,14 @@ export function ReadOnlyActions({ runId, status }: { runId: string; status: RunS
             <Badge size="sm" icon={LockClosedIcon} iconVariant="micro">
                 read-only
             </Badge>
-            <ActionButton
-                label="Retry"
-                icon={ArrowPathIcon}
-                command={cliCommand('retry', runId)}
-                inapplicable={status === 'failed' ? null : "This run hasn't failed, so there is nothing to retry."}
-            />
-            <ActionButton
-                label="Cancel"
-                icon={StopCircleIcon}
-                command={cliCommand('cancel', runId)}
-                inapplicable={hasEnded(status) ? 'This run has ended, so there is nothing to cancel.' : null}
-            />
+            <ActionButton label="Retry" icon={ArrowPathIcon} command={cliCommand('retry', runId)} applies={status === 'failed'} />
+            <ActionButton label="Cancel" icon={StopCircleIcon} command={cliCommand('cancel', runId)} applies={!hasEnded(status)} />
         </div>
     );
 }
 
-function ActionButton({ label, icon, command, inapplicable }: { label: string; icon: ComponentType<{ className?: string }>; command: string; inapplicable: string | null }) {
+/** `applies` says whether the command would do anything for this run: retry needs a failed run, cancel an unfinished one. */
+function ActionButton({ label, icon, command, applies }: { label: string; icon: ComponentType<{ className?: string }>; command: string; applies: boolean }) {
     return (
         <Button
             size="sm"
@@ -44,12 +35,12 @@ function ActionButton({ label, icon, command, inapplicable }: { label: string; i
             icon={icon}
             aria-disabled="true"
             data-cli={command}
+            data-applies={applies}
             className="cursor-not-allowed opacity-50"
             onClick={(event) => event.preventDefault()}
             tooltip={
                 <span className="block max-w-72">
                     Spinto is read-only. Run <code className="font-mono">{command}</code>
-                    {inapplicable && <span className="mt-1 block font-normal text-zinc-300">{inapplicable}</span>}
                 </span>
             }
         >

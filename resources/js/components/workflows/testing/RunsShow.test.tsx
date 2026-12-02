@@ -81,6 +81,9 @@ describe('a completed run', () => {
         expect(retry.getAttribute('aria-disabled')).toBe('true');
         expect(cancel.getAttribute('aria-disabled')).toBe('true');
         expect(retry.getAttribute('data-cli')).toBe('workflow:retry 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
+        expect([...document.querySelectorAll('[data-slot="tooltip-popup"], [role="tooltip"]')].map((tip) => tip.textContent)).toEqual(
+            expect.arrayContaining(['Spinto is read-only. Run workflow:retry 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e']),
+        );
         expect(document.body.textContent).toContain('Spinto is read-only. Run workflow:retry 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
         expect(document.body.textContent).toContain('Spinto is read-only. Run workflow:cancel 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
     });

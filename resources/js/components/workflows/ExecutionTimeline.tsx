@@ -163,11 +163,18 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                 >
                     <KindIcon kind={entry.kind} className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
                     <span className="min-w-0 truncate text-sm font-medium text-zinc-900 dark:text-white">{entry.name}</span>
-                    <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{kindLabel(entry.kind, entry.kindRaw)}</span>
+                    <span className="sr-only shrink-0 text-xs text-zinc-500 sm:not-sr-only dark:text-zinc-400">{kindLabel(entry.kind, entry.kindRaw)}</span>
                     <span className="ms-auto flex shrink-0 items-center gap-3 text-xs">
                         <StatusWord key={state} tone={tone} label={state} className={`${toneText[tone]} ${isChanged ? 'motion-safe:transition-opacity motion-safe:duration-500 motion-safe:starting:opacity-0' : ''}`} />
-                        <span className="w-16 text-right font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
-                            {entry.durationMs.state === 'value' ? formatDuration(entry.durationMs.value) : entry.status === 'pending' ? 'so far' : ''}
+                        <span className="min-w-16 text-right font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
+                            {entry.durationMs.state === 'value' ? (
+                                formatDuration(entry.durationMs.value)
+                            ) : entry.status === 'pending' ? (
+                                <span className="italic" title="So far, as of the last read">
+                                    {formatDuration(between(entry.startedAt, readAt))}
+                                    <span className="sr-only"> so far</span>
+                                </span>
+                            ) : null}
                         </span>
                     </span>
                 </button>
