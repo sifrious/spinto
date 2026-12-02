@@ -35,6 +35,10 @@ pub const WAITING_SAMPLE: u64 = 5_000;
 /// The runs per workflow whose entries `definitions` reads for the observed entry names.
 pub const DEFINITION_SAMPLE: u64 = 20;
 
+/// A search matches at most this many distinct attribute name and value pairs that contain it,
+/// the first in value order. Runs matched only by later pairs are left out.
+pub const SEARCHED_VALUES: u64 = 500;
+
 /// Why the reader couldn't answer, in words a page can show. It travels inside a
 /// [`laravel::Error`]; find it with `error.downcast_ref::<ReaderError>()`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -533,7 +537,7 @@ impl Reader {
             .per_page
             .unwrap_or(DEFAULT_PER_PAGE)
             .clamp(1, MAX_PER_PAGE);
-        let query = filtered(store, query, filters, by_status, scope.read_at)?;
+        let query = filtered(store, query, filters, by_status, scope.read_at, &policy).await?;
 
         let paged = match filters
             .cursor
@@ -854,12 +858,19 @@ fn failures_query(store: &DatabaseStore) -> Builder {
 }
 
 /// Apply the explorer's filters. `by_status` is false for lists that choose their own statuses.
-fn filtered(
+///
+/// Attribute values match only as the pages show them (R2): a value under a secret name, or one
+/// the redaction would replace, is never matched, so neither the list nor its total can confirm a
+/// guess. The policy needs Rust, not SQL, so a search first reads the distinct name and value
+/// pairs that contain it, keeps the ones the pages show unchanged, and then matches those exactly.
+/// The condition is the same for every page, so the count and the cursor stay exact.
+async fn filtered(
     store: &DatabaseStore,
     mut query: Builder,
     filters: &RunFilters,
     by_status: bool,
     now: Timestamp,
+    policy: &PayloadPolicy,
 ) -> laravel::Result<Builder> {
     let given = |value: &Option<String>| {
         value
@@ -882,16 +893,35 @@ fn filtered(
             ))
             .into_error());
         };
-        let labelled = store
-            .attributes()
-            .filter(col("name").eq(name.trim()) & col("value").eq(value.trim()))
-            .select(["run_id"]);
-        query = query.filter(col("id").is_in(labelled));
+        let (name, value) = (name.trim(), value.trim());
+        query = if shown_as_stored(policy, name, value) {
+            let labelled = store
+                .attributes()
+                .filter(col("name").eq(name) & col("value").eq(value))
+                .select(["run_id"]);
+            query.filter(col("id").is_in(labelled))
+        } else {
+            query.filter(col("id").is_in(Vec::<String>::new()))
+        };
     }
     if let Some(search) = given(&filters.search) {
-        let matching = store
+        let pairs: Vec<(String, String)> = store
             .attributes()
             .filter(col("value").contains(&search))
+            .select(["name", "value"])
+            .distinct()
+            .order_by("value")
+            .order_by("name")
+            .limit(SEARCHED_VALUES)
+            .get()
+            .await?;
+        let (names, values): (Vec<String>, Vec<String>) = pairs
+            .into_iter()
+            .filter(|(name, value)| shown_as_stored(policy, name, value))
+            .unzip();
+        let matching = store
+            .attributes()
+            .filter(col("name").is_in(names) & col("value").is_in(values))
             .select(["run_id"]);
         let condition: Condition = col("id").starts_with(&search)
             | col("workflow").contains(&search)
@@ -909,6 +939,12 @@ fn filtered(
     }
 
     Ok(query)
+}
+
+/// Whether the pages show an attribute's value as stored: its name isn't secret and the redaction
+/// leaves the value alone.
+fn shown_as_stored(policy: &PayloadPolicy, name: &str, value: &str) -> bool {
+    !policy.is_secret_key(name) && policy.text(value) == value
 }
 
 /// Durations in milliseconds, with nearest-rank percentiles.

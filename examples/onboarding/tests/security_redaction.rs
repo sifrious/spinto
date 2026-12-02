@@ -676,6 +676,121 @@ async fn a_credential_wait_name_never_leaves_the_server(app: Application) -> lar
     Ok(())
 }
 
+/// Attribute values the run page shows replaced: one under a secret name, one that looks like a
+/// credential under a plain name.
+const SECRET_ATTRIBUTE: &str = "plain-looking-9911";
+const CREDENTIAL_ATTRIBUTE: &str = "tok_live_oracle_7731";
+
+async fn attributed_run(marker: &str) -> laravel::Result<String> {
+    let run = SecretWait {
+        token: format!("approval-{marker}"),
+    }
+    .start()
+    .attribute("api_token", SECRET_ATTRIBUTE)
+    .attribute("reference", CREDENTIAL_ATTRIBUTE)
+    .attribute("customer", marker)
+    .await?;
+
+    Ok(run.to_string())
+}
+
+fn found(page: &spinto::contracts::Paginated<spinto::contracts::RunSummary>) -> Vec<String> {
+    page.items.iter().map(|run| run.id.clone()).collect()
+}
+
+/// R2: search and the attribute filter match only values as the pages show them. A value under a
+/// secret name, or one the redaction replaces, is never matched, so a guess can't be confirmed
+/// one character at a time, and the total doesn't give it away either.
+#[laravel::test(app = with_the_database_store_and_mcp)]
+async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Result<()> {
+    let operator = User::factory().operator().create().await?;
+    let first = attributed_run("cust-visible-0001").await?;
+    let second = attributed_run("cust-visible-0002").await?;
+    let reader = Reader::new();
+    let runs = |search: Option<&str>, attribute: Option<&str>| RunFilters {
+        search: search.map(str::to_owned),
+        attribute: attribute.map(str::to_owned),
+        range: Some("all".into()),
+        ..RunFilters::default()
+    };
+
+    for guess in [
+        "tok_live_oracle_77",
+        "oracle_77",
+        CREDENTIAL_ATTRIBUTE,
+        "plain-looking",
+        SECRET_ATTRIBUTE,
+    ] {
+        let page = reader.runs(&runs(Some(guess), None)).await?;
+        assert!(
+            page.items.is_empty(),
+            "searching `{guess}` finds a run: {:?}",
+            found(&page)
+        );
+        assert_eq!(page.total, Known::value(0), "the total for `{guess}` gives it away");
+    }
+    for filter in [
+        format!("api_token={SECRET_ATTRIBUTE}"),
+        format!("reference={CREDENTIAL_ATTRIBUTE}"),
+    ] {
+        match reader.runs(&runs(None, Some(&filter))).await {
+            Ok(page) => assert!(page.items.is_empty(), "filtering `{filter}` finds a run"),
+            Err(error) => assert!(!error.to_string().contains("oracle_7731"), "{error}"),
+        }
+    }
+
+    // What the pages show is still found, and pages through.
+    let page = reader.runs(&runs(Some("cust-visible"), None)).await?;
+    assert_eq!(found(&page), [second.clone(), first.clone()]);
+    assert_eq!(page.total, Known::value(2));
+    let one = reader
+        .runs(&RunFilters {
+            per_page: Some(1),
+            ..runs(Some("cust-visible"), None)
+        })
+        .await?;
+    assert_eq!(found(&one), std::slice::from_ref(&second));
+    let rest = reader
+        .runs(&RunFilters {
+            per_page: Some(1),
+            cursor: one.next_cursor.clone(),
+            ..runs(Some("cust-visible"), None)
+        })
+        .await?;
+    assert_eq!(found(&rest), std::slice::from_ref(&first));
+    assert_eq!(rest.next_cursor, None);
+    let filtered = reader.runs(&runs(None, Some("customer=cust-visible-0001"))).await?;
+    assert_eq!(found(&filtered), std::slice::from_ref(&first));
+
+    for url in [
+        "/spinto/runs?range=all&search=tok_live_oracle_77",
+        "/spinto/runs?range=all&search=plain-looking",
+        "/spinto/runs?range=all&attribute=api_token=plain-looking-9911",
+    ] {
+        let body = rows(&app, &operator, url).await;
+        assert!(
+            !body.contains(&first) && !body.contains(&second),
+            "{url} confirms the guess: {body}"
+        );
+    }
+    let body = rows(&app, &operator, "/spinto/runs?range=all&search=cust-visible").await;
+    assert!(
+        body.contains(&first) && body.contains(&second),
+        "the page search finds what it shows"
+    );
+
+    for query in ["tok_live_oracle_77", "oracle_77", "plain-looking"] {
+        let (status, body) = call_tool(&app, "search_workflows", json!({ "query": query }), Some(MCP_TOKEN)).await;
+        assert_eq!(status, 200, "{body}");
+        assert!(
+            !body.contains(&first) && !body.contains(&second),
+            "search_workflows confirms `{query}`: {body}"
+        );
+    }
+
+    Ok(())
+}
+
 /// Whether a string equal to `needle` is anywhere in the JSON value.
 fn holds_string(value: &Value, needle: &str) -> bool {
     match value {
