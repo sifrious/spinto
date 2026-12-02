@@ -481,3 +481,46 @@ fn a_cloud_url_must_be_https() {
     );
     assert!(config("javascript:alert(1)").problems()[0].contains("SPINTO_CLOUD_URL"));
 }
+
+#[test]
+fn worker_commands_reach_every_queue_and_each_queue_a_worker_works() {
+    use spinto::contracts::observations::{Worker, WorkerLiveness};
+
+    let worker = |connection: &str, queues: &[&str]| Worker {
+        host: "web-1".into(),
+        pid: 1,
+        started_at: "2026-12-02T10:00:00Z".parse().unwrap(),
+        connection: connection.into(),
+        queues: queues.iter().map(|queue| (*queue).to_owned()).collect(),
+        last_seen_at: "2026-12-02T10:00:30Z".parse().unwrap(),
+        liveness: WorkerLiveness::Seen,
+        not_seen_after: "2026-12-02T10:01:30Z".parse().unwrap(),
+        source: Source::Observation,
+    };
+    let actions = derive::worker_actions(&[
+        worker("database", &["high", "default"]),
+        worker("database", &["default"]),
+        worker("redis", &["default"]),
+    ]);
+    let commands: Vec<&str> = actions
+        .iter()
+        .map(|action| action.cli_equivalent.as_deref().unwrap())
+        .collect();
+
+    assert_eq!(
+        commands,
+        [
+            "queue:restart",
+            "queue:pause --all",
+            "queue:continue --all",
+            "queue:pause database:high",
+            "queue:continue database:high",
+            "queue:pause database:default",
+            "queue:continue database:default",
+            "queue:pause redis:default",
+            "queue:continue redis:default",
+        ]
+    );
+    assert!(actions.iter().all(|action| !action.enabled));
+    assert_eq!(derive::worker_actions(&[]).len(), 3);
+}

@@ -19,8 +19,11 @@ const pages = [
     'Batches/Show:in-progress',
     'Environment',
     'Environment:cloud',
-    'Design/Workers',
-    'Design/AttemptTree',
+    'Runs/Show:attempts',
+    'Workers/Index',
+    'Traces/Index',
+    'Jobs/Show',
+    'Verification/Index',
 ];
 
 for (const name of pages) {

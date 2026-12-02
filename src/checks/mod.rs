@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use laravel::container::Registrar;
 
-use crate::contracts::checks::EXPECTATION_PREFIX;
+use crate::contracts::checks::{BehaviorRun, EXPECTATION_PREFIX, WorkflowBehaviors};
 use crate::contracts::{
     CheckOutcome, Entry, EvidenceCheck, Known, Provenance, RunDetail, RunSummary, Source,
 };
@@ -108,6 +108,45 @@ impl From<&RunSummary> for Compared {
     }
 }
 
+/// The workflows behaviors were declared for, each with its behaviors' labels, in the order the
+/// first behavior of each was declared.
+pub fn declared_workflows(behaviors: &[Behavior]) -> Vec<(String, Vec<String>)> {
+    let mut workflows: Vec<(String, Vec<String>)> = Vec::new();
+    for behavior in behaviors {
+        match workflows
+            .iter_mut()
+            .find(|(workflow, _)| *workflow == behavior.workflow)
+        {
+            Some((_, labels)) => labels.push(behavior.label.clone()),
+            None => workflows.push((behavior.workflow.clone(), vec![behavior.label.clone()])),
+        }
+    }
+
+    workflows
+}
+
+/// One workflow's behaviors evaluated on each of its runs, as `evaluate` evaluates them for the run
+/// page. `runs` should be the workflow's runs, newest first; a run of another workflow gets no
+/// checks.
+pub fn results(behaviors: &[Behavior], workflow: &str, runs: &[RunDetail]) -> WorkflowBehaviors {
+    WorkflowBehaviors {
+        workflow: workflow.to_owned(),
+        behaviors: behaviors
+            .iter()
+            .filter(|behavior| behavior.workflow == workflow)
+            .map(|behavior| behavior.label.clone())
+            .collect(),
+        runs: runs
+            .iter()
+            .filter(|detail| detail.run.workflow == workflow)
+            .map(|detail| BehaviorRun {
+                run: detail.run.clone(),
+                checks: evaluate(behaviors, detail),
+            })
+            .collect(),
+    }
+}
+
 /// The checks for the behaviors declared for the run's workflow, in the order they were declared.
 pub fn evaluate(behaviors: &[Behavior], detail: &RunDetail) -> Vec<EvidenceCheck> {
     behaviors
@@ -175,6 +214,11 @@ struct Declared(Vec<Behavior>);
 
 pub(crate) fn register(app: &mut Registrar, behaviors: &[Behavior]) {
     app.instance(Declared(behaviors.to_vec()));
+}
+
+/// The behaviors the provider was given.
+pub(crate) async fn declared() -> laravel::Result<Vec<Behavior>> {
+    Ok(laravel::resolve::<Declared>().await?.0.clone())
 }
 
 /// The run, with the declared behaviors' checks added to its evidence. The run page and the MCP

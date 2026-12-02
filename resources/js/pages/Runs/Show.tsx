@@ -2,14 +2,16 @@ import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
 import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
-import type { RunDetail, SharedProps } from '../../contracts/spinto';
-import { ReadErrorCallout, type ReadError } from '../../components/admin';
+import type { AttemptTree, RunDetail, SharedProps } from '../../contracts/spinto';
+import { ReadErrorCallout, type Outcome, type ReadError } from '../../components/admin';
 import { ExportControl } from '../../components/export/ExportControl';
+import { jobHref } from '../../components/jobs/links';
+import { AttemptWaterfall } from '../../components/traces/AttemptWaterfall';
 import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
-import { timelineSvg } from '../../components/visualization/export/ganttSvg';
+import { attemptTreeSvg, timelineSvg } from '../../components/visualization/export/ganttSvg';
 import { graphSvg } from '../../components/visualization/export/graphSvg';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
@@ -31,10 +33,12 @@ export interface RunsShowProps {
     missing: 'malformed' | 'absent' | null;
     /** Why the store couldn't be read, when it couldn't. */
     unreadable?: ReadError | null;
+    /** The run's job attempts, advances and step tries as Spinto observed them; `null` when the run is gone. */
+    attempts?: Outcome<AttemptTree | null>;
     pollMs: number;
 }
 
-export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, pollMs }: RunsShowProps) {
+export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, attempts, pollMs }: RunsShowProps) {
     const shared = usePage<SharedProps>().props;
     const base = shared.spinto?.path ?? '/spinto';
     const intervalMs = pollMs > 0 ? pollMs : 5000;
@@ -53,7 +57,16 @@ export default function RunsShow({ runId, detail, selected, unknownEntry, missin
 
     return (
         <ClockInterval value={ticking ? 1000 : 10_000}>
-            <RunPage fresh={detail} live={live} intervalMs={intervalMs} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />
+            <RunPage
+                fresh={detail}
+                live={live}
+                intervalMs={intervalMs}
+                initial={selected}
+                unknownEntry={unknownEntry}
+                runsHref={`${base}/runs`}
+                attempts={attempts}
+                base={base}
+            />
         </ClockInterval>
     );
 }
@@ -65,6 +78,8 @@ function RunPage({
     initial,
     unknownEntry,
     runsHref,
+    attempts,
+    base,
 }: {
     fresh: RunDetail;
     live: LiveRun;
@@ -72,6 +87,8 @@ function RunPage({
     initial: string | null;
     unknownEntry: string | null;
     runsHref: string;
+    attempts: Outcome<AttemptTree | null> | undefined;
+    base: string;
 }) {
     // The graph gets the deduplicated detail: it draws nothing that changes between identical
     // reads. Elapsed times ("so far") are as of the latest read, so the timeline and inspector get
@@ -190,6 +207,46 @@ function RunPage({
                         </div>
                         <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
                     </section>
+
+                    {attempts && (
+                        <section aria-labelledby="attempts-heading" className="space-y-3">
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <Heading id="attempts-heading" size="lg" level={2}>
+                                        Job attempts
+                                    </Heading>
+                                    <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
+                                        The queue jobs that advanced this run, as Spinto’s observer saw them: each attempt, the advance it ran, and the step tries
+                                        inside it. Select a step try to inspect its entry, or a job to see its history.
+                                    </Text>
+                                </div>
+                                {attempts.state === 'ok' && attempts.value && (
+                                    <ImageMenu
+                                        what="attempts"
+                                        label="attempt tree"
+                                        subject={fresh.run.id}
+                                        readAt={attempts.value.provenance.readAt}
+                                        svg={() =>
+                                            attemptTreeSvg(attempts.value!, attempts.value!.provenance.readAt, { title: `${fresh.run.workflow} run: attempt tree`, subtitle: fresh.run.id })
+                                        }
+                                    />
+                                )}
+                            </div>
+                            {attempts.state === 'error' ? (
+                                <ReadErrorCallout error={attempts.error} />
+                            ) : (
+                                attempts.value && (
+                                    <AttemptWaterfall
+                                        tree={attempts.value}
+                                        readAt={attempts.value.provenance.readAt}
+                                        selected={selected}
+                                        onSelect={select}
+                                        jobHref={(job) => jobHref(base, job)}
+                                    />
+                                )
+                            )}
+                        </section>
+                    )}
 
                     {!wide && (
                         <section aria-labelledby="run-details-heading" className="space-y-4 border-t border-zinc-200 pt-8 dark:border-zinc-700">

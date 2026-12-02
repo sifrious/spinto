@@ -157,10 +157,7 @@ async fn host(database: &Database, payloads: &str) -> Application {
 
 fn assert_no_secrets(surface: &str, body: &str) {
     for secret in SECRETS {
-        assert!(
-            !body.contains(secret),
-            "{surface} shows {secret:?}: {body}"
-        );
+        assert!(!body.contains(secret), "{surface} shows {secret:?}: {body}");
     }
 }
 
@@ -236,12 +233,17 @@ async fn a_run_export_is_redacted_and_leaves_payloads_out_unless_asked() {
     assert_eq!(report["payloads"], "redacted");
     assert_eq!(
         keys(&report["sections"]),
-        ["graph", "timeline", "entries", "attempts", "waits", "checks"]
+        [
+            "graph", "timeline", "entries", "attempts", "waits", "checks"
+        ]
     );
     assert_eq!(keys(&report["omitted"]), ["payloads"]);
     let records = &report["records"];
     assert_eq!(records["run"]["id"], RUN);
-    assert_eq!(records["contextKeys"], json!({ "state": "value", "value": ["tenant"] }));
+    assert_eq!(
+        records["contextKeys"],
+        json!({ "state": "value", "value": ["tenant"] })
+    );
     assert!(records.get("input").is_none(), "{records}");
     assert!(records.get("output").is_none(), "{records}");
     assert_eq!(records["entries"][0]["output"]["state"], "redacted");
@@ -266,8 +268,14 @@ async fn a_run_export_is_redacted_and_leaves_payloads_out_unless_asked() {
     .await;
     assert_eq!(keys(&report["sections"]), ["entries", "payloads"]);
     let records = &report["records"];
-    assert_eq!(records["input"]["value"]["json"]["billing_token"], "[redacted]");
-    assert_eq!(records["input"]["value"]["json"]["email"], "ada@example.com");
+    assert_eq!(
+        records["input"]["value"]["json"]["billing_token"],
+        "[redacted]"
+    );
+    assert_eq!(
+        records["input"]["value"]["json"]["email"],
+        "ada@example.com"
+    );
     assert_eq!(records["output"]["value"]["json"]["api_key"], "[redacted]");
     assert_eq!(
         records["entries"][0]["output"]["value"]["json"]["password"],
@@ -277,14 +285,19 @@ async fn a_run_export_is_redacted_and_leaves_payloads_out_unless_asked() {
 
     // The printable page carries the same report.
     let page = app
-        .get(&format!("/spinto/reports/run/{RUN}?sections=entries,payloads"))
+        .get(&format!(
+            "/spinto/reports/run/{RUN}?sections=entries,payloads"
+        ))
         .header(ACCESS_HEADER, "allow")
         .await;
     page.assert_ok()
         .assert_inertia()
         .component("Reports/Run")
         .equals("report.kind", "run")
-        .equals("report.records.input.value.json.billing_token", "[redacted]");
+        .equals(
+            "report.records.input.value.json.billing_token",
+            "[redacted]",
+        );
     assert_no_secrets("the printable run report", &page.text());
 }
 
@@ -294,7 +307,10 @@ async fn a_queues_export_drops_hidden_context_and_payloads_unless_asked() {
     let app = host(&database, "redacted").await;
 
     let report = export(&app, "/spinto/reports/queues?format=json").await;
-    assert_eq!(keys(&report["sections"]), ["queues", "failedJobs", "batches"]);
+    assert_eq!(
+        keys(&report["sections"]),
+        ["queues", "failedJobs", "batches"]
+    );
     let job = &report["records"]["failedJobs"]["page"]["value"]["items"][0];
     assert_eq!(job["name"]["value"], "tests.charge");
     assert_eq!(job["payload"]["state"], "redacted");
@@ -316,7 +332,12 @@ async fn a_queues_export_drops_hidden_context_and_payloads_unless_asked() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|filter| (filter["key"].as_str().unwrap(), filter["value"].as_str().unwrap()))
+        .map(|filter| {
+            (
+                filter["key"].as_str().unwrap(),
+                filter["value"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(filters, [("connection", "database"), ("rows", "5")]);
 }
@@ -347,7 +368,10 @@ async fn hidden_payloads_stay_out_of_every_export_whatever_it_asks() {
         "{omitted}"
     );
     assert!(report["records"].get("input").is_none());
-    assert_eq!(report["records"]["entries"][0]["output"]["state"], "redacted");
+    assert_eq!(
+        report["records"]["entries"][0]["output"]["state"],
+        "redacted"
+    );
 
     let report = export(
         &app,
@@ -380,7 +404,12 @@ async fn list_and_environment_exports_carry_their_filters_and_counts() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|filter| (filter["key"].as_str().unwrap(), filter["text"].as_str().unwrap()))
+        .map(|filter| {
+            (
+                filter["key"].as_str().unwrap(),
+                filter["text"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(
         filters,

@@ -34,5 +34,13 @@ describe('navigation sections', () => {
         expect(within(workflows).getByRole('link', { name: 'Runs' }).getAttribute('aria-current')).toBe('page');
         expect(within(nav).getByRole('link', { name: 'Overview' }).getAttribute('aria-current')).toBeNull();
         expect(within(nav).getByRole('link', { name: 'Environment' }).closest('[role="group"]')).toBeNull();
+        expect(within(within(nav).getByRole('group', { name: 'Queues' })).getAllByRole('link').map((link) => link.textContent)).toEqual([
+            'Queues',
+            'Failed jobs',
+            'Batches',
+            'Workers',
+        ]);
+        expect(within(nav).getByRole('link', { name: 'Verification' }).closest('[role="group"]')).toBeNull();
     });
+
 });

@@ -40,7 +40,8 @@ export function recordHref(table: TableSchema, row: object): string | undefined 
  * follows it too. A row whose status, entry or error changed since the last reload flashes once.
  */
 export function ResourceTable<Row extends object>({ table, rows, caption, cells, sticky = true, className }: ResourceTableProps<Row>) {
-    const changed = useChangedRows(table, rows);
+    const keys = rowKeys(table, rows);
+    const changed = useChangedRows(table, rows, keys);
     const primary = table.columns.find((column) => column.key === table.recordKey) ?? table.columns[0];
 
     const render = (column: Column, row: Row, href: string | undefined) => {
@@ -97,7 +98,7 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
                 <Table.Rows>
                     {rows.map((row, index) => {
                         const href = recordHref(table, row);
-                        const key = String(valueAt(row, table.recordKey) ?? index);
+                        const key = keys[index]!;
 
                         return (
                             <Table.Row
@@ -129,7 +130,7 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
             <ul className="divide-y divide-zinc-800/10 sm:hidden dark:divide-white/15" aria-label={caption}>
                 {rows.map((row, index) => {
                     const href = recordHref(table, row);
-                    const key = String(valueAt(row, table.recordKey) ?? index);
+                    const key = keys[index]!;
                     const status = table.columns.find((column) => column.kind === 'status');
                     // A card leaves out what the table hides below lg, except an error the row has.
                     const details = table.columns.filter(
@@ -165,6 +166,23 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
     );
 }
 
+/**
+ * Each row's key: its record key, or its position when it has none. A record listed more than once, such as a job with
+ * two attempts, gets `#1`, `#2` after the first, so every row keeps a key of its own.
+ */
+export function rowKeys(table: TableSchema, rows: object[]): string[] {
+    const seen = new Map<string, number>();
+
+    return rows.map((row, index) => {
+        const key = String(valueAt(row, table.recordKey) ?? index);
+        const count = seen.get(key) ?? 0;
+
+        seen.set(key, count + 1);
+
+        return count === 0 ? key : `${key}#${count}`;
+    });
+}
+
 function hasValue(value: unknown): boolean {
     return value !== null && typeof value === 'object' && (value as { state?: unknown }).state === 'value';
 }
@@ -176,12 +194,12 @@ const meaningful = new Set(['status', 'entry', 'count', 'error', 'text']);
  * The keys of rows whose meaningful cells differ from the rows the server sent before. Rows new to the table don't
  * count. Worked out once per set of rows, so re-rendering for any other reason doesn't cut the flash short.
  */
-function useChangedRows(table: TableSchema, rows: object[]): Set<string> {
+function useChangedRows(table: TableSchema, rows: object[], keys: string[]): Set<string> {
     const previous = useRef<Map<string, string> | null>(null);
 
     return useMemo(() => {
         const columns = table.columns.filter((column) => meaningful.has(column.kind));
-        const current = new Map(rows.map((row, index) => [String(valueAt(row, table.recordKey) ?? index), JSON.stringify(columns.map((column) => valueAt(row, column.key)))]));
+        const current = new Map(rows.map((row, index) => [keys[index]!, JSON.stringify(columns.map((column) => valueAt(row, column.key)))]));
         const changed = new Set<string>();
 
         if (previous.current) {

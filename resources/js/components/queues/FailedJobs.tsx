@@ -10,6 +10,7 @@ import { ErrorInspector } from '../workflows/inspector/ErrorInspector';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
 import { PayloadInspector } from '../workflows/inspector/PayloadInspector';
 import { Section, SectionLevel } from '../workflows/inspector/Section';
+import { jobHref } from '../jobs/links';
 import type { FailedJob, FailedJobs } from './types';
 
 /** The job's name as the queue stored it, or that its payload names none. */
@@ -110,6 +111,15 @@ export function FailedJobDetail({ job, base }: { job: FailedJob; base: string })
                         <StatusBadge status="failed" size="base" />
                     </div>
                     <Identifier value={job.jobId} label="job ID" full />
+                    <p className="text-sm">
+                        <Link
+                            href={jobHref(base, `${job.connection}:${job.jobId}`)}
+                            className="font-medium text-(--color-accent-content) underline-offset-4 hover:underline"
+                        >
+                            Job history
+                        </Link>
+                        <span className="text-zinc-500 dark:text-zinc-400"> · every attempt Spinto observed, and the runs it advanced</span>
+                    </p>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:flex sm:flex-wrap sm:gap-x-10">
                     <Meta label="Failed">

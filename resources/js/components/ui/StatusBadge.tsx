@@ -21,8 +21,8 @@ export type StatusBadgeProps = StatusProps & { size?: 'sm' | 'base' };
 // Activities that say more than the stored status they refine.
 const refines: Partial<Record<RunStatus, Activity[]>> = {
     pending: ['queued'],
-    waiting: ['sleeping', 'awaitingResume', 'retryScheduled'],
-    running: ['running'],
+    waiting: ['sleeping', 'awaitingResume', 'retryScheduled', 'overdue', 'awaitingWorker'],
+    running: ['running', 'leaseLapsed'],
 };
 
 /** The status a run or entry shows, its tone, and its word. */

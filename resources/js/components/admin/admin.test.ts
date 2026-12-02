@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runsTable } from '../../test/fixtures';
 import { readTrail } from './CursorPagination';
+import { rowKeys } from './ResourceTable';
 import { describeEmpty } from './emptyState';
 import { withQuery } from './query';
 
@@ -39,5 +40,19 @@ describe('cursor trail', () => {
 describe('withQuery', () => {
     it('sets and removes parameters, keeping the rest', () => {
         expect(withQuery('/spinto/runs?status=failed&cursor=x', { cursor: null, workflow: 'billing' })).toBe('/spinto/runs?status=failed&workflow=billing');
+    });
+});
+
+describe('row keys', () => {
+    it('keeps every row’s key its own when a record is listed more than once', () => {
+        const table = { ...runsTable(), recordKey: 'job' };
+
+        expect(rowKeys(table, [{ job: 'database:1' }, { job: 'database:2' }, { job: 'database:1' }, { job: 'database:1' }, {}])).toEqual([
+            'database:1',
+            'database:2',
+            'database:1#1',
+            'database:1#2',
+            '4',
+        ]);
     });
 });

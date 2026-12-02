@@ -52,6 +52,32 @@ describe('Waiting', () => {
         expect(within(table).getByRole('button', { name: 'overdue' })).toBeTruthy();
     });
 
+    it('says an overdue or resumed run waits for a worker, with its badge', () => {
+        const overdue = { ...sleepingRun, activity: 'overdue' as const, wakeAt: { state: 'value' as const, value: '2026-12-01T11:55:00Z' } };
+        const resumed = { ...awaitingRun, activity: 'awaitingWorker' as const, currentEntry: { state: 'value' as const, value: { id: 'e3', index: 2, kind: 'wait' as const, name: 'manager_approval', status: 'pending' as const } } };
+
+        renderPage(
+            'Waiting/Index',
+            WaitingIndex,
+            {
+                table: waitingTable,
+                filters: noFilters,
+                pollSeconds: 0,
+                rows: { state: 'ok', value: { items: [overdue, resumed], perPage: 25, nextCursor: null, total: { state: 'value', value: 2 } } },
+            },
+            '/spinto/waiting',
+        );
+
+        const [, late, waiting] = within(screen.getByRole('table', { name: 'Waiting runs, newest first' })).getAllByRole('row');
+
+        expect(within(late!).getByText('Overdue')).toBeTruthy();
+        expect(late!.textContent).toContain('A worker to wake it at cool_off');
+        expect(within(late!).getByText('wake was due 5 minutes ago')).toBeTruthy();
+        expect(within(waiting!).getByText('Resumed, waiting for a worker')).toBeTruthy();
+        expect(waiting!.textContent).toContain('A worker to read the resumed manager_approval');
+        expect(waiting!.textContent).toContain('resumed, not read yet');
+    });
+
     it('says when nothing is waiting', () => {
         renderPage(
             'Waiting/Index',

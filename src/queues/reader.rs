@@ -12,11 +12,11 @@ use super::rows::{
 };
 use crate::config::SpintoConfig;
 use crate::contracts::queues::{
-    BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJobFilters, FailedJobs,
-    QueueCapabilities, QueueDepth, SizeSupport, TableSource,
+    BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJob, FailedJobFilters, FailedJobs,
+    Platform, QueueCapabilities, QueueDepth, SizeSupport, TableSource,
 };
-use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, SchemaCheck, Source};
-use crate::workflows::{PayloadPolicy, ReaderError};
+use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, Source};
+use crate::workflows::{PayloadPolicy, ReaderError, check_tables};
 
 /// Failed jobs or batches per page when the filters don't say.
 pub const DEFAULT_PER_PAGE: u32 = 25;
@@ -232,6 +232,33 @@ impl Queues {
             cloud,
             actions,
         })
+    }
+
+    /// One failed job by its row's `id`. `None` when the application keeps no failed jobs, or the
+    /// table has no such row: `queue:retry`, `queue:forget` and `queue:prune-failed` remove rows.
+    pub async fn failed_job(&self, id: i64) -> laravel::Result<Option<FailedJob>> {
+        let config = laravel::config();
+        let FailedJobStore::Database(store) = &config.queue.failed else {
+            return Ok(None);
+        };
+        let row: Option<FailedRow> =
+            on(db::table(store.table.as_str()), store.connection.as_deref())
+                .filter(col("id").eq(id))
+                .select(FAILED_COLUMNS)
+                .first()
+                .await?;
+
+        Ok(row.map(|row| {
+            let provenance = derive::provenance(
+                Source::QueueStore,
+                "queue.failed".into(),
+                store.connection.clone(),
+                Some(store.table.clone()),
+                Some(format!("id={}", row.id)),
+                self.now(),
+            );
+            derive::failed_job(&row, &Self::policy(), provenance)
+        }))
     }
 
     /// Batches newest first. Batch IDs are time-ordered, so the cursor is the last ID shown.
@@ -451,15 +478,38 @@ impl Queues {
             },
             batches,
             job_history,
-            tracing: derive::tracing(
-                settings.and_then(|settings| settings.trace_exporter.as_deref()),
-            ),
-            platform: derive::platform(
-                config.app.laravel_cloud,
-                cloud_connection,
-                derive::cloud_link(cloud_url, "The environment's queues, logs and workers"),
-            ),
+            tracing: self.tracing(),
+            platform: self.platform("The environment's queues, logs and workers"),
         }
+    }
+
+    /// Where the application runs, from its configuration alone. On Laravel Cloud, `cloud` links to
+    /// `SPINTO_CLOUD_URL`, or Cloud's front page, with `label` saying where to go from there.
+    pub fn platform(&self, label: &str) -> Platform {
+        let config = laravel::config();
+        let cloud_url = config
+            .get::<SpintoConfig>()
+            .and_then(|settings| settings.cloud_url.as_deref());
+        let cloud_connection = config
+            .queue
+            .connections
+            .values()
+            .any(|connection| connection.driver() == CLOUD_DRIVER);
+
+        derive::platform(
+            config.app.laravel_cloud,
+            cloud_connection,
+            derive::cloud_link(cloud_url, label),
+        )
+    }
+
+    /// Whether the application exports traces, from the variable that configures its exporter.
+    pub fn tracing(&self) -> Known<String> {
+        derive::tracing(
+            laravel::config()
+                .get::<SpintoConfig>()
+                .and_then(|settings| settings.trace_exporter.as_deref()),
+        )
     }
 }
 
@@ -528,85 +578,18 @@ async fn bounded_count(query: Builder, connection: Option<&str>) -> laravel::Res
     })
 }
 
-/// Whether each table exists with the columns Spinto reads. A missing table lists all its columns.
+/// Whether each table exists with the columns Spinto reads, on the connection that holds them.
 async fn tables(connection: Option<&str>, wanted: &[(&str, &[&str])]) -> TableSource {
-    let source = |schema| TableSource {
+    let opened = match connection {
+        Some(name) => db::connection(name),
+        None => db::default_connection(),
+    };
+    TableSource {
         connection: connection.map(str::to_owned),
         tables: wanted
             .iter()
             .map(|(table, _)| (*table).to_owned())
             .collect(),
-        schema,
-    };
-    let opened = match connection {
-        Some(name) => db::connection(name),
-        None => db::default_connection(),
-    };
-    let opened = match opened {
-        Ok(opened) => opened,
-        Err(error) => {
-            return source(SchemaCheck {
-                outcome: CheckOutcome::Blocked,
-                missing: Vec::new(),
-                detail: format!("Spinto couldn't open the connection: {error}"),
-            });
-        }
-    };
-
-    let mut missing = Vec::new();
-    let mut absent = Vec::new();
-    for (table, columns) in wanted {
-        let found = match opened.schema().columns(*table).await {
-            Ok(found) => found,
-            Err(error) => {
-                return source(SchemaCheck {
-                    outcome: CheckOutcome::Blocked,
-                    missing: Vec::new(),
-                    detail: format!("Spinto couldn't read the columns of `{table}`: {error}"),
-                });
-            }
-        };
-        if found.is_empty() {
-            absent.push((*table).to_owned());
-            missing.extend(columns.iter().map(|column| format!("{table}.{column}")));
-            continue;
-        }
-        missing.extend(
-            columns
-                .iter()
-                .filter(|column| {
-                    !found
-                        .iter()
-                        .any(|found| found.name.eq_ignore_ascii_case(column))
-                })
-                .map(|column| format!("{table}.{column}")),
-        );
+        schema: check_tables(opened, wanted, "").await,
     }
-
-    source(if !absent.is_empty() {
-        SchemaCheck {
-            outcome: CheckOutcome::Fail,
-            detail: format!("These tables don't exist: {}.", absent.join(", ")),
-            missing,
-        }
-    } else if !missing.is_empty() {
-        SchemaCheck {
-            outcome: CheckOutcome::Fail,
-            detail: format!("{} of the columns Spinto reads are missing.", missing.len()),
-            missing,
-        }
-    } else {
-        SchemaCheck {
-            outcome: CheckOutcome::Pass,
-            missing,
-            detail: format!(
-                "Every column Spinto reads is present: {}.",
-                wanted
-                    .iter()
-                    .map(|(table, columns)| format!("{table} ({})", columns.len()))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
-    })
 }

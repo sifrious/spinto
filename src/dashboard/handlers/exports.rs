@@ -137,7 +137,10 @@ pub async fn run(
     if choice.includes("attempts") {
         match reader.attempt_tree(&detail.run.id).await {
             Ok(tree) => records.attempt_tree = tree,
-            Err(error) => choice.leave_out("attempts", observations_reason(&error)),
+            Err(error) => choice.leave_out(
+                "attempts",
+                reason(&ReadError::observations("the run's job attempts", &error)),
+            ),
         }
     }
     if payloads {
@@ -532,15 +535,6 @@ fn filter(key: &str, label: &str, value: &str, text: &str) -> ReportFilter {
 
 fn reason(error: &ReadError) -> String {
     format!("{}. {}", error.title, error.hint)
-}
-
-/// Why the attempt tree couldn't be read, without the driver's text: Spinto's own tables' error
-/// says so itself, and any other is the workflow store's.
-fn observations_reason(error: &laravel::Error) -> String {
-    match error.downcast_ref::<crate::observations::Unreadable>() {
-        Some(unreadable) => unreadable.to_string(),
-        None => reason(&ReadError::new("the attempt tree", error)),
-    }
 }
 
 /// A read that failed before there was anything to report: the error page says what failed, in
