@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { ExecutionGraph, GraphNode } from '../../../contracts/spinto';
 import { readAt, tree } from '../../traces/testing';
 import { completedRun, failedRun, waitingRun } from '../../workflows/testing/fixtures';
-import { attemptTreeSvg, chartPages, timelineChart, timelineSvg } from './ganttSvg';
-import { graphDescription, graphFits, graphSvg, graphWidth } from './graphSvg';
-import { imageName, svgSize } from './image';
+import { imageName, svgSize } from './download';
+import { chartPages, timelineChart } from './ganttSvg';
+import { graphDescription, graphDrawing, graphFits, graphWidth } from './graphSvg';
+import { attemptTreeImage, attemptTreePages, graphImage, imageFile, timelineImage, timelinePages } from './images';
+import { LIGHT_CSS, STANDALONE_PADDING, standaloneSvg } from './standalone';
 import { escapeXml, fit, svgDataUrl } from './svg';
 
-/** The image as an XML document, failing the test when it isn't one. */
+/** The markup as an XML document, failing the test when it isn't one. */
 function parse(svg: string): Document {
     const document = new DOMParser().parseFromString(svg, 'image/svg+xml');
 
@@ -17,18 +19,33 @@ function parse(svg: string): Document {
     return document;
 }
 
-/** Presentation attributes only: the pages' content security policy refuses inline styles, and a file has no stylesheet. */
-function expectStandalone(svg: string) {
+/**
+ * A drawing uses presentation attributes only: the pages' content security policy refuses inline styles, and the
+ * wrapper's stylesheet recolours it by matching those attributes.
+ */
+function expectDrawing(svg: string) {
     const document = parse(svg);
 
     expect(document.querySelectorAll('[style], [class], style, script, foreignObject, image')).toHaveLength(0);
-    expect(document.documentElement.getAttribute('xmlns')).toBe('http://www.w3.org/2000/svg');
-    expect(document.documentElement.getAttribute('role')).toBe('img');
-    expect(document.querySelector('title')?.textContent).toBeTruthy();
     // Every colour is one of the design tokens, written as hex.
     for (const colour of svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)) {
         expect(colour[1]).toMatch(/^(#[0-9a-f]{6}|none|url\(#[\w-]+\))$/);
     }
+
+    return document;
+}
+
+/** A file: the drawing inside, with its title, description, provenance and one stylesheet. */
+function expectFile(svg: string) {
+    const document = parse(svg);
+
+    expect(document.documentElement.getAttribute('xmlns')).toBe('http://www.w3.org/2000/svg');
+    expect(document.documentElement.getAttribute('role')).toBe('img');
+    expect(document.querySelector('title')?.textContent).toBeTruthy();
+    expect(document.querySelector('desc')?.textContent).toBeTruthy();
+    expect(JSON.parse(document.querySelector('metadata')?.textContent ?? '')).toEqual(expect.objectContaining({ view: expect.stringMatching(/^spinto\./) }));
+    expect(document.querySelectorAll('style')).toHaveLength(1);
+    expect(document.querySelectorAll('script, foreignObject, image, [class]')).toHaveLength(0);
 
     return document;
 }
@@ -52,10 +69,12 @@ function wideGraph(columns: number): ExecutionGraph {
 }
 
 describe('graph image', () => {
-    it('draws every node of the run from the page’s layout, as a standalone SVG', () => {
+    it('draws every node of the run from the page’s layout, and its file says what it shows', () => {
         const detail = completedRun();
-        const svg = graphSvg(detail.graph, detail.entries, 'success', { title: 'customers.onboard run: execution graph', subtitle: detail.run.id });
-        const document = expectStandalone(svg);
+        const image = graphImage(detail);
+        expectDrawing(image.markup);
+        const svg = imageFile(image);
+        const document = expectFile(svg);
         const text = [...document.querySelectorAll('text')].map((node) => node.textContent).join(' | ');
 
         expect(svgSize(svg).width).toBe(graphWidth(detail.graph));
@@ -66,20 +85,21 @@ describe('graph image', () => {
         // One connector per edge, each ending in the arrowhead.
         expect(document.querySelectorAll('path[marker-end]')).toHaveLength(detail.graph.edges.length);
         expect(document.querySelector('desc')?.textContent).toBe(graphDescription(detail.graph, detail.entries));
+        expect(JSON.parse(document.querySelector('metadata')!.textContent!)).toEqual({ view: 'spinto.graph@1', source: detail.run.id, readAt: detail.run.provenance.readAt });
     });
 
     it('is the same image for the same run', () => {
         const detail = failedRun();
 
-        expect(graphSvg(detail.graph, detail.entries, 'danger')).toBe(graphSvg(detail.graph, detail.entries, 'danger'));
+        expect(imageFile(graphImage(detail))).toBe(imageFile(graphImage(detail)));
     });
 
     it('escapes what the store holds and shortens what doesn’t fit', () => {
         const graph = wideGraph(1);
         graph.nodes[0]!.label = '<script>alert("x")</script> & a very long step name that cannot fit';
-        const svg = graphSvg(graph, [], 'neutral');
+        const svg = graphDrawing(graph, [], 'neutral');
 
-        expectStandalone(svg);
+        expectDrawing(svg);
         expect(svg).not.toContain('<script>');
         expect(escapeXml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&apos;&amp;&apos;&lt;/a&gt;');
         expect(fit('a very long step name that cannot fit', 100, 13)).toMatch(/…$/);
@@ -96,8 +116,9 @@ describe('graph image', () => {
 describe('timeline image', () => {
     it('puts every entry on one time axis with its status and duration', () => {
         const detail = completedRun();
-        const svg = timelineSvg(detail, Date.parse(detail.run.provenance.readAt), { title: 'Timeline' });
-        const text = [...expectStandalone(svg).querySelectorAll('text')].map((node) => node.textContent);
+        const image = timelineImage(detail, Date.parse(detail.run.provenance.readAt));
+        expectDrawing(image.markup);
+        const text = [...expectFile(imageFile(image)).querySelectorAll('text')].map((node) => node.textContent);
 
         for (const entry of detail.entries) expect(text).toContain(entry.name);
         expect(text).toContain('Run created');
@@ -108,8 +129,8 @@ describe('timeline image', () => {
         const detail = waitingRun();
         const now = Date.parse(detail.run.provenance.readAt);
 
-        expectStandalone(timelineSvg(detail, now, { title: 'Timeline' }));
-        expect(timelineSvg(detail, now, { title: 'Timeline' })).toBe(timelineSvg(detail, now, { title: 'Timeline' }));
+        expectDrawing(timelineImage(detail, now).markup);
+        expect(imageFile(timelineImage(detail, now))).toBe(imageFile(timelineImage(detail, now)));
     });
 
     it('splits a long chart into pages that each repeat the axis', () => {
@@ -120,17 +141,25 @@ describe('timeline image', () => {
 
         expect(pages).toHaveLength(Math.ceil(rows / 4));
         for (const page of pages) {
-            const document = expectStandalone(page);
+            const document = expectDrawing(page);
             // Untitled on paper: the report titles the section.
             expect([...document.querySelectorAll('text')].some((node) => node.textContent === 'Timeline')).toBe(false);
         }
+
+        const images = timelinePages(detail, Date.parse(detail.run.provenance.readAt));
+        expect(images.map((image) => image.meta.view)).toEqual(images.map(() => 'spinto.timeline@1'));
     });
 });
 
 describe('attempt tree image', () => {
     it('nests job attempts, advances and step tries', () => {
-        const svg = attemptTreeSvg(tree(), readAt, { title: 'Attempt tree' });
-        const text = [...expectStandalone(svg).querySelectorAll('text')].map((node) => node.textContent);
+        const run = completedRun().run;
+        const image = attemptTreeImage(tree(), run);
+        expectDrawing(image.markup);
+        const document = expectFile(imageFile(image));
+        const text = [...document.querySelectorAll('text')].map((node) => node.textContent);
+
+        expect(JSON.parse(document.querySelector('metadata')!.textContent!)).toEqual({ view: 'spinto.attempt-tree@1', source: run.id, readAt });
 
         expect(text).toContain('job attempt 1');
         expect(text).toContain('advance');
@@ -138,9 +167,31 @@ describe('attempt tree image', () => {
     });
 
     it('says when Spinto observed nothing, instead of drawing an empty axis', () => {
-        const svg = attemptTreeSvg(tree({ jobAttempts: [] }), readAt, { title: 'Attempt tree' });
+        const [page] = attemptTreePages(tree({ jobAttempts: [] }), completedRun().run);
 
-        expect(svg).toContain('Spinto has observed no job attempts for this run.');
+        expect(page!.markup).toContain('Spinto has observed no job attempts for this run.');
+    });
+});
+
+describe('the standalone file', () => {
+    const meta = { title: 'A <run>', description: 'What it shows & why', source: 'run-1', readAt: '2026-12-02T03:15:02Z', view: 'spinto.graph@1' };
+
+    it('pads the drawing, escapes the facts and drops what only the page could act on', () => {
+        const svg = standaloneSvg('<svg width="100" height="40"><rect role="button" tabindex="0" aria-pressed="true" width="10" height="10" fill="#ffffff"/></svg>', meta);
+        const document = expectFile(svg);
+
+        expect(svgSize(svg)).toEqual({ width: 100 + 2 * STANDALONE_PADDING, height: 40 + 2 * STANDALONE_PADDING });
+        expect(document.querySelector('title')?.textContent).toBe('A <run>');
+        expect(svg).not.toMatch(/role="button"|tabindex|aria-pressed/);
+        expect(() => standaloneSvg('<g/>', meta)).toThrow();
+    });
+
+    it('follows the reader’s dark setting, unless it is for paper', () => {
+        const drawing = '<svg width="10" height="10"><rect width="10" height="10" fill="#ffffff"/></svg>';
+
+        expect(standaloneSvg(drawing, meta)).toContain('@media (prefers-color-scheme: dark)');
+        expect(standaloneSvg(drawing, meta, { css: LIGHT_CSS })).not.toContain('prefers-color-scheme');
+        expect(standaloneSvg(drawing, meta, { css: LIGHT_CSS })).toContain(LIGHT_CSS);
     });
 });
 

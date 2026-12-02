@@ -285,7 +285,7 @@ async fn a_run_export_is_redacted_and_leaves_payloads_out_unless_asked() {
 
     // The printable page carries the same report.
     let page = app
-        .get(&format!(
+        .get(format!(
             "/spinto/reports/run/{RUN}?sections=entries,payloads"
         ))
         .header(ACCESS_HEADER, "allow")

@@ -2,8 +2,9 @@ import type { EntryKind, GraphNodeKind, Tone } from '../../../contracts/spinto';
 
 /*
  * What every exported image shares: the light theme's design tokens as hex (resources/css/app.css), the system font
- * stacks, escaping, and text that fits its box. An image is a standalone SVG document drawn with presentation
- * attributes only, no `style` and no class, so it looks the same in a file viewer, in an <img>, and on paper.
+ * stacks, escaping, and text that fits its box. A drawing uses presentation attributes only, no `style` and no class,
+ * so it looks the same in a file viewer, in an <img>, and on paper; `standaloneSvg` (./standalone.ts) wraps it as a
+ * file and decides whether it follows the reader's dark setting.
  */
 
 /** Zinc, the neutral scale. */
@@ -121,19 +122,12 @@ export function heading(x: number, { title, subtitle }: Heading, width: number):
     return text(x, 22, fit(title, width, 15), { size: 15, weight: 600 }) + (subtitle ? text(x, 40, fit(subtitle, width, 12), { size: 12, fill: zinc[500] }) : '');
 }
 
-/** A complete SVG document: its size, an accessible title and description, and its content on a white page. */
-export function svgDocument({ width, height, title, description, body }: { width: number; height: number; title: string; description?: string; body: string }): string {
+/** A drawing: the `<svg>` markup a builder returns, which `standaloneSvg` wraps as a file. */
+export function drawing(width: number, height: number, body: string): string {
     const w = Math.ceil(width);
     const h = Math.ceil(height);
 
-    return [
-        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-labelledby="spinto-title${description ? ' spinto-desc' : ''}">`,
-        `<title id="spinto-title">${escapeXml(title)}</title>`,
-        description ? `<desc id="spinto-desc">${escapeXml(description)}</desc>` : '',
-        `<rect width="${w}" height="${h}" fill="#ffffff"/>`,
-        body,
-        '</svg>',
-    ].join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }
 
 /**

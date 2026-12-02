@@ -8,7 +8,7 @@ import { entryState, kindLabel } from '../../workflows/status';
 import { groupTimeline, runSpan } from '../../workflows/timeline';
 import type { BarSegment } from '../DurationBar';
 import { type Span, placeSegment } from '../durationScale';
-import { HEADING_HEIGHT, type Heading, fit, heading, kindGlyph, statusWord, svgDocument, text, textWidth, toneDot, toneFill, zinc } from './svg';
+import { HEADING_HEIGHT, type Heading, drawing, fit, heading, kindGlyph, statusWord, text, textWidth, toneDot, toneFill, zinc } from './svg';
 
 /** One row of a time chart: what it is on the left, where its time went on the right. */
 export interface ChartRow {
@@ -30,46 +30,41 @@ export interface ChartRow {
     muted?: boolean;
 }
 
-const WIDTH = 960;
-const MARGIN = 16;
+/** The drawing's width: 960 pixels with the file's padding. */
+const WIDTH = 928;
 const LABEL_WIDTH = 300;
 const AXIS_HEIGHT = 28;
 const ROW_HEIGHT = 46;
 const INDENT = 16;
 const BAR_HEIGHT = 8;
 
-/**
- * Rows on one time axis as a standalone SVG document: labels, status and duration on the left, bars on the right
- * drawn as the page's `DurationBar` draws them (work solid, waiting light, scheduled dashed, nothing recorded
- * dotted), with offsets from the start of the span along the top. Without a span, the rows say why there are no bars.
- */
-export function chartSvg({
-    span,
-    rows,
-    title,
-    description,
-    empty,
-    headed = true,
-}: {
+/** A chart: rows on one time axis, what they show in words, and what it says when there are none. */
+export interface Chart {
     span: Span | null;
     rows: ChartRow[];
     title: Heading;
     description: string;
     empty: string;
-    /** Draws the title above the chart. A report, which titles its sections itself, leaves it off. */
-    headed?: boolean;
-}): string {
-    const top = (headed ? HEADING_HEIGHT : 0) + MARGIN;
-    const barLeft = MARGIN + LABEL_WIDTH + 24;
-    const barWidth = WIDTH - MARGIN - barLeft;
-    const height = top + AXIS_HEIGHT + Math.max(1, rows.length) * ROW_HEIGHT + MARGIN;
+}
+
+/**
+ * A chart as `<svg>` markup: labels, status and duration on the left, bars on the right drawn as the page's
+ * `DurationBar` draws them (work solid, waiting light, scheduled dashed, nothing recorded dotted), with offsets from
+ * the start of the span along the top. Without a span, the rows say why there are no bars. `headed` draws the title
+ * above it; a report, which titles its sections itself, leaves it off.
+ */
+export function chartDrawing({ span, rows, title, empty }: Chart, headed = true): string {
+    const top = headed ? HEADING_HEIGHT : 0;
+    const barLeft = LABEL_WIDTH + 24;
+    const barWidth = WIDTH - barLeft;
+    const height = top + AXIS_HEIGHT + Math.max(1, rows.length) * ROW_HEIGHT;
     const x = (at: string) => {
         const placed = placeSegment(span!, at, at);
 
         return barLeft + (placed.left / 100) * barWidth;
     };
 
-    const parts: string[] = headed ? [heading(MARGIN, title, WIDTH - MARGIN * 2)] : [];
+    const parts: string[] = headed ? [heading(0, title, WIDTH)] : [];
 
     if (span) {
         const total = Math.max(0, Date.parse(span.end) - Date.parse(span.start));
@@ -79,7 +74,7 @@ export function chartSvg({
             const label = tick === 0 ? '0' : formatDuration((total * tick) / 4);
 
             parts.push(
-                `<line x1="${tickX}" y1="${top + AXIS_HEIGHT - 6}" x2="${tickX}" y2="${height - MARGIN}" stroke="${zinc[100]}"/>`,
+                `<line x1="${tickX}" y1="${top + AXIS_HEIGHT - 6}" x2="${tickX}" y2="${height}" stroke="${zinc[100]}"/>`,
                 text(tickX, top + 12, label, {
                     size: 11,
                     fill: zinc[500],
@@ -98,11 +93,11 @@ export function chartSvg({
         );
     }
 
-    parts.push(`<line x1="${MARGIN}" y1="${top + AXIS_HEIGHT - 6}" x2="${WIDTH - MARGIN}" y2="${top + AXIS_HEIGHT - 6}" stroke="${zinc[200]}"/>`);
+    parts.push(`<line x1="0" y1="${top + AXIS_HEIGHT - 6}" x2="${WIDTH}" y2="${top + AXIS_HEIGHT - 6}" stroke="${zinc[200]}"/>`);
 
     rows.forEach((row, index) => {
         const rowTop = top + AXIS_HEIGHT + index * ROW_HEIGHT;
-        const left = MARGIN + row.depth * INDENT;
+        const left = row.depth * INDENT;
         const first = rowTop + 17;
         const second = rowTop + 34;
         const valueWidth = row.value ? textWidth(row.value, 12, true) + 10 : 0;
@@ -115,7 +110,7 @@ export function chartSvg({
         if (row.glyph) parts.push(kindGlyph(row.glyph, left, rowTop + 6, zinc[400]));
 
         parts.push(
-            text(titleLeft, first, fit(row.title, MARGIN + LABEL_WIDTH - titleLeft - valueWidth, row.muted ? 12 : 13), {
+            text(titleLeft, first, fit(row.title, LABEL_WIDTH - titleLeft - valueWidth, row.muted ? 12 : 13), {
                 size: row.muted ? 12 : 13,
                 weight: row.muted ? 400 : 500,
                 fill: row.muted ? zinc[600] : zinc[900],
@@ -125,7 +120,7 @@ export function chartSvg({
 
         if (row.value)
             parts.push(
-                text(MARGIN + LABEL_WIDTH, first, row.value, {
+                text(LABEL_WIDTH, first, row.value, {
                     size: 12,
                     mono: true,
                     fill: zinc[500],
@@ -136,14 +131,14 @@ export function chartSvg({
         let after = titleLeft;
 
         if (row.status) {
-            const word = statusWord(titleLeft, second, fit(row.status.label, LABEL_WIDTH - (titleLeft - MARGIN) - 10, 12), row.status.tone);
+            const word = statusWord(titleLeft, second, fit(row.status.label, LABEL_WIDTH - titleLeft - 10, 12), row.status.tone);
             parts.push(word.markup);
             after += word.width + 8;
         }
 
-        if (row.detail && after < MARGIN + LABEL_WIDTH - 24) {
+        if (row.detail && after < LABEL_WIDTH - 24) {
             parts.push(
-                text(after, second, fit(row.detail, MARGIN + LABEL_WIDTH - after, 12), {
+                text(after, second, fit(row.detail, LABEL_WIDTH - after, 12), {
                     size: 12,
                     fill: zinc[500],
                 }),
@@ -186,12 +181,12 @@ export function chartSvg({
             );
         }
 
-        parts.push(`<line x1="${MARGIN}" y1="${rowTop + ROW_HEIGHT - 0.5}" x2="${WIDTH - MARGIN}" y2="${rowTop + ROW_HEIGHT - 0.5}" stroke="${zinc[100]}"/>`);
+        parts.push(`<line x1="0" y1="${rowTop + ROW_HEIGHT - 0.5}" x2="${WIDTH}" y2="${rowTop + ROW_HEIGHT - 0.5}" stroke="${zinc[100]}"/>`);
     });
 
     if (rows.length === 0) {
         parts.push(
-            text(MARGIN, top + AXIS_HEIGHT + 26, empty, {
+            text(0, top + AXIS_HEIGHT + 26, empty, {
                 size: 12,
                 fill: zinc[500],
                 italic: true,
@@ -199,13 +194,7 @@ export function chartSvg({
         );
     }
 
-    return svgDocument({
-        width: WIDTH,
-        height,
-        title: title.title,
-        description,
-        body: parts.join(''),
-    });
+    return drawing(WIDTH, height, parts.join(''));
 }
 
 const utc = (at: string) => `${formatClock(at, { timeZone: 'UTC' })} UTC`;
@@ -308,8 +297,6 @@ export function attemptRows(tree: AttemptTree, readAt: string): { span: Span | n
     };
 }
 
-export type Chart = Parameters<typeof chartSvg>[0];
-
 /** The run's timeline as a chart, on the span the page uses: created until finished or read. */
 export function timelineChart(detail: RunDetail, now: number, title: Heading): Chart {
     const rows = timelineRows(detail, now);
@@ -338,33 +325,15 @@ export function attemptTreeChart(tree: AttemptTree, readAt: string, title: Headi
     };
 }
 
-/** The run's timeline as a standalone SVG document. */
-export function timelineSvg(detail: RunDetail, now: number, title: Heading): string {
-    return chartSvg(timelineChart(detail, now, title));
-}
-
-/** The attempt tree as a standalone SVG document. */
-export function attemptTreeSvg(tree: AttemptTree, readAt: string, title: Heading): string {
-    return chartSvg(attemptTreeChart(tree, readAt, title));
-}
-
 /**
- * A chart for paper: images of at most `size` rows each, every one with the axis, so a long chart breaks between
+ * A chart for paper: drawings of at most `size` rows each, every one with the axis, so a long chart breaks between
  * images instead of through a row. Untitled, because the report titles the section.
  */
 export function chartPages(chart: Chart, size = 16): string[] {
-    if (chart.rows.length <= size) return [chartSvg({ ...chart, headed: false })];
-
     const pages: string[] = [];
 
-    for (let first = 0; first < chart.rows.length; first += size) {
-        pages.push(
-            chartSvg({
-                ...chart,
-                rows: chart.rows.slice(first, first + size),
-                headed: false,
-            }),
-        );
+    for (let first = 0; first === 0 || first < chart.rows.length; first += size) {
+        pages.push(chartDrawing({ ...chart, rows: chart.rows.slice(first, first + size) }, false));
     }
 
     return pages;

@@ -6,12 +6,12 @@ import { EntryName } from '../../components/admin';
 import { ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';
 import { ReportLayout } from '../../components/export/ReportLayout';
 import { PAYLOADS } from '../../components/export/sections';
-import { StatusBadge, toneFor } from '../../components/ui';
+import { StatusBadge } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
-import { attemptTreeChart, attemptTreeSvg, chartPages, timelineChart, timelineSvg } from '../../components/visualization/export/ganttSvg';
-import { graphDescription, graphFits, graphSvg } from '../../components/visualization/export/graphSvg';
-import { svgDataUrl } from '../../components/visualization/export/svg';
+import { graphFits } from '../../components/visualization/export/graphSvg';
+import { type Image, attemptTreeImage, attemptTreePages, graphImage, imageUrl, timelineImage, timelinePages } from '../../components/visualization/export/images';
+import { LIGHT_CSS } from '../../components/visualization/export/standalone';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { PayloadInspector } from '../../components/workflows/inspector/PayloadInspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
@@ -41,13 +41,8 @@ export default function RunReport({ report }: RunReportProps) {
         );
 
     const { run } = detail;
-    const readAt = report.readAt;
-    const now = Date.parse(readAt);
-    const subject = run.id;
-    const runTone = toneFor(run.status);
-    const heading = { title: `${run.workflow} run`, subtitle: run.id };
-    const timeline = timelineChart(detail, now, heading);
-    const attempts = records.attemptTree ? attemptTreeChart(records.attemptTree, readAt, heading) : null;
+    const now = Date.parse(report.readAt);
+    const tree = records.attemptTree;
 
     return (
         <ReportDocument
@@ -64,30 +59,10 @@ export default function RunReport({ report }: RunReportProps) {
                     id="graph"
                     title="Execution graph"
                     description="What ran, in the order the store recorded it. Entries stacked in one column overlapped in time."
-                    aside={
-                        <ImageMenu
-                            what="graph"
-                            label="execution graph"
-                            subject={subject}
-                            readAt={readAt}
-                            svg={() =>
-                                graphSvg(detail.graph, detail.entries, runTone, {
-                                    ...heading,
-                                    title: `${heading.title}: execution graph`,
-                                })
-                            }
-                        />
-                    }
+                    aside={<ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />}
                 >
                     {graphFits(detail.graph, PAGE_WIDTH) ? (
-                        <Figure>
-                            <img
-                                src={svgDataUrl(graphSvg(detail.graph, detail.entries, runTone))}
-                                alt={graphDescription(detail.graph, detail.entries)}
-                                className="h-auto max-w-full"
-                                data-image="graph"
-                            />
-                        </Figure>
+                        <Images images={[graphImage(detail, false)]} what="graph" />
                     ) : (
                         <>
                             <Text size="sm" className="text-zinc-600" data-graph-list>
@@ -104,22 +79,9 @@ export default function RunReport({ report }: RunReportProps) {
                     id="timeline"
                     title="Timeline"
                     description="Every entry on one time axis from when the run was created. Solid is work, light is waiting, dashed is scheduled, dotted is a stretch with nothing recorded."
-                    aside={
-                        <ImageMenu
-                            what="timeline"
-                            label="timeline"
-                            subject={subject}
-                            readAt={readAt}
-                            svg={() =>
-                                timelineSvg(detail, now, {
-                                    ...heading,
-                                    title: `${heading.title}: timeline`,
-                                })
-                            }
-                        />
-                    }
+                    aside={<ImageMenu what="timeline" label="timeline" image={() => timelineImage(detail, now)} />}
                 >
-                    <Images pages={chartPages(timeline)} alt={timeline.description} what="timeline" />
+                    <Images images={timelinePages(detail, now)} what="timeline" />
                 </ReportSection>
             )}
 
@@ -135,30 +97,17 @@ export default function RunReport({ report }: RunReportProps) {
                 </ReportSection>
             )}
 
-            {records.attemptTree && attempts && (
+            {tree && (
                 <ReportSection
                     id="attempts"
                     title="Attempt tree"
                     description="Each job attempt that advanced the run, the advances it ran, and the step tries each advance ran, as Spinto observed them."
-                    aside={
-                        <ImageMenu
-                            what="attempts"
-                            label="attempt tree"
-                            subject={subject}
-                            readAt={readAt}
-                            svg={() =>
-                                attemptTreeSvg(records.attemptTree!, readAt, {
-                                    ...heading,
-                                    title: `${heading.title}: attempt tree`,
-                                })
-                            }
-                        />
-                    }
+                    aside={<ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(tree, run)} />}
                 >
-                    <Images pages={chartPages(attempts)} alt={attempts.description} what="attempts" />
-                    {records.attemptTree.gaps.length > 0 && (
+                    <Images images={attemptTreePages(tree, run)} what="attempts" />
+                    {tree.gaps.length > 0 && (
                         <ul className="list-disc space-y-1 ps-5 text-sm text-zinc-600">
-                            {records.attemptTree.gaps.map((gap) => (
+                            {tree.gaps.map((gap) => (
                                 <li key={gap}>{gap}</li>
                             ))}
                         </ul>
@@ -221,13 +170,13 @@ function Figure({ children }: { children: ReactNode }) {
     return <figure className="break-inside-avoid">{children}</figure>;
 }
 
-/** A chart's images, one per page of rows, each kept whole on paper. */
-function Images({ pages, alt, what }: { pages: string[]; alt: string; what: string }) {
+/** A visualization's images, one per page of rows, each kept whole on paper and always light, as the report is. */
+function Images({ images, what }: { images: Image[]; what: string }) {
     return (
         <div className="space-y-3">
-            {pages.map((svg, index) => (
+            {images.map((image, index) => (
                 <Figure key={index}>
-                    <img src={svgDataUrl(svg)} alt={pages.length > 1 ? `${alt} Part ${index + 1} of ${pages.length}.` : alt} className="h-auto w-full" data-image={what} />
+                    <img src={imageUrl(image, LIGHT_CSS)} alt={image.meta.description} className="h-auto max-w-full" data-image={what} />
                 </Figure>
             ))}
         </div>

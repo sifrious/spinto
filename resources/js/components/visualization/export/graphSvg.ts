@@ -2,10 +2,8 @@ import type { Entry, ExecutionGraph, Tone } from '../../../contracts/spinto';
 import { describeStatus, formatDuration } from '../../ui';
 import { entryState, formatTries, kindLabel } from '../../workflows/status';
 import { layoutGraph, readingOrder, type PlacedNode } from '../graphLayout';
-import { HEADING_HEIGHT, type Heading, fit, heading, kindGlyph, statusWord, svgDocument, text, textWidth, toneFill, toneText, zinc } from './svg';
-
-/** The margin around the graph's box. */
-const MARGIN = 16;
+import { HEADING_HEIGHT, type Heading, drawing, fit, heading, kindGlyph, statusWord, text, textWidth, toneFill, toneText, zinc } from './svg';
+import { STANDALONE_PADDING } from './standalone';
 
 /**
  * The smallest a graph may be scaled to fit a page and still be read: below it, its 13px labels print smaller than
@@ -13,9 +11,9 @@ const MARGIN = 16;
  */
 export const READABLE_SCALE = 0.62;
 
-/** The width the image of this graph draws at. */
+/** The width the image of this graph draws at, with the file's padding. */
 export function graphWidth(graph: ExecutionGraph): number {
-    return layoutGraph(graph).width + MARGIN * 2;
+    return Math.max(layoutGraph(graph).width, 240) + STANDALONE_PADDING * 2;
 }
 
 /** Whether the graph's image stays readable scaled down to `available` pixels wide. */
@@ -44,16 +42,16 @@ export function graphDescription(graph: ExecutionGraph, entries: Entry[]): strin
 }
 
 /**
- * The run's execution graph as a standalone SVG document, from the same layout the page draws (`layoutGraph`): node
- * cards with their status accent, kind, label, status word, tries and duration; connectors with arrowheads, dashed
- * into the frontier. Pure: the same graph always draws the same image.
+ * The run's execution graph as `<svg>` markup, from the same layout the page draws (`layoutGraph`): node cards with
+ * their status accent, kind, label, status word, tries and duration; connectors with arrowheads, dashed into the
+ * frontier. Pure: the same graph always draws the same markup. `standaloneSvg` makes it a file.
  */
-export function graphSvg(graph: ExecutionGraph, entries: Entry[], runTone: Tone, title?: Heading): string {
+export function graphDrawing(graph: ExecutionGraph, entries: Entry[], runTone: Tone, title?: Heading): string {
     const layout = layoutGraph(graph);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const top = (title ? HEADING_HEIGHT : 0) + MARGIN;
-    const width = Math.max(layout.width, 240) + MARGIN * 2;
-    const height = top + Math.max(layout.height, 64) + MARGIN;
+    const top = title ? HEADING_HEIGHT : 0;
+    const width = Math.max(layout.width, 240);
+    const height = top + Math.max(layout.height, 64);
 
     const edges = layout.edges
         .map((edge) =>
@@ -65,19 +63,13 @@ export function graphSvg(graph: ExecutionGraph, entries: Entry[], runTone: Tone,
     const nodes = layout.nodes.map((placed, index) => node(placed, byId.get(placed.node.id), runTone, index)).join('');
 
     const body = [
-        title ? heading(MARGIN, title, width - MARGIN * 2) : '',
+        title ? heading(0, title, width) : '',
         `<defs><marker id="spinto-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="${zinc[300]}"/></marker></defs>`,
-        `<rect x="${MARGIN - 0.5}" y="${top - 0.5}" width="${width - MARGIN * 2 + 1}" height="${height - top - MARGIN + 1}" rx="12" fill="${zinc[50]}" stroke="${zinc[200]}"/>`,
-        `<g transform="translate(${MARGIN} ${top})">${edges}${nodes}</g>`,
+        `<rect x="0.5" y="${top + 0.5}" width="${width - 1}" height="${height - top - 1}" rx="12" fill="${zinc[50]}" stroke="${zinc[200]}"/>`,
+        `<g transform="translate(0 ${top})">${edges}${nodes}</g>`,
     ].join('');
 
-    return svgDocument({
-        width,
-        height,
-        title: title?.title ?? 'Execution graph',
-        description: graphDescription(graph, entries),
-        body,
-    });
+    return drawing(width, height, body);
 }
 
 function node(placed: PlacedNode, entry: Entry | undefined, runTone: Tone, index: number): string {

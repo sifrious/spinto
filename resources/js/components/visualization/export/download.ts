@@ -1,8 +1,8 @@
 import { svgDataUrl } from './svg';
 
 /*
- * Saving an exported image. The SVG is the document the builders return; the PNG is that SVG drawn onto a canvas at
- * twice its size, in the browser, so no image library ships with Spinto.
+ * Saving an exported image. The SVG is the file `standaloneSvg` wraps; the PNG is that file, light, drawn onto a
+ * canvas at twice its size in the browser, so no image library ships with Spinto.
  */
 
 /** An image's file name: `spinto-graph-019ae0b2-20261202-031502.svg`, from what it shows and when Spinto read it. */

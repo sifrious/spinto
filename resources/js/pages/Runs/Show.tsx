@@ -11,8 +11,7 @@ import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../..
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
-import { attemptTreeSvg, timelineSvg } from '../../components/visualization/export/ganttSvg';
-import { graphSvg } from '../../components/visualization/export/graphSvg';
+import { attemptTreeImage, graphImage, timelineImage } from '../../components/visualization/export/images';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
@@ -155,13 +154,7 @@ function RunPage({
                                 </Text>
                             </div>
                             <div className="flex items-center gap-3">
-                                <ImageMenu
-                                    what="graph"
-                                    label="execution graph"
-                                    subject={detail.run.id}
-                                    readAt={detail.run.provenance.readAt}
-                                    svg={() => graphSvg(detail.graph, detail.entries, runTone, { title: `${detail.run.workflow} run: execution graph`, subtitle: detail.run.id })}
-                                />
+                                <ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />
                                 <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
                                     <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
                                         Graph
@@ -197,13 +190,7 @@ function RunPage({
                                     Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
                                 </Text>
                             </div>
-                            <ImageMenu
-                                what="timeline"
-                                label="timeline"
-                                subject={fresh.run.id}
-                                readAt={fresh.run.provenance.readAt}
-                                svg={() => timelineSvg(fresh, Date.now(), { title: `${fresh.run.workflow} run: timeline`, subtitle: fresh.run.id })}
-                            />
+                            <ImageMenu what="timeline" label="timeline" image={() => timelineImage(fresh, Date.now())} />
                         </div>
                         <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
                     </section>
@@ -221,15 +208,7 @@ function RunPage({
                                     </Text>
                                 </div>
                                 {attempts.state === 'ok' && attempts.value && (
-                                    <ImageMenu
-                                        what="attempts"
-                                        label="attempt tree"
-                                        subject={fresh.run.id}
-                                        readAt={attempts.value.provenance.readAt}
-                                        svg={() =>
-                                            attemptTreeSvg(attempts.value!, attempts.value!.provenance.readAt, { title: `${fresh.run.workflow} run: attempt tree`, subtitle: fresh.run.id })
-                                        }
-                                    />
+                                    <ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(attempts.value!, fresh.run)} />
                                 )}
                             </div>
                             {attempts.state === 'error' ? (
