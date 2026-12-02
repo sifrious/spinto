@@ -322,6 +322,25 @@ async fn a_driver_that_stops_answering_keeps_its_last_counts_marked_stale() {
 }
 
 #[laravel::test]
+async fn a_driver_that_stays_down_holds_up_one_read() {
+    let backend = Backend::new(&[("dead", Does::Stall)]);
+    let app = host(&backend);
+    app.scope(async || Queues::new().depths().await).await;
+    tokio::time::sleep(probes::FIRST_PAUSE).await;
+
+    // Its pause is over, so it's asked again, but nobody waits out its silence again.
+    let started = Instant::now();
+    let again = app.scope(async || Queues::new().depths().await).await;
+
+    assert_eq!(backend.asked(), 2);
+    assert!(started.elapsed() < Duration::from_secs(1));
+    assert_eq!(
+        state(depth(&again, "dead")),
+        (ProbeState::Unavailable, Some(ProbeReason::TimedOut))
+    );
+}
+
+#[laravel::test]
 async fn readers_at_the_same_time_share_one_question() {
     let backend = Backend::new(&[("slow", Does::AnswerAfter(Duration::from_millis(300), 9))]);
     let app = host(&backend);

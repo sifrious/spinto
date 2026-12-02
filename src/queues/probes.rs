@@ -40,6 +40,10 @@ pub const FIRST_PAUSE: Duration = Duration::from_secs(5);
 
 pub const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 
+/// How long a read waits for a driver whose last question failed. It's asked again all the same, and
+/// the next read has the answer, so a driver that stays down holds up one read and not one a minute.
+const PATIENCE_AFTER_A_FAILURE: Duration = Duration::from_millis(250);
+
 /// The most queues Spinto remembers answers for. An MCP client may name any queue. While this many
 /// are being asked at the same moment, another one isn't asked.
 const MAX_REMEMBERED: usize = 256;
@@ -149,7 +153,10 @@ pub(crate) async fn ask(probes: &Arc<Probes>, targets: &[QueueTarget]) -> Vec<As
         Instant::now() + Duration::from_secs(SIZES_TIMEOUT_SECONDS.unsigned_abs()) + GRACE;
 
     let asked = task::map(targets, MAX_ASKED_AT_ONCE, async |target| {
-        let left = deadline.saturating_duration_since(Instant::now());
+        let mut left = deadline.saturating_duration_since(Instant::now());
+        if probes.remembered(target).failure.is_some() {
+            left = left.min(PATIENCE_AFTER_A_FAILURE);
+        }
         let mut settled = !left.is_zero();
         if settled && let Some(question) = probes.question(target) {
             let left = i64::try_from(left.as_millis()).unwrap_or(0);

@@ -80,7 +80,23 @@ To keep a driver that's slow or down from being asked over and over:
 - Readers at the same time share one question. Two people with the queues page open don't double the calls.
 - An answer is reused for 1 second.
 - After a failure, Spinto leaves the driver alone for 5 seconds, then 10, 20 and 40, up to a minute. The next answer clears the pause.
+- A driver whose last question failed is asked again in the background. A read waits a quarter of a second for it, shows what Spinto has, and the next read has the answer.
 - One read asks at most 16 drivers at once, and the others as those finish.
+
+The budget for the queues page is 2.5 seconds for the first read after a driver stops answering, half a second while it stays down, and for the environment page nothing at all, because it asks no driver. These are the measurements it comes from, on one Mac with a development build and stand-ins for Redis and SQS that answer, refuse or never answer. They compare versions; they don't promise what your drivers do:
+
+| Connections | Never answering | Page | 0.1.0, p50 / p95 / p99 | Now, p50 / p95 / p99 |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | queues | 1.2 / 1.4 / 1.6 ms | 0.8 / 0.9 / 1.2 ms |
+| 5 | 0 | queues | 2.9 / 3.4 / 3.8 ms | 1.1 / 1.7 / 2.8 ms |
+| 10 | 0 | queues | 5.0 / 5.4 / 5.6 ms | 1.4 / 1.7 / 1.9 ms |
+| 5 | 3 | queues, first read | 7.17 / 7.17 / 7.17 s | 2.01 / 2.01 / 2.01 s |
+| 10 | 6 | queues, first read | 18.03 / 18.04 / 18.04 s | 2.02 / 2.04 / 2.04 s |
+| 5 | 3 | queues, read every 5 seconds for 2 minutes | 7.17 s each time | 7 ms / 0.26 s / 2.01 s |
+| 10 | 6 | queues, read every 5 seconds for 2 minutes | 18.03 s each time | 6 ms / 0.26 s / 2.03 s |
+| 10 | 6 | environment | 18.03 / 18.05 / 18.05 s | 2.1 / 5.5 / 5.5 ms |
+
+The rows with no driver down read back to back, so "now" mostly reuses an answer. A driver that answers in half a second was asked 210 times by 10 people reading 20 times each. The same reads now reach it twice.
 
 Spinto keeps the last answer for each connection and queue in the process's memory: at most 256 of them, one set per application, gone when it stops. Nothing is written to a table or a cache store, so two server processes each ask for themselves.
 
