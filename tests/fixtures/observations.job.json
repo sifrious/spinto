@@ -1,0 +1,134 @@
+{
+  "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+  "name": {
+    "state": "value",
+    "value": "laravel.workflow.advance.v1"
+  },
+  "queue": {
+    "state": "value",
+    "value": "default"
+  },
+  "attempts": [
+    {
+      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "attempt": 1,
+      "name": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "queue": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "outcome": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "finishedAt": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "durationMs": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "error": {
+        "state": "none"
+      },
+      "runs": [
+        "01a2353c-1da0-7407-9bb8-471bef8474fa"
+      ],
+      "trace": {
+        "state": "unsupported",
+        "reason": "Tracing isn't configured: the application exported no trace for this, so it has no trace ID."
+      },
+      "source": "observation"
+    },
+    {
+      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "attempt": 2,
+      "name": {
+        "state": "value",
+        "value": "laravel.workflow.advance.v1"
+      },
+      "queue": {
+        "state": "value",
+        "value": "default"
+      },
+      "outcome": {
+        "state": "value",
+        "value": "succeeded"
+      },
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:39.189016Z"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 20020
+      },
+      "error": {
+        "state": "none"
+      },
+      "runs": [
+        "01a2353c-1da0-7407-9bb8-471bef8474fa"
+      ],
+      "trace": {
+        "state": "unsupported",
+        "reason": "Tracing isn't configured: the application exported no trace for this, so it has no trace ID."
+      },
+      "source": "observation"
+    }
+  ],
+  "failed": {
+    "state": "none"
+  },
+  "runs": [
+    {
+      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "workflow": "customers.onboard",
+      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "jobAttempt": 1,
+      "advancedAt": {
+        "state": "unknown",
+        "reason": "The advance didn't end: its worker stopped first, or it is still running."
+      },
+      "advanceOutcome": {
+        "state": "unknown",
+        "reason": "The advance didn't end: its worker stopped first, or it is still running."
+      },
+      "jobOutcome": {
+        "state": "unknown",
+        "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
+      },
+      "source": "observation"
+    },
+    {
+      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "workflow": "customers.onboard",
+      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "jobAttempt": 2,
+      "advancedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:32:39.18604Z"
+      },
+      "advanceOutcome": {
+        "state": "value",
+        "value": "succeeded"
+      },
+      "jobOutcome": {
+        "state": "value",
+        "value": "succeeded"
+      },
+      "source": "observation"
+    }
+  ],
+  "provenance": {
+    "source": "observation",
+    "store": "spinto",
+    "connection": null,
+    "table": "spinto_observations",
+    "key": "subject=database:01a2353c-394a-7a05-904a-a80a55113dce",
+    "readAt": "2026-12-02T05:32:53.501861Z"
+  }
+}

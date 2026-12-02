@@ -127,6 +127,8 @@ npx @modelcontextprotocol/inspector --cli https://your-app.example.com/spinto/mc
 | [`inspect_workflow_step`](#inspect-workflow-step) | One step, sleep, wait or inbox value of a run. |
 | [`search_workflows`](#search-workflows) | Run IDs, workflow names, attribute values, wait tokens, step names and errors. |
 
+The observation tools, `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`, are described in [Observations](observations.md#reading-observations).
+
 Tool names have no `spinto_` prefix, because clients already namespace tools by the server's name, such as `mcp__spinto__inspect_workflow_run` in Claude Code.
 
 Every tool returns two things:
