@@ -6,7 +6,7 @@ import { EntryName } from '../../components/admin';
 import { ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';
 import { ReportLayout } from '../../components/export/ReportLayout';
 import { PAYLOADS } from '../../components/export/sections';
-import { LEFT_OUT, StatusBadge } from '../../components/ui';
+import { LEFT_OUT, StatusBadge, cn } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
 import { graphFits } from '../../components/visualization/export/graphSvg';
@@ -181,7 +181,14 @@ function asDetail(report: Report): RunDetail | null {
 function ImageFigure({ image, what }: { image: Image; what: string }) {
     return (
         <figure className="break-inside-avoid">
-            <img src={imageUrl(image, LIGHT_CSS)} alt={image.meta.description} className="h-auto max-w-full" data-image={what} />
+            {/* The graph, top to bottom, is narrower than the page: it sits in the middle. */}
+            <img
+                src={imageUrl(image, LIGHT_CSS)}
+                alt={image.meta.description}
+                width={image.width}
+                className={cn('h-auto max-w-full', what === 'graph' && 'mx-auto')}
+                data-image={what}
+            />
         </figure>
     );
 }

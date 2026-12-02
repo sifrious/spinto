@@ -61,27 +61,58 @@ export function graphDrawing(
 }
 
 /**
- * The graph for paper: top to bottom, in drawings about `budget` pixels tall that break between rows of entries, so a
- * long run continues on the next page instead of shrinking to fit one. The budget is a Letter page's 941 pixels inside
- * its margins, less the section's heading: a graph that fits one page is never cut. Untitled, because the report
- * titles the section.
+ * A Letter page inside its margins, in CSS pixels, for the printed graph: as wide as the report, `first` tall under the
+ * section's heading, and `height` tall on a page of its own.
  */
-export function graphPages(graph: ExecutionGraph, entries: Entry[], runTone: Tone, budget = 840): string[] {
-    const drawn = drawGraph(graph, entries, runTone, 'down');
-    const count = Math.max(1, Math.ceil(drawn.height / budget));
-    // Each page ends at the gap between rows nearest its share of the height.
-    const ends = Array.from({ length: count - 1 }, (_, page) =>
-        drawn.gaps.reduce((best, gap) => (Math.abs(gap - ((page + 1) * drawn.height) / count) < Math.abs(best - ((page + 1) * drawn.height) / count) ? gap : best), drawn.height),
-    );
-    const edges = [0, ...new Set(ends.filter((end) => end > 0 && end < drawn.height)), drawn.height].sort((a, b) => a - b);
+export const GRAPH_PAGE = { width: 700, first: 840, height: 900 };
 
-    return edges.slice(1).map((end, page) => {
-        const start = edges[page]!;
-        // The rows on this page, and the connectors that reach into it, cut off at its edges.
+/**
+ * The smallest a graph may be scaled to print on one page instead of two. Its 13px labels then print at about 7.3pt and
+ * its 12px status words at about 6.8pt.
+ */
+export const ONE_PAGE_SCALE = 0.75;
+
+/**
+ * The graph for paper: top to bottom, in drawings that break between rows of entries, so a long run continues on the
+ * next page instead of shrinking to fit one, and the width each prints at as a file. A graph that fits one page at
+ * `ONE_PAGE_SCALE` or more prints whole on it. Otherwise each page takes as many rows as fit, and the last keeps at least
+ * three. Untitled, because the report titles the section.
+ */
+export function graphPages(graph: ExecutionGraph, entries: Entry[], runTone: Tone, page = GRAPH_PAGE): { drawings: string[]; width: number } {
+    const drawn = drawGraph(graph, entries, runTone, 'down');
+    // The rows from `start` to `end`, and the connectors that reach into them, cut off at those edges.
+    const sheet = (start: number, end: number) => {
         const parts = drawn.parts.filter((part) => (part.node ? part.top >= start && part.top < end : part.bottom > start && part.top < end));
 
         return drawing(drawn.width, end - start, panel(drawn.width, end - start, 0, `<g transform="translate(0 ${-start})">${parts.map((part) => part.markup).join('')}</g>`));
-    });
+    };
+    // The file adds its padding all round. Wider than the page, it prints narrower, and its rows shorter.
+    const padding = 2 * STANDALONE_PADDING;
+    const fit = Math.min(1, page.width / (drawn.width + padding));
+    const whole = Math.min(fit, page.first / (drawn.height + padding));
+
+    if (whole >= ONE_PAGE_SCALE) return { drawings: [sheet(0, drawn.height)], width: Math.floor((drawn.width + padding) * whole) };
+
+    const ends: number[] = [];
+    let start = 0;
+    const room = () => (ends.length === 0 ? page.first : page.height) / fit - padding;
+
+    while (drawn.height - start > room()) {
+        // The last gap between rows that fits, or the next one when a single row is taller than the page.
+        const end = drawn.gaps.filter((gap) => gap > start && gap <= start + room()).at(-1) ?? drawn.gaps.find((gap) => gap > start);
+
+        if (end === undefined) break;
+        ends.push(end);
+        start = end;
+    }
+
+    // The last page keeps at least three rows, taken from the page before it.
+    const three = drawn.gaps.at(-3);
+    if (ends.length > 0 && three !== undefined && three < ends.at(-1)! && three > (ends.at(-2) ?? 0)) ends[ends.length - 1] = three;
+
+    const edges = [0, ...ends, drawn.height];
+
+    return { drawings: edges.slice(1).map((end, index) => sheet(edges[index]!, end)), width: Math.floor((drawn.width + padding) * fit) };
 }
 
 /** The graph's panel: its arrowhead, a rounded background and border, and the drawing on it from `top`. */

@@ -15,6 +15,8 @@ import { svgDataUrl } from './svg';
 export interface Image {
     markup: string;
     meta: ExportMeta;
+    /** The width it prints at as a file, in CSS pixels, when the report sizes it to fit a page. */
+    width?: number;
 }
 
 type Run = Pick<RunDetail['run'], 'id' | 'workflow' | 'status'>;
@@ -43,12 +45,13 @@ export function graphImage(detail: GraphDetail, direction: GraphDirection = 'acr
 
 /** The graph for paper: top to bottom, one untitled image per page of rows, each saying which part it is. */
 export function graphPages(detail: GraphDetail): Image[] {
-    const drawings = graphPageDrawings(detail.graph, detail.entries, toneFor(detail.run.status));
+    const { drawings, width } = graphPageDrawings(detail.graph, detail.entries, toneFor(detail.run.status));
     const meta = graphMeta(detail);
 
     return drawings.map((markup, index) => ({
         markup,
         meta: drawings.length > 1 ? { ...meta, description: `${meta.description} Part ${index + 1} of ${drawings.length}.` } : meta,
+        width,
     }));
 }
 

@@ -52,6 +52,9 @@ function expectFile(svg: string) {
     return document;
 }
 
+/** A page no graph fills. */
+const huge = { width: 700, first: 100_000, height: 100_000 };
+
 function wideGraph(columns: number): ExecutionGraph {
     const nodes: GraphNode[] = Array.from({ length: columns }, (_, column) => ({
         id: `step:${column}`,
@@ -125,16 +128,45 @@ describe('graph image', () => {
         expect(graphFits(completedRun().graph, 700, 'down')).toBe(true);
     });
 
-    it('prints a long graph top to bottom over pages that break between rows', () => {
+    it('prints a long graph top to bottom over pages that each take as many rows as fit', () => {
+        const page = { width: 700, first: 400, height: 500 };
+        // How tall each drawing prints as a file, with its padding, at the width the report gives it.
+        const printed = ({ drawings, width }: ReturnType<typeof graphPageDrawings>) =>
+            drawings.map((drawn) => ((svgSize(drawn).height + 2 * STANDALONE_PADDING) * width) / (svgSize(drawn).width + 2 * STANDALONE_PADDING));
+        // One row more, one row taller: a chain of steps draws a row per step.
+        const pitch =
+            svgSize(graphPageDrawings(wideGraph(3), [], 'success', huge).drawings[0]!).height - svgSize(graphPageDrawings(wideGraph(2), [], 'success', huge).drawings[0]!).height;
+
+        for (const steps of [6, 9, 14, 20]) {
+            const graph = wideGraph(steps);
+            const pages = graphPageDrawings(graph, [], 'success', page);
+            const words = pages.drawings.map((drawn) => [...expectDrawing(drawn).querySelectorAll('text')].map((node) => node.textContent));
+            const heights = printed(pages);
+
+            expect(pages.drawings.length, `${steps} steps`).toBeGreaterThan(1);
+            // Every entry is on exactly one page, whole.
+            for (const node of graph.nodes) expect(words.filter((text) => text.includes(node.label))).toHaveLength(1);
+            // Each page fits, and takes as many rows as fit, but the one that gives rows to the last.
+            heights.forEach((height, index) => expect(height).toBeLessThanOrEqual(index === 0 ? page.first : page.height));
+            heights.slice(0, -2).forEach((height, index) => expect(height).toBeGreaterThan((index === 0 ? page.first : page.height) - pitch));
+            // The last page keeps at least three rows: its steps and the run's end.
+            expect(words.at(-1)!.filter((text) => /^step \d+$/.test(text ?? '')).length + 1, `${steps} steps`).toBeGreaterThanOrEqual(3);
+        }
+    });
+
+    it('prints a graph that fits one page at three quarters of its size whole', () => {
         const graph = wideGraph(14);
-        const pages = graphPageDrawings(graph, [], 'success', 400);
-        const words = pages.map((page) => [...expectDrawing(page).querySelectorAll('text')].map((node) => node.textContent).join(' | '));
+        const full = graphPageDrawings(graph, [], 'success', huge);
+        const height = svgSize(full.drawings[0]!).height + 2 * STANDALONE_PADDING;
+        const whole = graphPageDrawings(graph, [], 'success', { width: 700, first: height * 0.8, height: height * 0.8 });
 
-        expect(pages.length).toBeGreaterThan(1);
-        for (const page of pages) expect(svgSize(page).height).toBeLessThanOrEqual(400 * 1.5);
-        // Every entry is on exactly one page, whole.
-        for (const node of graph.nodes) expect(words.filter((text) => text.split(' | ').includes(node.label))).toHaveLength(1);
+        expect(whole.drawings).toEqual(full.drawings);
+        // The report prints it at 80% of its size, which fits the page.
+        expect(whole.width).toBe(Math.floor(full.width * 0.8));
+        expect(graphPageDrawings(graph, [], 'success', { width: 700, first: height * 0.7, height: height * 0.7 }).drawings.length).toBeGreaterThan(1);
+    });
 
+    it('prints a completed run’s graph as images of the same view', () => {
         const detail = completedRun();
         const images = graphPages(detail);
         expect(images.map((image) => image.meta.view)).toEqual(images.map(() => 'spinto.graph@1'));
