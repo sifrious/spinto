@@ -10,13 +10,16 @@ A dashboard for [Laravel for Rust](https://laravel.com/rust/docs) durable workfl
 
 - **Workflow runs**: each run's steps, sleeps and waits in the order the runtime reached them, what a waiting run waits for and when it wakes, and each step's tries, output and last error, redacted.
 - **Queues**: each queue's depth, failed jobs with their redacted payloads, and batches with their jobs.
-- **Expected behaviors**: checks your application declares, such as "the welcome pack builds within 10 seconds", shown beside each run's status and never changing it.
+- **Workers and job history**: which `queue:work` processes are checking in, every job attempt Spinto observed, and each run's attempt tree (job attempt, advance, step try), linked to your trace viewer.
+- **Expected behaviors**: checks your application declares, such as "the welcome pack builds within 10 seconds", shown beside each run's status and never changing it, and across each workflow's recent runs.
 - **Your deployment's capabilities**: what this store, these queue drivers and this platform can report, and why anything they can't is missing.
 - **An MCP server**, so an agent can ask the same questions and get the same redacted records.
 
 ## What it reads
 
 Spinto reads the tables your application already writes: the workflow store's (`workflow_runs`, `workflow_steps`, `workflow_waits`, `workflow_resumes`, `workflow_attributes`), `failed_jobs`, `job_batches` and `job_batch_jobs`. It never writes to them, and it never guesses: a value the runtime doesn't record is shown as unsupported, not as zero.
+
+The runtime forgets earlier tries and keeps no job history or list of workers, so Spinto records those itself, in two tables of its own, through the runtime's public events and spans. See [Observations](docs/observations.md).
 
 On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the managed queues' failed jobs, logs and scaling. See [Deployment](docs/deployment.md).
 
@@ -25,6 +28,7 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 - [Installation](docs/installation.md)
 - [Deployment](docs/deployment.md): self-hosted workers and Laravel Cloud
 - [Queues](docs/queues.md)
+- [Observations](docs/observations.md): job history, workers and traces
 - [Expected behaviors](docs/checks.md)
 - [MCP server](docs/mcp.md)
 - [Security](docs/security.md)
@@ -35,9 +39,11 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 
 ## Repository layout
 
-- `src/`: the `spinto` crate, with its service provider, contracts (`spinto.v1`), the workflow and queue readers, expected behaviors, the dashboard's routes and the MCP server.
+- `src/`: the `spinto` crate, with its service provider, contracts (`spinto.v1`), the workflow and queue readers, the observer, expected behaviors, the dashboard's routes and the MCP server.
+- `database/migrations/`: the observer's two tables.
 - `resources/js/`: the React, Inertia and Flux frontend, built into `dist/` and embedded in the crate.
 - `examples/onboarding/`: a Laravel for Rust application with a real customer-onboarding workflow and a batch import to run Spinto against.
+- `scripts/demo/launch.sh`: fills a database with every state Spinto shows and serves the dashboard.
 - `scripts/verify/`: local verification scripts, such as killing a real worker mid-step.
 
 ## Developing

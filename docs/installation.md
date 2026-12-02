@@ -43,6 +43,12 @@ Application::configure()
     })
 ```
 
+Then run your application's migrations. Spinto registers two tables of its own, for the job attempts and worker check-ins it records (see [Observations](observations.md)):
+
+```shell
+cargo run -- migrate
+```
+
 Spinto's pages are now at `/spinto`, for the people `SpintoAccess` lets in.
 
 <a name="letting-people-in"></a>
@@ -86,6 +92,8 @@ Spinto reads its settings from the environment:
 | `SPINTO_POLL_SECONDS` | `5` | How often open pages re-read the store |
 | `SPINTO_MCP_TOKEN` | none | Turns on the HTTP [MCP endpoint](mcp.md) for agents holding this token |
 | `SPINTO_CLOUD_URL` | none | Your environment's page in Laravel Cloud, for [links to Cloud](deployment.md#cloud-url) |
+| `SPINTO_TRACE_URL` | none | Your trace viewer's page for one trace, with `{trace_id}` where the ID goes, for [trace links](observations.md#traces) |
+| `SPINTO_RETENTION_DAYS` | `7` | How many days of job attempts and worker check-ins Spinto keeps |
 
 Spinto refuses to boot with a setting it can't follow, such as an unknown payload policy, a path without a leading `/`, or a Cloud URL that isn't `https`, and says which one. It warns when the MCP token is short enough to guess.
 
