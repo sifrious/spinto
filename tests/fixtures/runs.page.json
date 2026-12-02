@@ -1,0 +1,274 @@
+{
+  "items": [
+    {
+      "id": "01a234e7-5532-7ef8-b22c-9e163ea28261",
+      "workflow": "customers.onboard",
+      "status": "cancelled",
+      "statusRaw": "cancelled",
+      "activity": "finished",
+      "queue": "database:default",
+      "createdAt": "2026-12-02T03:58:25.586757Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:58:25.97375Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "lastActivityAt": "2026-12-02T03:58:25.97375Z",
+      "durationMs": 386,
+      "durationIsFinal": true,
+      "currentEntry": {
+        "state": "value",
+        "value": {
+          "id": "wait:customers.5.approval",
+          "index": 4,
+          "kind": "wait",
+          "name": "customers.5.approval",
+          "status": "pending"
+        }
+      },
+      "tries": {
+        "state": "none"
+      },
+      "failure": {
+        "state": "value",
+        "value": {
+          "message": "the customer closed their account",
+          "firstLine": "the customer closed their account"
+        }
+      },
+      "attributes": {
+        "customer": "5",
+        "phase": "awaiting-approval",
+        "plan": "team"
+      },
+      "waitingFor": [
+        "customers.5.approval"
+      ],
+      "purged": false,
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_runs",
+        "key": "id=01a234e7-5532-7ef8-b22c-9e163ea28261",
+        "readAt": "2026-12-02T03:59:36.496068Z"
+      }
+    },
+    {
+      "id": "01a234e7-5517-768e-b57f-48af6de2ce56",
+      "workflow": "customers.onboard",
+      "status": "completed",
+      "statusRaw": "completed",
+      "activity": "finished",
+      "queue": "database:default",
+      "createdAt": "2026-12-02T03:58:25.559258Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:58:26.703169Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "lastActivityAt": "2026-12-02T03:58:26.703169Z",
+      "durationMs": 1143,
+      "durationIsFinal": true,
+      "currentEntry": {
+        "state": "value",
+        "value": {
+          "id": "step:notify rejection",
+          "index": 5,
+          "kind": "step",
+          "name": "notify rejection",
+          "status": "completed"
+        }
+      },
+      "tries": {
+        "state": "value",
+        "value": 1
+      },
+      "failure": {
+        "state": "none"
+      },
+      "attributes": {
+        "customer": "4",
+        "phase": "awaiting-approval",
+        "plan": "team"
+      },
+      "waitingFor": [],
+      "purged": false,
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_runs",
+        "key": "id=01a234e7-5517-768e-b57f-48af6de2ce56",
+        "readAt": "2026-12-02T03:59:36.496068Z"
+      }
+    },
+    {
+      "id": "01a234e7-54fb-7384-9989-a4b2b40ac0f0",
+      "workflow": "customers.onboard",
+      "status": "waiting",
+      "statusRaw": "waiting",
+      "activity": "awaitingResume",
+      "queue": "database:default",
+      "createdAt": "2026-12-02T03:58:25.531134Z",
+      "finishedAt": {
+        "state": "notYet"
+      },
+      "wakeAt": {
+        "state": "value",
+        "value": "2026-12-09T03:58:25.67658Z"
+      },
+      "lastActivityAt": "2026-12-02T03:58:25.67658Z",
+      "durationMs": 70964,
+      "durationIsFinal": false,
+      "currentEntry": {
+        "state": "value",
+        "value": {
+          "id": "wait:customers.3.approval",
+          "index": 4,
+          "kind": "wait",
+          "name": "customers.3.approval",
+          "status": "pending"
+        }
+      },
+      "tries": {
+        "state": "none"
+      },
+      "failure": {
+        "state": "notYet"
+      },
+      "attributes": {
+        "customer": "3",
+        "phase": "awaiting-approval",
+        "plan": "team"
+      },
+      "waitingFor": [
+        "customers.3.approval"
+      ],
+      "purged": false,
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_runs",
+        "key": "id=01a234e7-54fb-7384-9989-a4b2b40ac0f0",
+        "readAt": "2026-12-02T03:59:36.496068Z"
+      }
+    },
+    {
+      "id": "01a234e7-54df-79f7-b1b1-62340b4258e9",
+      "workflow": "customers.onboard",
+      "status": "failed",
+      "statusRaw": "failed",
+      "activity": "finished",
+      "queue": "database:default",
+      "createdAt": "2026-12-02T03:58:25.503601Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:59:36.094546Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "lastActivityAt": "2026-12-02T03:59:36.094546Z",
+      "durationMs": 70590,
+      "durationIsFinal": true,
+      "currentEntry": {
+        "state": "value",
+        "value": {
+          "id": "step:validate customer",
+          "index": 0,
+          "kind": "step",
+          "name": "validate customer",
+          "status": "failed"
+        }
+      },
+      "tries": {
+        "state": "value",
+        "value": 3
+      },
+      "failure": {
+        "state": "value",
+        "value": {
+          "message": "the step `validate customer` failed: No query results for model `Customer` with the key `2`.",
+          "firstLine": "the step `validate customer` failed: No query results for model `Customer` with the key `2`."
+        }
+      },
+      "attributes": {
+        "customer": "2",
+        "plan": "team"
+      },
+      "waitingFor": [],
+      "purged": false,
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_runs",
+        "key": "id=01a234e7-54df-79f7-b1b1-62340b4258e9",
+        "readAt": "2026-12-02T03:59:36.496068Z"
+      }
+    },
+    {
+      "id": "01a234e7-54c4-7cff-a642-8db30aea053d",
+      "workflow": "customers.onboard",
+      "status": "completed",
+      "statusRaw": "completed",
+      "activity": "finished",
+      "queue": "database:default",
+      "createdAt": "2026-12-02T03:58:25.476053Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:58:54.890699Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "lastActivityAt": "2026-12-02T03:58:54.890699Z",
+      "durationMs": 29414,
+      "durationIsFinal": true,
+      "currentEntry": {
+        "state": "value",
+        "value": {
+          "id": "step:send welcome email",
+          "index": 8,
+          "kind": "step",
+          "name": "send welcome email",
+          "status": "completed"
+        }
+      },
+      "tries": {
+        "state": "value",
+        "value": 1
+      },
+      "failure": {
+        "state": "none"
+      },
+      "attributes": {
+        "customer": "1",
+        "phase": "onboarded",
+        "plan": "team"
+      },
+      "waitingFor": [],
+      "purged": false,
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_runs",
+        "key": "id=01a234e7-54c4-7cff-a642-8db30aea053d",
+        "readAt": "2026-12-02T03:59:36.496068Z"
+      }
+    }
+  ],
+  "perPage": 25,
+  "nextCursor": null,
+  "total": {
+    "state": "value",
+    "value": 5
+  }
+}

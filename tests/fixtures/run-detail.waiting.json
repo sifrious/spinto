@@ -1,29 +1,29 @@
 {
   "run": {
-    "id": "01a234c6-0670-7a62-b64a-d93e2f78be9c",
+    "id": "01a234e7-54fb-7384-9989-a4b2b40ac0f0",
     "workflow": "customers.onboard",
     "status": "waiting",
     "statusRaw": "waiting",
     "activity": "awaitingResume",
     "queue": "database:default",
-    "createdAt": "2026-12-02T03:22:02.736504Z",
+    "createdAt": "2026-12-02T03:58:25.531134Z",
     "finishedAt": {
       "state": "notYet"
     },
     "wakeAt": {
       "state": "value",
-      "value": "2026-12-09T03:22:09.379929Z"
+      "value": "2026-12-09T03:58:25.67658Z"
     },
-    "lastActivityAt": "2026-12-02T03:22:09.379929Z",
-    "durationMs": 6643,
+    "lastActivityAt": "2026-12-02T03:58:25.67658Z",
+    "durationMs": 70767,
     "durationIsFinal": false,
     "currentEntry": {
       "state": "value",
       "value": {
-        "id": "wait:customers.1.approval",
+        "id": "wait:customers.3.approval",
         "index": 4,
         "kind": "wait",
-        "name": "customers.1.approval",
+        "name": "customers.3.approval",
         "status": "pending"
       }
     },
@@ -31,47 +31,47 @@
       "state": "none"
     },
     "failure": {
-      "state": "none"
+      "state": "notYet"
     },
     "attributes": {
-      "customer": "1",
+      "customer": "3",
       "phase": "awaiting-approval",
       "plan": "team"
     },
     "waitingFor": [
-      "customers.1.approval"
+      "customers.3.approval"
     ],
     "purged": false,
     "provenance": {
-      "source": "fixture",
+      "source": "workflowStore",
       "store": "database",
       "connection": null,
       "table": "workflow_runs",
-      "key": "id=01a234c6-0670-7a62-b64a-d93e2f78be9c",
-      "readAt": "2026-12-02T03:32:50.402347Z"
+      "key": "id=01a234e7-54fb-7384-9989-a4b2b40ac0f0",
+      "readAt": "2026-12-02T03:59:36.299046Z"
     }
   },
   "input": {
     "state": "value",
     "value": {
       "json": {
-        "customer_id": 1,
-        "provisioning_failures": 2,
-        "welcome_pack_seconds": 20,
+        "customer_id": 3,
+        "provisioning_failures": 0,
+        "welcome_pack_seconds": 1,
         "billing_token": "[redacted]"
       },
       "redactedPaths": [
         "/billing_token"
       ],
       "truncated": false,
-      "bytes": 110
+      "bytes": 109
     }
   },
   "output": {
     "state": "notYet"
   },
   "error": {
-    "state": "none"
+    "state": "notYet"
   },
   "contextKeys": {
     "state": "value",
@@ -87,10 +87,10 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T03:22:09.361404Z",
+      "startedAt": "2026-12-02T03:58:25.664099Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:22:09.36446Z"
+        "value": "2026-12-02T03:58:25.665583Z"
       },
       "wakeAt": {
         "state": "none"
@@ -99,10 +99,10 @@
       "output": {
         "state": "value",
         "value": {
-          "json": "odessa.altenwerth@example.org",
+          "json": "jermaine.collins@example.org",
           "redactedPaths": [],
           "truncated": false,
-          "bytes": 31
+          "bytes": 30
         }
       },
       "error": {
@@ -110,7 +110,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 3
+        "value": 1
       },
       "attempts": [
         {
@@ -121,21 +121,21 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T03:22:09.36446Z"
+            "value": "2026-12-02T03:58:25.665583Z"
           },
           "retryAt": {
             "state": "none"
           },
-          "source": "fixture"
+          "source": "workflowStore"
         }
       ],
       "provenance": {
-        "source": "fixture",
+        "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "id=1",
-        "readAt": "2026-12-02T03:32:50.402347Z"
+        "key": "run_id=01a234e7-54fb-7384-9989-a4b2b40ac0f0, kind=step, name=validate customer",
+        "readAt": "2026-12-02T03:59:36.299046Z"
       }
     },
     {
@@ -147,10 +147,10 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T03:22:09.366236Z",
+      "startedAt": "2026-12-02T03:58:25.666251Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:22:09.36667Z"
+        "value": "2026-12-02T03:58:25.666815Z"
       },
       "wakeAt": {
         "state": "none"
@@ -160,7 +160,7 @@
         "state": "value",
         "value": {
           "json": {
-            "account_id": "acct_000001",
+            "account_id": "acct_000003",
             "api_key": "[redacted]"
           },
           "redactedPaths": [
@@ -186,21 +186,21 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T03:22:09.36667Z"
+            "value": "2026-12-02T03:58:25.666815Z"
           },
           "retryAt": {
             "state": "none"
           },
-          "source": "fixture"
+          "source": "workflowStore"
         }
       ],
       "provenance": {
-        "source": "fixture",
+        "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "id=2",
-        "readAt": "2026-12-02T03:32:50.402347Z"
+        "key": "run_id=01a234e7-54fb-7384-9989-a4b2b40ac0f0, kind=step, name=create account",
+        "readAt": "2026-12-02T03:59:36.299046Z"
       }
     },
     {
@@ -212,10 +212,10 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T03:22:09.367575Z",
+      "startedAt": "2026-12-02T03:58:25.667642Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:22:09.36875Z"
+        "value": "2026-12-02T03:58:25.668251Z"
       },
       "wakeAt": {
         "state": "none"
@@ -235,7 +235,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 1
+        "value": 0
       },
       "attempts": [
         {
@@ -246,21 +246,21 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T03:22:09.36875Z"
+            "value": "2026-12-02T03:58:25.668251Z"
           },
           "retryAt": {
             "state": "none"
           },
-          "source": "fixture"
+          "source": "workflowStore"
         }
       ],
       "provenance": {
-        "source": "fixture",
+        "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "id=3",
-        "readAt": "2026-12-02T03:32:50.402347Z"
+        "key": "run_id=01a234e7-54fb-7384-9989-a4b2b40ac0f0, kind=step, name=create billing profile",
+        "readAt": "2026-12-02T03:59:36.299046Z"
       }
     },
     {
@@ -272,10 +272,10 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T03:22:09.367663Z",
+      "startedAt": "2026-12-02T03:58:25.667689Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:22:09.37683Z"
+        "value": "2026-12-02T03:58:25.674544Z"
       },
       "wakeAt": {
         "state": "none"
@@ -295,7 +295,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 9
+        "value": 6
       },
       "attempts": [
         {
@@ -306,43 +306,43 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T03:22:09.37683Z"
+            "value": "2026-12-02T03:58:25.674544Z"
           },
           "retryAt": {
             "state": "none"
           },
-          "source": "fixture"
+          "source": "workflowStore"
         }
       ],
       "provenance": {
-        "source": "fixture",
+        "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "id=4",
-        "readAt": "2026-12-02T03:32:50.402347Z"
+        "key": "run_id=01a234e7-54fb-7384-9989-a4b2b40ac0f0, kind=step, name=reserve subdomain",
+        "readAt": "2026-12-02T03:59:36.299046Z"
       }
     },
     {
-      "id": "wait:customers.1.approval",
+      "id": "wait:customers.3.approval",
       "index": 4,
       "kind": "wait",
       "kindRaw": "wait",
-      "name": "customers.1.approval",
+      "name": "customers.3.approval",
       "status": "pending",
       "statusRaw": "pending",
       "tries": 0,
-      "startedAt": "2026-12-02T03:22:09.379929Z",
+      "startedAt": "2026-12-02T03:58:25.67658Z",
       "finishedAt": {
         "state": "notYet"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-09T03:22:09.379929Z"
+        "value": "2026-12-09T03:58:25.67658Z"
       },
       "timedOut": false,
       "output": {
-        "state": "none"
+        "state": "notYet"
       },
       "error": {
         "state": "none"
@@ -352,116 +352,155 @@
       },
       "attempts": [],
       "provenance": {
-        "source": "fixture",
+        "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "id=5",
-        "readAt": "2026-12-02T03:32:50.402347Z"
+        "key": "run_id=01a234e7-54fb-7384-9989-a4b2b40ac0f0, kind=wait, name=customers.3.approval",
+        "readAt": "2026-12-02T03:59:36.299046Z"
       }
     }
   ],
-  "waits": [],
+  "waits": [
+    {
+      "token": "customers.3.approval",
+      "kind": "wait",
+      "entryId": {
+        "state": "value",
+        "value": "wait:customers.3.approval"
+      },
+      "state": "waiting",
+      "since": {
+        "state": "value",
+        "value": "2026-12-02T03:58:25.67658Z"
+      },
+      "timeoutAt": {
+        "state": "value",
+        "value": "2026-12-09T03:58:25.67658Z"
+      },
+      "resumedAt": {
+        "state": "notYet"
+      },
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_waits",
+        "key": "token=customers.3.approval",
+        "readAt": "2026-12-02T03:59:36.299046Z"
+      }
+    }
+  ],
   "timeline": [
     {
       "seq": 0,
-      "at": "2026-12-02T03:22:02.736504Z",
+      "at": "2026-12-02T03:58:25.531134Z",
       "kind": "runCreated",
       "entryId": null,
       "label": "Run created",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_runs.created_at"
     },
     {
       "seq": 1,
-      "at": "2026-12-02T03:22:09.361404Z",
+      "at": "2026-12-02T03:58:25.664099Z",
       "kind": "entryReached",
       "entryId": "step:validate customer",
       "label": "Reached validate customer",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 2,
-      "at": "2026-12-02T03:22:09.36446Z",
+      "at": "2026-12-02T03:58:25.665583Z",
       "kind": "entryCompleted",
       "entryId": "step:validate customer",
       "label": "Finished validate customer",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 3,
-      "at": "2026-12-02T03:22:09.366236Z",
+      "at": "2026-12-02T03:58:25.666251Z",
       "kind": "entryReached",
       "entryId": "step:create account",
       "label": "Reached create account",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 4,
-      "at": "2026-12-02T03:22:09.36667Z",
+      "at": "2026-12-02T03:58:25.666815Z",
       "kind": "entryCompleted",
       "entryId": "step:create account",
       "label": "Finished create account",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 5,
-      "at": "2026-12-02T03:22:09.367575Z",
+      "at": "2026-12-02T03:58:25.667642Z",
       "kind": "entryReached",
       "entryId": "step:create billing profile",
       "label": "Reached create billing profile",
       "detail": null,
-      "source": "fixture",
-      "field": "workflow_steps.started_at"
-    },
-    {
-      "seq": 7,
-      "at": "2026-12-02T03:22:09.367663Z",
-      "kind": "entryReached",
-      "entryId": "step:reserve subdomain",
-      "label": "Reached reserve subdomain",
-      "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 6,
-      "at": "2026-12-02T03:22:09.36875Z",
+      "at": "2026-12-02T03:58:25.667689Z",
+      "kind": "entryReached",
+      "entryId": "step:reserve subdomain",
+      "label": "Reached reserve subdomain",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-02T03:58:25.668251Z",
       "kind": "entryCompleted",
       "entryId": "step:create billing profile",
       "label": "Finished create billing profile",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 8,
-      "at": "2026-12-02T03:22:09.37683Z",
+      "at": "2026-12-02T03:58:25.674544Z",
       "kind": "entryCompleted",
       "entryId": "step:reserve subdomain",
       "label": "Finished reserve subdomain",
       "detail": null,
-      "source": "fixture",
+      "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
       "seq": 9,
-      "at": "2026-12-02T03:22:09.379929Z",
+      "at": "2026-12-02T03:58:25.67658Z",
       "kind": "entryReached",
-      "entryId": "wait:customers.1.approval",
-      "label": "Reached customers.1.approval",
-      "detail": null,
-      "source": "fixture",
+      "entryId": "wait:customers.3.approval",
+      "label": "Waiting for customers.3.approval",
+      "detail": "Times out at 2026-12-09T03:58:25.67658Z.",
+      "source": "workflowStore",
       "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-09T03:58:25.67658Z",
+      "kind": "scheduled",
+      "entryId": "wait:customers.3.approval",
+      "label": "Wait for customers.3.approval times out",
+      "detail": "Scheduled; it hasn't happened yet.",
+      "source": "workflowStore",
+      "field": "workflow_steps.wake_at"
     }
   ],
   "graph": {
@@ -512,10 +551,10 @@
         "lane": 1
       },
       {
-        "id": "wait:customers.1.approval",
+        "id": "wait:customers.3.approval",
         "entryIndex": 4,
         "kind": "wait",
-        "label": "customers.1.approval",
+        "label": "customers.3.approval",
         "status": "pending",
         "column": 4,
         "lane": 0
@@ -524,7 +563,7 @@
         "id": "run:frontier",
         "entryIndex": null,
         "kind": "frontier",
-        "label": "Waiting \u2014 next step unknown",
+        "label": "Next step unknown",
         "status": null,
         "column": 5,
         "lane": 0
@@ -553,32 +592,39 @@
       },
       {
         "from": "step:create billing profile",
-        "to": "wait:customers.1.approval",
+        "to": "wait:customers.3.approval",
         "kind": "observedSequence"
       },
       {
         "from": "step:reserve subdomain",
-        "to": "wait:customers.1.approval",
+        "to": "wait:customers.3.approval",
         "kind": "observedSequence"
       },
       {
-        "from": "wait:customers.1.approval",
+        "from": "wait:customers.3.approval",
         "to": "run:frontier",
         "kind": "observedSequence"
       }
     ],
     "frontier": {
       "kind": "suspended",
-      "label": "Suspended"
+      "label": "Waiting for customers.3.approval, or its timeout at 2026-12-09T03:58:25.67658Z. What comes next is unknown."
     }
   },
   "evidence": [
     {
-      "id": "fixture",
-      "label": "Fixture data",
-      "outcome": "notRun",
-      "detail": "Provisional fixture built from demo rows; not runtime evidence.",
-      "source": "fixture"
+      "id": "runtime-agreement",
+      "label": "Agrees with the runtime",
+      "outcome": "pass",
+      "detail": "`laravel::workflow::find` agrees with the store's rows: status `waiting`, 5 entries, each with the same kind, name, status and tries.",
+      "source": "runtimeApi"
+    },
+    {
+      "id": "schema",
+      "label": "Store schema",
+      "outcome": "pass",
+      "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3).",
+      "source": "workflowStore"
     }
   ]
 }

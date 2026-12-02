@@ -1,0 +1,290 @@
+{
+  "run": {
+    "id": "01a234e7-54df-79f7-b1b1-62340b4258e9",
+    "workflow": "customers.onboard",
+    "status": "failed",
+    "statusRaw": "failed",
+    "activity": "finished",
+    "queue": "database:default",
+    "createdAt": "2026-12-02T03:58:25.503601Z",
+    "finishedAt": {
+      "state": "value",
+      "value": "2026-12-02T03:59:36.094546Z"
+    },
+    "wakeAt": {
+      "state": "none"
+    },
+    "lastActivityAt": "2026-12-02T03:59:36.094546Z",
+    "durationMs": 70590,
+    "durationIsFinal": true,
+    "currentEntry": {
+      "state": "value",
+      "value": {
+        "id": "step:validate customer",
+        "index": 0,
+        "kind": "step",
+        "name": "validate customer",
+        "status": "failed"
+      }
+    },
+    "tries": {
+      "state": "value",
+      "value": 3
+    },
+    "failure": {
+      "state": "value",
+      "value": {
+        "message": "the step `validate customer` failed: No query results for model `Customer` with the key `2`.",
+        "firstLine": "the step `validate customer` failed: No query results for model `Customer` with the key `2`."
+      }
+    },
+    "attributes": {
+      "customer": "2",
+      "plan": "team"
+    },
+    "waitingFor": [],
+    "purged": false,
+    "provenance": {
+      "source": "workflowStore",
+      "store": "database",
+      "connection": null,
+      "table": "workflow_runs",
+      "key": "id=01a234e7-54df-79f7-b1b1-62340b4258e9",
+      "readAt": "2026-12-02T03:59:36.292008Z"
+    }
+  },
+  "input": {
+    "state": "value",
+    "value": {
+      "json": {
+        "customer_id": 2,
+        "provisioning_failures": 0,
+        "welcome_pack_seconds": 1,
+        "billing_token": "[redacted]"
+      },
+      "redactedPaths": [
+        "/billing_token"
+      ],
+      "truncated": false,
+      "bytes": 109
+    }
+  },
+  "output": {
+    "state": "none"
+  },
+  "error": {
+    "state": "value",
+    "value": {
+      "message": "the step `validate customer` failed: No query results for model `Customer` with the key `2`.",
+      "firstLine": "the step `validate customer` failed: No query results for model `Customer` with the key `2`."
+    }
+  },
+  "contextKeys": {
+    "state": "value",
+    "value": []
+  },
+  "entries": [
+    {
+      "id": "step:validate customer",
+      "index": 0,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "validate customer",
+      "status": "failed",
+      "statusRaw": "failed",
+      "tries": 3,
+      "startedAt": "2026-12-02T03:58:25.661332Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:59:36.092388Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "none"
+      },
+      "error": {
+        "state": "value",
+        "value": {
+          "message": "No query results for model `Customer` with the key `2`.",
+          "firstLine": "No query results for model `Customer` with the key `2`."
+        }
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 70431
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "failed",
+          "error": {
+            "state": "unsupported",
+            "reason": "the runtime keeps only the latest failed try's error"
+          },
+          "finishedAt": {
+            "state": "unsupported",
+            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+          },
+          "retryAt": {
+            "state": "unsupported",
+            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+          },
+          "source": "derived"
+        },
+        {
+          "number": 2,
+          "outcome": "failed",
+          "error": {
+            "state": "unsupported",
+            "reason": "the runtime keeps only the latest failed try's error"
+          },
+          "finishedAt": {
+            "state": "unsupported",
+            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+          },
+          "retryAt": {
+            "state": "unsupported",
+            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+          },
+          "source": "derived"
+        },
+        {
+          "number": 3,
+          "outcome": "failedFinal",
+          "error": {
+            "state": "value",
+            "value": {
+              "message": "No query results for model `Customer` with the key `2`.",
+              "firstLine": "No query results for model `Customer` with the key `2`."
+            }
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:59:36.092388Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "workflowStore"
+        }
+      ],
+      "provenance": {
+        "source": "workflowStore",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "run_id=01a234e7-54df-79f7-b1b1-62340b4258e9, kind=step, name=validate customer",
+        "readAt": "2026-12-02T03:59:36.292008Z"
+      }
+    }
+  ],
+  "waits": [],
+  "timeline": [
+    {
+      "seq": 0,
+      "at": "2026-12-02T03:58:25.503601Z",
+      "kind": "runCreated",
+      "entryId": null,
+      "label": "Run created",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_runs.created_at"
+    },
+    {
+      "seq": 1,
+      "at": "2026-12-02T03:58:25.661332Z",
+      "kind": "entryReached",
+      "entryId": "step:validate customer",
+      "label": "Reached validate customer",
+      "detail": null,
+      "source": "workflowStore",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-02T03:59:36.092388Z",
+      "kind": "entryFailed",
+      "entryId": "step:validate customer",
+      "label": "Failed validate customer",
+      "detail": "Failed for good on try 3: No query results for model `Customer` with the key `2`.",
+      "source": "workflowStore",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-02T03:59:36.094546Z",
+      "kind": "runFailed",
+      "entryId": null,
+      "label": "Run failed",
+      "detail": "the step `validate customer` failed: No query results for model `Customer` with the key `2`.",
+      "source": "workflowStore",
+      "field": "workflow_runs.finished_at"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "run:start",
+        "entryIndex": null,
+        "kind": "start",
+        "label": "Started",
+        "status": null,
+        "column": 0,
+        "lane": 0
+      },
+      {
+        "id": "step:validate customer",
+        "entryIndex": 0,
+        "kind": "step",
+        "label": "validate customer",
+        "status": "failed",
+        "column": 1,
+        "lane": 0
+      },
+      {
+        "id": "run:end",
+        "entryIndex": null,
+        "kind": "end",
+        "label": "Failed",
+        "status": null,
+        "column": 2,
+        "lane": 0
+      }
+    ],
+    "edges": [
+      {
+        "from": "run:start",
+        "to": "step:validate customer",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:validate customer",
+        "to": "run:end",
+        "kind": "observedSequence"
+      }
+    ],
+    "frontier": {
+      "kind": "finished",
+      "label": "Failed"
+    }
+  },
+  "evidence": [
+    {
+      "id": "runtime-agreement",
+      "label": "Agrees with the runtime",
+      "outcome": "pass",
+      "detail": "`laravel::workflow::find` agrees with the store's rows: status `failed`, 1 entries, each with the same kind, name, status and tries.",
+      "source": "runtimeApi"
+    },
+    {
+      "id": "schema",
+      "label": "Store schema",
+      "outcome": "pass",
+      "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3).",
+      "source": "workflowStore"
+    }
+  ]
+}
