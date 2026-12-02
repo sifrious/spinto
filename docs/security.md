@@ -76,7 +76,7 @@ Spinto redirects guests because a bare `403` tells someone who simply isn't logg
 
 Spinto checks its settings when the application boots:
 
-- **Settings that could show more than intended stop the boot**, in every environment: a `SPINTO_PAYLOADS` other than `redacted` or `hidden`, or a `SPINTO_PATH` that doesn't start with `/`. Spinto won't guess what an operator meant by a payload policy it doesn't know.
+- **Settings that could show more than intended, or send an operator somewhere unsafe, stop the boot**, in every environment: a `SPINTO_PAYLOADS` other than `redacted` or `hidden`, a `SPINTO_PATH` that doesn't start with `/`, or a `SPINTO_CLOUD_URL` that doesn't start with `https://`. Spinto won't guess what an operator meant by a payload policy it doesn't know.
 - **A missing `Authorize` logs a warning** and boots, in every environment, production included. Without one Spinto already refuses every request, so nothing can leak. Failing the boot would take the host's web server and queue workers down over a dashboard setting, which costs more than a dashboard that says no.
 - **A `SPINTO_MCP_TOKEN` shorter than 32 characters logs a warning.**
 
@@ -109,7 +109,7 @@ frame-ancestors 'none'
 
 There is no `unsafe-inline` and no `unsafe-eval`. Spinto's script and stylesheet are its own prebuilt files, served from the host's origin. The one inline script, which picks light or dark mode before the page paints, carries a nonce that is new for every request.
 
-The frontend gets the same nonce as the `cspNonce` page prop. Flux's Inertia provider reads it by that name, and Spinto's frontend passes it to `createInertiaApp({ nonce })` so the style elements Inertia adds, such as the progress bar's, carry it too.
+Spinto's frontend reads that nonce from the root view's script and passes it to `createInertiaApp({ nonce })`, so the style elements Inertia adds, such as the progress bar's, carry it too. Pages also get it as the `cspNonce` prop, the name Flux's Inertia provider reads.
 
 If the host already set a nonce for the request with `laravel::view::use_csp_nonce`, Spinto reuses it, as long as it is plain base64, so a host-wide policy and Spinto's agree.
 
@@ -120,7 +120,9 @@ Run data reaches the browser only inside Inertia's page JSON, which Inertia esca
 
 Spinto reads the workflow store's tables and never writes to them. It has no retry, cancel or resume buttons.
 
-Spinto registers only `GET` routes (which also answer `HEAD`), and a test checks `route:list` for anything else. A `GET` can't change anything, so Spinto has nothing for a forged cross-site request to do.
+Spinto's pages are `GET` routes only (which also answer `HEAD`), and a test checks `route:list` for anything else. A `GET` can't change anything, so Spinto has nothing for a forged cross-site request to do.
+
+The one route that takes a `POST` is the [MCP endpoint](mcp.md), `POST /spinto/mcp`, and it exists only when `SPINTO_MCP_TOKEN` is set. It sits outside the `web` group and reads no session or cookie. Every request must carry the token as a bearer token, which a browser can't attach to a forged request, and its tools only read.
 
 Any future action that changes something must be a `POST` (or `PUT`, `PATCH`, `DELETE`) route in the host's `web` middleware group, so the framework's `PreventRequestForgery` checks its CSRF token. It must also pass the `Authorize` gate and a separate check that the user may take that action, and it must never be reachable with `GET`. The demo's approval page, in `examples/onboarding`, shows the pattern: a form with `csrf_field()`, posted to a route that authorizes the operator through a policy before it resumes the run.
 
@@ -151,7 +153,7 @@ Spinto's reader applies the payload policy, in `src/workflows/redaction.rs`, to 
 
 Payloads whose redacted JSON is larger than `SPINTO_PAYLOAD_LIMIT` bytes are cut, and marked as cut.
 
-These rules are held by `examples/onboarding/tests/security_redaction.rs`. A test workflow there stores live-looking tokens, API keys, a JWT, `Bearer` headers and a URL with a password in its input, in nested step output, in attribute values, in its error, and in logged and hidden context. The tests check that none of them comes back from the reader's run detail, lists or overview, while benign values next to them still do. The same checks against the rendered pages and the MCP tools are written and ignored until the page handlers pass reader data and the MCP tools exist.
+These rules are held by `examples/onboarding/tests/security_redaction.rs`. A test workflow there stores live-looking tokens, API keys, a JWT, `Bearer` headers and a URL with a password in its input, in nested step output, in attribute values, in its error, and in logged and hidden context. The tests check that none of them comes back from the reader's run detail, lists or overview, while benign values next to them still do. `no_page_shows_a_secret` makes the same check against the run page, its Inertia JSON, a partial reload of each of its props, and the list pages, and `mcp_never_returns_a_secret` against the MCP tools.
 
 <a name="configuration"></a>
 ## Configuration
@@ -198,4 +200,4 @@ The scope would be applied inside the reader, to every query: lists, counts, the
 - **Redaction is a backstop.** See [what isn't redacted](#redaction). For data that must never be displayed, use `SPINTO_PAYLOADS=hidden` or keep it out of workflow payloads and attributes.
 - **Error pages are the host's.** A refusal or failure is rendered by the host's error handler. Spinto adds its headers, but the page's content and any policy beyond `frame-ancestors` are the host's.
 - **The database is trusted.** Spinto shows what the store's tables say. Anyone who can write to those tables can make Spinto show anything, and redaction can only hide what it recognises.
-- **Spinto shows the store, not the world.** A step a killed worker was running and that ran again leaves one record, so Spinto shows one execution where the side effect happened twice. See [recovery](verification/recovery.md).
+- **Spinto shows what was recorded.** The store keeps one record for a step that a killed worker was running and that ran again. Spinto's observer shows the try that was cut short, but only from a process that registers Spinto's provider, after Spinto was installed. Otherwise Spinto shows one execution where the side effect happened twice. See [what the observer can't see](observations.md#what-the-observer-cant-see) and [recovery](verification/recovery.md).

@@ -52,7 +52,7 @@ export function WorkflowNode({ placed, entry, runTone, selected, focusable, chan
         onKeyDown,
     };
     const base =
-        'absolute text-left outline-none transition-[box-shadow,opacity,translate] duration-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 motion-reduce:transition-none';
+        'absolute text-left transition-[box-shadow,opacity,translate] duration-500 motion-reduce:transition-none';
 
     if (node.kind === 'start' || node.kind === 'end') {
         const tone = node.kind === 'end' ? runTone : 'neutral';

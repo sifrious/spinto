@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
  * The printable reports against a running host application with real data, such as the onboarding example after
  * scripts/demo/launch.sh (SPEC R80–R83). Each report is printed to a Letter PDF, its graph and timeline images are
  * saved, and axe checks the page. Nothing may be cut short with "…", and the console may show no content security
- * policy violation of the reports' own. Skipped without SPINTO_APP_URL.
+ * policy violation. Skipped without SPINTO_APP_URL.
  *
  *     SPINTO_APP_URL=http://127.0.0.1:8110 SPINTO_EVIDENCE=… npx playwright test --project exports
  */
@@ -16,11 +16,6 @@ const evidence = resolve(process.env.SPINTO_EVIDENCE ?? 'test-results/exports');
 
 test.skip(!process.env.SPINTO_APP_URL, 'needs a running host application at SPINTO_APP_URL');
 
-/**
- * Inertia's progress bar `<style>` (its `#nprogress` rules, by their hash), which every page blocks until the app gives
- * it the CSP nonce. It isn't the reports' own; every other content security policy violation fails the test.
- */
-const INERTIA_PROGRESS_STYLE = 'sha256-9wQxYg11o1K2wpmrxwlGtbnsLagJrpwJSb+QQM3GVT0=';
 let violations: string[] = [];
 
 test.beforeEach(({ context }) => {
@@ -28,7 +23,7 @@ test.beforeEach(({ context }) => {
     context.on('console', (message) => {
         const text = message.text();
 
-        if (/Content Security Policy/i.test(text) && !text.includes(INERTIA_PROGRESS_STYLE)) violations.push(`${message.location().url}: ${text}`);
+        if (/Content Security Policy/i.test(text)) violations.push(`${message.location().url}: ${text}`);
     });
 });
 

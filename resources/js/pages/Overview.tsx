@@ -23,7 +23,7 @@ export type OverviewPageProps = {
 };
 
 // Counted over the selected range; every other stat counts runs as they are right now.
-const rangeStats = new Set(['failed', 'completed']);
+const rangeStats = new Set(['failed', 'completed', 'cancelled']);
 
 const rangeProse: Record<string, string> = {
     '1h': 'in the last hour',
@@ -83,9 +83,9 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
 
     return (
         <div className="flex flex-col gap-10">
-            <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
+            <div className="grid gap-6 xl:grid-cols-[4fr_3fr]">
                 <StatGroup heading="Right now" stats={now} className="grid-cols-2 sm:grid-cols-4" />
-                <StatGroup heading={rangeHeading} stats={inRange} className="grid-cols-2" />
+                <StatGroup heading={rangeHeading} stats={inRange} className="grid-cols-3" />
             </div>
 
             <Section heading="Durations" description={`Runs that finished ${during}, from creation to finish.`}>

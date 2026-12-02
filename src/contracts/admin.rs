@@ -74,7 +74,7 @@ pub struct Column {
     pub key: String,
     pub label: String,
     pub kind: ColumnKind,
-    /// Hide below this viewport: `sm`, `md` or `lg`.
+    /// Hide below this viewport: `sm`, `md`, `lg` or `2xl`.
     pub hidden_below: Option<String>,
 }
 

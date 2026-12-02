@@ -72,7 +72,7 @@ export const GraphList = memo(function GraphList({ graph, entries, selected, onS
                 onClick={() => onSelect(node.id)}
                 onFocus={() => setFocused(node.id)}
                 onKeyDown={onKeyDown}
-                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm outline-none focus-visible:outline-2 focus-visible:outline-sky-500 ${
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm ${
                     isSelected ? 'bg-zinc-900/5 ring-1 ring-zinc-900/20 dark:bg-white/10 dark:ring-white/20' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/5'
                 }`}
             >

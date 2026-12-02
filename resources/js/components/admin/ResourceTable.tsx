@@ -17,11 +17,13 @@ export type ResourceTableProps<Row extends object> = {
     className?: string;
 };
 
-// Static, so Tailwind sees every class.
+// Static, so Tailwind sees every class. `2xl` columns need room the sidebar leaves only on the widest screens; a card
+// still gives them a line.
 const hiddenBelow: Record<string, string> = {
     sm: 'max-sm:hidden',
     md: 'max-md:hidden',
     lg: 'max-lg:hidden',
+    '2xl': 'max-2xl:hidden',
 };
 
 const interactive = 'a, button, input, select, textarea, summary, label, [role="button"], [data-flux-tooltip-content]';
@@ -114,7 +116,9 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
                                         className={cn(
                                             'py-2',
                                             column === primary && 'text-zinc-900 dark:text-white',
-                                            column.kind === 'error' && 'max-w-[28rem]',
+                                            // An error takes the room the other columns leave, and its first line is cut to fit. A
+                                            // report prints it whole, in a column sized like the others.
+                                            column.kind === 'error' && 'w-full max-w-0 min-w-36 in-data-report:w-auto in-data-report:max-w-[28rem] in-data-report:min-w-0',
                                             column.hiddenBelow && hiddenBelow[column.hiddenBelow],
                                         )}
                                     >

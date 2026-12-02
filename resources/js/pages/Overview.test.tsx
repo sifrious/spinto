@@ -32,6 +32,7 @@ describe('Overview', () => {
         expect(within(now).getByText('Retry scheduled')).toBeTruthy();
         expect(within(inRange).getByText('Failed')).toBeTruthy();
         expect(within(inRange).getByText('40')).toBeTruthy();
+        expect(within(inRange).getByText('Cancelled')).toBeTruthy();
 
         const durations = screen.getByRole('region', { name: 'Durations' });
 

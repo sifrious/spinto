@@ -193,7 +193,7 @@ export const overview: Overview = {
     recentFailures: [failedRun],
     recentRuns: [run(), failedRun, sleepingRun],
     workflows: [{ workflow: 'customers.onboard', byStatus: { completed: 40, failed: 3, waiting: 5 } }],
-    aggregation: ['Failed and Completed count runs created in the range, by their status now.', 'Durations are from creation to finish, of runs that finished in the range.'],
+    aggregation: ['Failed, Completed and Cancelled count runs created in the range, by their status now.', 'Durations are from creation to finish, of runs that finished in the range.'],
 };
 
 const stat = (key: string, label: string, value: number, tone: StatWidget['tone'], href: string): StatWidget => ({ key, label, value, counts: `Counts ${label.toLowerCase()} runs.`, tone, href });
@@ -207,6 +207,7 @@ export const overviewData: OverviewData = {
         stat('retryScheduled', 'Retry scheduled', 1, 'warning', '/spinto/waiting'),
         stat('failed', 'Failed', 3, 'danger', '/spinto/failures?range=24h'),
         stat('completed', 'Completed', 40, 'success', '/spinto/runs?status=completed&range=24h'),
+        stat('cancelled', 'Cancelled', 2, 'neutral', '/spinto/runs?status=cancelled&range=24h'),
     ],
 };
 
