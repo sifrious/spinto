@@ -143,6 +143,19 @@ async fn an_unknown_payload_policy_stops_the_boot() {
 }
 
 #[laravel::test]
+async fn a_payload_policy_is_read_the_way_the_reader_reads_it() {
+    security_support::configure()
+        .with_env("SPINTO_PAYLOADS", " Hidden ")
+        .with_providers(|providers| {
+            providers.add(spinto::Spinto::new().authorize(security_support::AllowWithHeader));
+        })
+        .create()
+        .boot()
+        .await
+        .expect("` Hidden ` is the hidden policy, as the reader reads it");
+}
+
+#[laravel::test]
 async fn a_path_without_a_leading_slash_stops_the_boot() {
     let error = security_support::configure()
         .with_env("SPINTO_PATH", "spinto")

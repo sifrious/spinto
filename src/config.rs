@@ -46,7 +46,12 @@ impl SpintoConfig {
             ));
         }
 
-        if !PAYLOAD_POLICIES.contains(&self.payloads.as_str()) {
+        // Read the way the reader's `PayloadPolicy::from_config` reads it.
+        let policy = self.payloads.trim();
+        if !PAYLOAD_POLICIES
+            .iter()
+            .any(|known| policy.eq_ignore_ascii_case(known))
+        {
             problems.push(format!(
                 "SPINTO_PAYLOADS must be `redacted` or `hidden`, not `{}`: Spinto won't guess which payloads to show",
                 self.payloads
