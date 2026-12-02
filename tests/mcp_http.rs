@@ -2,6 +2,8 @@
 //! request without the right bearer token gets `401` before anything is read, browser origins the
 //! application doesn't serve get `403`, and both protocol eras get answers.
 
+#![cfg(feature = "mcp")]
+
 use laravel::foundation::ApplicationBuilder;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;

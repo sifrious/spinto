@@ -1,6 +1,8 @@
 //! `spinto:mcp` over stdio, started the way an agent's MCP client starts it: as the example
 //! application's binary, speaking newline-delimited JSON-RPC.
 
+#![cfg(feature = "mcp")]
+
 mod mcp_support;
 
 use mcp_support::{Stdio, example, structured};

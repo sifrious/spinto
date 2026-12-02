@@ -10,6 +10,8 @@
 //! cargo test --test mcp_runtime -- --ignored --nocapture
 //! ```
 
+#![cfg(feature = "mcp")]
+
 mod mcp_support;
 
 use std::io::{Read, Write};
