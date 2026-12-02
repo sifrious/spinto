@@ -13,6 +13,8 @@ export default defineConfig({
         emptyOutDir: false,
         cssCodeSplit: false,
         sourcemap: false,
+        // The licenses of every package whose code ends up in app.js. The crate ships it beside the bundle.
+        license: { fileName: 'THIRD-PARTY-NOTICES.md' },
         rolldownOptions: {
             input: 'resources/js/app.tsx',
             output: {
