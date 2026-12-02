@@ -30,6 +30,13 @@ pub struct SpintoConfig {
     /// A bearer token for the HTTP MCP endpoint. Unset keeps the endpoint off.
     #[env("SPINTO_MCP_TOKEN")]
     pub mcp_token: Option<String>,
+    /// How many days of observations and worker check-ins `spinto:prune` keeps.
+    #[env("SPINTO_RETENTION_DAYS", default = 7)]
+    pub retention_days: u64,
+    /// A trace viewer's page for one trace, with `{trace_id}` where the ID goes, such as
+    /// `http://localhost:16686/trace/{trace_id}`. Unset, Spinto shows trace IDs without links.
+    #[env("SPINTO_TRACE_URL")]
+    pub trace_url: Option<String>,
 }
 
 impl SpintoConfig {

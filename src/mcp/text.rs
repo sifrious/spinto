@@ -331,13 +331,42 @@ pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
         let _ = writeln!(text, "Last error: {}", error.message);
     }
 
-    let _ = write!(
+    if !entry
+        .attempts
+        .iter()
+        .any(|attempt| attempt.source == crate::contracts::Source::Observation)
+    {
+        let _ = write!(
+            text,
+            "Tries recorded: {}. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.",
+            entry.tries,
+        );
+
+        return text;
+    }
+
+    let _ = writeln!(
         text,
-        "Tries recorded: {}. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.",
+        "Tries recorded: {}. With Spinto's observations, including tries a stopped worker cut short:",
         entry.tries,
     );
+    for attempt in &entry.attempts {
+        let error = match &attempt.error {
+            Known::Value { value } => format!(": {}", value.first_line),
+            Known::None => String::new(),
+            other => format!(": error {}", known(&strip(other))),
+        };
+        let _ = writeln!(
+            text,
+            "- try {} {} ({}), finished {}{error}",
+            attempt.number,
+            word(&attempt.outcome),
+            word(&attempt.source),
+            known_time(&attempt.finished_at),
+        );
+    }
 
-    text
+    text.trim_end().to_owned()
 }
 
 pub fn search(outcome: &SearchOutcome) -> String {

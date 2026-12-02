@@ -125,14 +125,28 @@ pub fn current_entry(run: &RunRow, steps: &[StepRow]) -> Option<usize> {
     last_reached(steps)
 }
 
-/// What a run is doing now. `waiting` in the runtime covers sleeping, waiting for a resume and
-/// waiting to retry a step; the run's pending entry tells them apart.
-pub fn activity(run: &RunRow, steps: &[StepRow]) -> Activity {
+/// What a run is doing at `now`. `waiting` in the runtime covers sleeping, waiting for a resume
+/// and waiting to retry a step; the run's pending entry tells them apart. Three states come from
+/// the clock and the waits table instead:
+///
+/// - A waiting run that holds a resumed value no worker has read is waiting for a worker, not for
+///   a person.
+/// - A waiting run whose `wake_at` passed is overdue: its wake-up job is late or lost. Spinto
+///   can't tell which from the workflow tables.
+/// - A running run whose `leased_until` passed has lost its worker, which stopped or stalled.
+pub fn activity(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Activity {
     match RunStatus::from_raw(&run.status) {
         RunStatus::Pending => Activity::Queued,
+        RunStatus::Running if run.leased_until.is_some_and(|until| until <= now) => {
+            Activity::LeaseLapsed
+        }
         RunStatus::Running => Activity::Running,
         RunStatus::Completed | RunStatus::Failed | RunStatus::Cancelled => Activity::Finished,
         RunStatus::Unrecognized => Activity::Unknown,
+        RunStatus::Waiting if run.resumed => Activity::AwaitingWorker,
+        RunStatus::Waiting if run.wake_at.is_some_and(|wake_at| wake_at <= now) => {
+            Activity::Overdue
+        }
         RunStatus::Waiting => {
             let pending = current_entry(run, steps)
                 .map(|index| &steps[index])
@@ -299,7 +313,7 @@ pub fn summary(
         workflow: run.workflow.clone(),
         status,
         status_raw: run.status.clone(),
-        activity: activity(run, steps),
+        activity: activity(run, steps, scope.read_at),
         queue: format!("{}:{}", run.connection, run.queue),
         created_at: run.created_at,
         finished_at: match run.finished_at {
@@ -957,7 +971,14 @@ pub fn frontier(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Frontier {
             }
         }
         RunStatus::Waiting => {
-            let label = match (activity(run, steps), current) {
+            let label = match (activity(run, steps, now), current) {
+                (Activity::AwaitingWorker, _) => "A resume delivered the value the run waits for, and the run waits for a worker to read it. What comes next is unknown.".into(),
+                (Activity::Overdue, _) => match run.wake_at {
+                    Some(wake_at) => format!(
+                        "Overdue: the run was due to wake at {wake_at} and no worker has advanced it. Its wake-up job is late or lost; `workflow:recover` dispatches it again."
+                    ),
+                    None => "Overdue.".into(),
+                },
                 (Activity::Sleeping, Some(step)) => match step.wake_at {
                     Some(wake_at) => format!(
                         "Sleeping at {} until {wake_at}. What comes next is unknown.",

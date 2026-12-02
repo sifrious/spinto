@@ -341,6 +341,8 @@ async fn hidden_payloads_show_nothing() {
                 payload_limit: 65_536,
                 poll_seconds: 5,
                 mcp_token: None,
+                retention_days: 7,
+                trace_url: None,
             });
         })
         .create();
