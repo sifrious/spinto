@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="robots" content="noindex, nofollow">
+        <title>Spinto fixture preview</title>
+        <!-- The same appearance script as the dashboard's root view in src/dashboard/inertia.rs. -->
+        <script>
+            (() => {
+                const stored = localStorage.getItem('flux.appearance');
+                const dark = stored === 'dark' || ((!stored || stored === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
+                document.documentElement.classList.toggle('dark', dark);
+            })();
+        </script>
+        <script type="module" src="./preview.tsx"></script>
+    </head>
+    <body class="h-full antialiased">
+        <div id="app"></div>
+    </body>
+</html>

@@ -6,7 +6,8 @@
         "dev": "vite build --watch --mode development",
         "build": "vite build",
         "types:check": "tsc --noEmit",
-        "test": "vitest run"
+        "test": "vitest run",
+        "test:browser": "playwright test"
     },
     "dependencies": {
         "@base-ui/react": "^1.9.0",
@@ -16,6 +17,8 @@
         "react-dom": "^19.3.0"
     },
     "devDependencies": {
+        "@axe-core/playwright": "4.14.1",
+        "@playwright/test": "1.62.1",
         "@tailwindcss/vite": "^4.3.5",
         "@testing-library/react": "^16.3.3",
         "@types/node": "^22.13.5",
@@ -30,5 +33,10 @@
     },
     "engines": {
         "node": ">=22.18.0"
+    },
+    "overrides": {
+        "@axe-core/playwright": {
+            "playwright-core": "1.62.1"
+        }
     }
 }

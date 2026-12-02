@@ -1,0 +1,17 @@
+import { test } from '@playwright/test';
+import { capture, fixtureNow, open, themes, widths } from './check';
+
+// Every page with fixture props, through the development-only preview. These prove presentation only.
+const pages = ['Overview', 'Runs/Index', 'Runs/Index:empty', 'Failures/Index', 'Waiting/Index', 'Workflows/Index'];
+
+for (const name of pages) {
+    for (const width of widths) {
+        for (const theme of themes) {
+            test(`${name} at ${width}px, ${theme}`, async ({ page }, testInfo) => {
+                await page.clock.setFixedTime(fixtureNow);
+                await open(page, `/vendor/spinto/resources/js/test/preview/index.html?page=${encodeURIComponent(name)}`, width, theme);
+                await capture(page, `preview-${name.replace(/[/:]/g, '-').toLowerCase()}-${width}-${theme}`, testInfo);
+            });
+        }
+    }
+}

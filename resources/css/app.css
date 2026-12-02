@@ -12,6 +12,8 @@
 @source not '../../node_modules/@fluxui-dev/react/src';
 @source '../../node_modules/.cache/spinto/flux-classes.txt';
 @source '../js';
+@source not '../js/test';
+@source not '../js/**/*.test.{ts,tsx}';
 
 @custom-variant dark (&:where(.dark, .dark *));
 

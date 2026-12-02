@@ -144,6 +144,7 @@ export function runsTable(values: Parameters<typeof filters>[0] = {}): Table {
 export const waitingTable: Table = {
     ...runsTable(),
     resource: 'waiting',
+    filters: filters().filter((filter) => filter.key !== 'status'),
     columns: [column('id', 'Run', 'identifier'), column('workflow', 'Workflow', 'text'), column('status', 'Status', 'status'), column('waitingFor', 'Waiting for', 'text')],
     emptyState: { heading: 'Nothing is waiting', body: 'No run is sleeping, waiting for a resume, or waiting to try a failed step again.' },
 };
