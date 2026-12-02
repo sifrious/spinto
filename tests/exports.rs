@@ -117,6 +117,13 @@ async fn host(database: &Database, payloads: &str) -> Application {
                 finished_at: ago(now, 60),
             })
             .await?;
+        db::table("workflow_attributes")
+            .insert(values! {
+                run_id: RUN,
+                name: "api_token",
+                value: "tok_live_fixture_secret_42",
+            })
+            .await?;
         db::table("workflow_steps")
             .insert(values! {
                 run_id: RUN,
@@ -299,6 +306,28 @@ async fn a_run_export_is_redacted_and_leaves_payloads_out_unless_asked() {
             "[redacted]",
         );
     assert_no_secrets("the printable run report", &page.text());
+}
+
+#[laravel::test]
+async fn a_credential_attribute_exports_as_redacted() {
+    let database = Database::new("attribute");
+    let app = host(&database, "redacted").await;
+
+    // The exports reuse the pages' readers, so an attribute named like a credential reads
+    // `[redacted]` in the run's export and in the runs list's, and its value never leaves.
+    let report = export(&app, &format!("/spinto/reports/run/{RUN}?format=json")).await;
+    assert_eq!(
+        report["records"]["run"]["attributes"]["api_token"], "[redacted]",
+        "{}",
+        report["records"]["run"]
+    );
+
+    let report = export(&app, "/spinto/reports/runs?format=json&sections=runs").await;
+    assert_eq!(
+        report["records"]["runs"]["items"][0]["attributes"]["api_token"], "[redacted]",
+        "{}",
+        report["records"]["runs"]
+    );
 }
 
 #[laravel::test]
