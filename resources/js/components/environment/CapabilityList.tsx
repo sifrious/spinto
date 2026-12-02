@@ -1,20 +1,6 @@
 import { Heading, Text } from '@fluxui-dev/react';
-import { Fragment, type ReactNode } from 'react';
-import { StatusBadge } from '../ui';
+import { StatusBadge, sentence, withCode } from '../ui';
 import type { CapabilityGroup, CapabilityRow } from './capabilities';
-
-/** Text with `backticked` names set in code, as the capability descriptions write them. */
-export function withCode(text: string): ReactNode {
-    return text.split('`').map((part, index) =>
-        index % 2 === 1 ? (
-            <code key={index} className="rounded bg-zinc-100 px-1 py-px font-mono text-[0.8125rem] text-zinc-800 dark:bg-white/10 dark:text-zinc-100">
-                {part}
-            </code>
-        ) : (
-            <Fragment key={index}>{part}</Fragment>
-        ),
-    );
-}
 
 /**
  * What this deployment lets Spinto read, one group per part of the deployment and one row per capability: its name,
@@ -52,7 +38,7 @@ function CapabilityItem({ row }: { row: CapabilityRow }) {
             {row.reason && (
                 <p className="mt-1.5 max-w-3xl text-sm text-zinc-600 dark:text-zinc-300" data-reason="">
                     <span className="font-medium text-zinc-900 dark:text-white">Why: </span>
-                    {withCode(row.reason)}
+                    {withCode(sentence(row.reason))}
                 </p>
             )}
             {row.values.length > 0 && <Names names={row.values} label={`${row.label}: names`} />}

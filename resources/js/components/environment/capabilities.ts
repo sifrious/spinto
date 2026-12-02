@@ -1,4 +1,4 @@
-import type { Capabilities, CheckOutcome, Known } from '../../contracts/spinto';
+import type { Capabilities, CheckOutcome, Known, QueueCapabilities, SizeSupport, TableSource } from '../../contracts/spinto';
 
 /**
  * Whether this deployment lets Spinto read something: `supported`, `limited` (it reads part of it), `unsupported`
@@ -55,6 +55,125 @@ export function flag(known: Known<boolean>, yes: string, no: string): Pick<Capab
         default:
             return { status: 'unsupported', detail: no, reason: null };
     }
+}
+
+/**
+ * Tables Spinto reads as a row: supported when every column it reads is there, the check's outcome when not, and
+ * the absence's reason when the deployment keeps no such tables.
+ */
+export function tables(known: Known<TableSource>, yes: string, no: string): Pick<CapabilityRow, 'status' | 'detail' | 'reason' | 'values' | 'missing'> {
+    if (known.state !== 'value') return { ...flag({ ...known } as Known<boolean>, yes, no), values: [], missing: [] };
+
+    const { schema } = known.value;
+
+    return {
+        status: schema.outcome === 'pass' ? 'supported' : schema.outcome,
+        detail: schema.outcome === 'pass' ? yes : schema.detail,
+        reason: null,
+        values: known.value.tables,
+        missing: schema.missing,
+    };
+}
+
+/** How one connection's driver reports its queue's size. */
+function sizes(size: SizeSupport): CapabilityRow {
+    const driver = `the \`${size.driver}\` driver`;
+    const accuracy = size.accuracy;
+
+    return row({
+        key: `sizes:${size.connection}`,
+        label: `Queue sizes on ${size.connection}`,
+        source: `config.queue.connections.${size.connection}`,
+        ...(accuracy.state === 'value'
+            ? accuracy.value === 'exact'
+                ? { status: 'supported' as const, detail: `${capitalize(driver)} counts every pending, delayed and reserved job.` }
+                : { status: 'limited' as const, detail: `${capitalize(driver)} estimates its counts, so they are marked approximate.` }
+            : {
+                  status: accuracy.state === 'unknown' ? ('unknown' as const) : ('unsupported' as const),
+                  detail: `Spinto shows no counts for this connection, never zeros.`,
+                  reason: 'reason' in accuracy ? accuracy.reason : null,
+              }),
+    });
+}
+
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The queue, job and platform capabilities, as groups after the workflow store's. */
+export function queueGroups(queues: QueueCapabilities): CapabilityGroup[] {
+    const { platform } = queues;
+
+    return [
+        {
+            key: 'queues',
+            title: 'Queues and jobs',
+            description: 'What the queue drivers and the queue’s tables let Spinto read.',
+            rows: [
+                ...queues.sizes.map(sizes),
+                row({
+                    key: 'failedJobs',
+                    label: 'Failed jobs',
+                    source: 'config.queue.failed',
+                    ...tables(queues.failedJobs, 'Spinto lists jobs that failed for good, with their redacted payloads.', 'Spinto lists no failed jobs.'),
+                }),
+                row({
+                    key: 'cloudFailedJobs',
+                    label: 'Laravel Cloud’s failed jobs',
+                    source: 'config.queue.connections',
+                    ...flag(
+                        queues.cloudFailedJobs.state === 'value' ? { state: 'value', value: true } : (queues.cloudFailedJobs as Known<boolean>),
+                        'Laravel Cloud keeps the managed queues’ failed jobs; Spinto links to them.',
+                        'No managed queue’s failed jobs to link to.',
+                    ),
+                }),
+                row({
+                    key: 'batches',
+                    label: 'Batches',
+                    source: 'config.queue.batches',
+                    ...tables(queues.batches, 'Spinto lists batches with their counts and member jobs.', 'Spinto lists no batches.'),
+                }),
+                row({
+                    key: 'jobHistory',
+                    label: 'Job history',
+                    source: 'spinto_observations',
+                    ...tables(queues.jobHistory, 'Spinto records each job attempt after it was installed, with its outcome and duration.', 'Spinto shows no job attempts.'),
+                }),
+            ],
+        },
+        {
+            key: 'tracing',
+            title: 'Tracing',
+            description: 'Whether the application exports traces Spinto can link to.',
+            rows: [
+                row({
+                    key: 'tracing',
+                    label: 'Traces',
+                    source: 'OTEL_EXPORTER_OTLP_*',
+                    ...(queues.tracing.state === 'value'
+                        ? { status: 'supported' as const, detail: queues.tracing.value }
+                        : flag(queues.tracing as Known<boolean>, '', 'Spinto shows the boundaries it observed, without trace links.')),
+                }),
+            ],
+        },
+        {
+            key: 'platform',
+            title: 'Hosting platform',
+            description: 'Where the application runs, and what the platform keeps instead of Spinto.',
+            rows: [
+                row({
+                    key: 'platform',
+                    label: 'Laravel Cloud',
+                    source: 'LARAVEL_CLOUD',
+                    ...(platform.kind === 'laravelCloud'
+                        ? { status: 'supported' as const, detail: 'The application runs on Laravel Cloud. Spinto links to Cloud for what Cloud manages.', values: platform.signals }
+                        : {
+                              status: 'unsupported' as const,
+                              detail: 'Self-hosted: Spinto shows what it reads itself, and links to no platform.',
+                              reason: 'reason' in platform.cloud ? platform.cloud.reason : null,
+                          }),
+                }),
+            ],
+        },
+    ];
 }
 
 const histories: Record<string, Pick<CapabilityRow, 'status' | 'detail'>> = {
@@ -134,6 +253,7 @@ export function capabilityGroups(capabilities: Capabilities): CapabilityGroup[] 
                 }),
             ],
         },
+        ...queueGroups(capabilities.queues),
         {
             key: 'access',
             title: 'What pages show',

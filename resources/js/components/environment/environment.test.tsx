@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import recorded from '../../../../tests/fixtures/capabilities.json';
 import type { Capabilities } from '../../contracts/spinto';
@@ -28,19 +28,50 @@ describe('capability rows', () => {
     it('lists every capability the contract carries, grouped, each with a status and where it was read', () => {
         const groups = capabilityGroups(capabilities());
 
-        expect(groups.map((group) => group.key)).toEqual(['workflows', 'store', 'access']);
+        expect(groups.map((group) => group.key)).toEqual(['workflows', 'store', 'queues', 'tracing', 'platform', 'access']);
         expect(rows(capabilities()).map((row) => [row.key, row.status])).toEqual([
             ['listing', 'supported'],
             ['stepOutputs', 'supported'],
             ['attemptHistory', 'limited'],
             ['runtimeEvents', 'supported'],
             ['schema', 'pass'],
+            ['sizes:database', 'supported'],
+            ['sizes:discard', 'unsupported'],
+            ['sizes:redis', 'unknown'],
+            ['sizes:sqs', 'unknown'],
+            ['sizes:sync', 'unsupported'],
+            ['failedJobs', 'supported'],
+            ['cloudFailedJobs', 'unsupported'],
+            ['batches', 'supported'],
+            ['jobHistory', 'unsupported'],
+            ['tracing', 'unsupported'],
+            ['platform', 'unsupported'],
             ['payloads', 'limited'],
             ['readOnly', 'unsupported'],
         ]);
         expect(rows(capabilities()).every((row) => row.source !== '' && row.detail !== '')).toBe(true);
         expect(rowOf(capabilities(), 'runtimeEvents').values).toEqual(['RunCompleted', 'RunFailed', 'RunCancelled']);
         expect(rowOf(capabilities(), 'schema').values).toContain('workflow_runs');
+    });
+
+    it('words each queue capability from the queue contract, with the driver’s or the table’s reason', () => {
+        expect(rowOf(capabilities(), 'sizes:database').detail).toContain('counts every pending, delayed and reserved job');
+        expect(rowOf(capabilities(), 'sizes:sync')).toMatchObject({ reason: 'the `sync` driver keeps no jobs: each one runs in the process that dispatches it' });
+        expect(rowOf(capabilities(), 'sizes:sync').detail).toContain('never zeros');
+        expect(rowOf(capabilities(), 'failedJobs')).toMatchObject({ values: ['failed_jobs'], missing: [] });
+        expect(rowOf(capabilities(), 'batches').values).toEqual(['job_batches', 'job_batch_jobs']);
+        expect(rowOf(capabilities(), 'jobHistory').reason).toContain('spinto_observations');
+        expect(rowOf(capabilities(), 'tracing').reason).toContain("tracing isn't configured");
+
+        const approximate = capabilities();
+
+        approximate.queues.sizes = [{ connection: 'cloud', driver: 'cloud', accuracy: { state: 'value', value: 'approximate' } }];
+        expect(rowOf(approximate, 'sizes:cloud')).toMatchObject({ status: 'limited', label: 'Queue sizes on cloud' });
+
+        const traced = capabilities();
+
+        traced.queues.tracing = { state: 'value', value: 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT gives the trace exporter an endpoint.' };
+        expect(rowOf(traced, 'tracing')).toMatchObject({ status: 'supported', detail: 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT gives the trace exporter an endpoint.' });
     });
 
     it('says why an unsupported capability is unsupported, in the server’s words', () => {
@@ -99,9 +130,23 @@ describe('the environment page', () => {
         const listing = document.querySelector('[data-capability="listing"]') as HTMLElement;
 
         expect(within(listing).getByText('Not supported')).toBeTruthy();
-        expect(listing.querySelector('[data-reason]')?.textContent).toContain('Why: listing runs needs the database workflow store');
+        expect(listing.querySelector('[data-reason]')?.textContent).toContain('Why: Listing runs needs the database workflow store');
         // Backticked names read as code.
         expect(listing.querySelector('[data-reason] code')?.textContent).toBe('memory');
+    });
+
+    it('says what Laravel Cloud owns, above the capabilities, only when the application runs there', () => {
+        const onCloud = capabilities();
+
+        onCloud.queues.platform = cloud;
+        renderPage('Environment', Environment, { capabilities: { state: 'ok', value: onCloud } }, '/spinto/environment');
+
+        expect(screen.getByRole('heading', { level: 2, name: 'Owned by Laravel Cloud' })).toBeTruthy();
+        expect(document.querySelector('[data-capability="platform"]')?.getAttribute('data-status')).toBe('supported');
+        cleanup();
+
+        renderPage('Environment', Environment, { capabilities: { state: 'ok', value: capabilities() } }, '/spinto/environment');
+        expect(document.querySelector('[data-cloud-owned]')).toBeNull();
     });
 
     it('explains a store it couldn’t read', () => {
