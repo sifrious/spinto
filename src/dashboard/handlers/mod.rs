@@ -80,12 +80,12 @@ const SECTIONS: [Section; 12] = [
     section("failures", "Failures", "/failures", "exclamation-triangle", WORKFLOWS, true),
     section("waiting", "Waiting", "/waiting", "pause-circle", WORKFLOWS, true),
     section("workflows", "Definitions", "/workflows", "rectangle-stack", WORKFLOWS, true),
+    section("verification", "Verification", "/verification", "check-badge", WORKFLOWS, true),
     section("queues", "Queues", "/queues", "inbox-stack", QUEUES, true),
     section("failed-jobs", "Failed jobs", "/failed-jobs", "exclamation-circle", QUEUES, true),
     section("batches", "Batches", "/batches", "rectangle-group", QUEUES, true),
     section("workers", "Workers", "/workers", "cpu-chip", QUEUES, true),
-    section("traces", "Traces", "/traces", "bars-3-bottom-left", None, true),
-    section("verification", "Verification", "/verification", "check-badge", None, true),
+    section("traces", "Traces", "/traces", "bars-3-bottom-left", QUEUES, true),
     section("environment", "Environment", "/environment", "server-stack", None, true),
 ];
 
@@ -138,23 +138,25 @@ mod tests {
                 "failures",
                 "waiting",
                 "workflows",
+                "verification",
                 "queues",
                 "failed-jobs",
                 "batches",
                 "workers",
                 "traces",
-                "verification",
                 "environment"
             ]
         );
         assert_eq!(items[0].href, "/spinto");
         assert_eq!(items[4].label, "Definitions");
         assert_eq!(items[4].group.as_deref(), Some("Workflows"));
-        assert_eq!(items[6].href, "/spinto/failed-jobs");
-        assert_eq!(items[6].group.as_deref(), Some("Queues"));
-        assert_eq!(items[8].href, "/spinto/workers");
-        assert_eq!(items[8].group.as_deref(), Some("Queues"));
-        assert_eq!(items[10].href, "/spinto/verification");
+        assert_eq!(items[5].href, "/spinto/verification");
+        assert_eq!(items[5].group.as_deref(), Some("Workflows"));
+        assert_eq!(items[7].href, "/spinto/failed-jobs");
+        assert_eq!(items[7].group.as_deref(), Some("Queues"));
+        assert_eq!(items[9].href, "/spinto/workers");
+        assert_eq!(items[10].href, "/spinto/traces");
+        assert_eq!(items[10].group.as_deref(), Some("Queues"));
         assert_eq!(items[11].href, "/spinto/environment");
         assert_eq!(items[11].group, None);
     }
