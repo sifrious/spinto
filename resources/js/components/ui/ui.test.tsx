@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import { describeKnown, describeStatus, KnownValue, knownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CopyButton, describeKnown, describeStatus, Identifier, KnownValue, knownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
 
 describe('shorten', () => {
     it('keeps the start and the end of a UUID, which differ between runs started together', () => {
@@ -155,5 +155,61 @@ describe('KnownValue with its reason written out', () => {
         expect(container.querySelector('[data-known="unsupported"]')?.textContent).toBe('not recorded by the runtimethe runtime keeps one error per step');
         expect(container.querySelector('[data-known="none"]')?.textContent).toBe('no timeout');
         expect(container.querySelector('button')).toBeNull();
+    });
+});
+
+describe('Identifier', () => {
+    it('shows a whole value when asked, selectable with one click, with a button that copies it', () => {
+        render(<Identifier value="01a234e7-54c4-7cff-a642-8db30aea053d" label="run ID" full />);
+
+        expect(screen.getByText('01a234e7-54c4-7cff-a642-8db30aea053d').className).toBe('select-all');
+        expect(screen.getByRole('button', { name: 'Copy run ID' })).toBeTruthy();
+    });
+});
+
+describe('CopyButton', () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const execCommand = document.execCommand;
+
+    const browser = (writeText: () => Promise<void>, copied: boolean) => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn(writeText) }, configurable: true });
+        Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+        document.execCommand = vi.fn(() => copied);
+    };
+
+    afterEach(() => {
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+        document.execCommand = execCommand;
+    });
+
+    it('copies the value and says so', async () => {
+        browser(async () => {}, false);
+        render(<CopyButton value="customers.3.approval" label="Copy the token" />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copy the token' }));
+
+        await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
+        expect(navigator.clipboard.writeText).toHaveBeenCalledWith('customers.3.approval');
+    });
+
+    it('falls back to a selected textarea where the Clipboard API is refused', async () => {
+        browser(async () => Promise.reject(new Error('denied')), true);
+        render(<CopyButton value="customers.3.approval" label="Copy the token" />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copy the token' }));
+
+        await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
+        expect(document.execCommand).toHaveBeenCalledWith('copy');
+        expect(document.querySelector('textarea')).toBeNull();
+    });
+
+    it('never says it copied when the browser refused both ways', async () => {
+        browser(async () => Promise.reject(new Error('denied')), false);
+        render(<CopyButton value="customers.3.approval" label="Copy the token" />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Copy the token' }));
+
+        await waitFor(() => expect(document.execCommand).toHaveBeenCalledWith('copy'));
+        expect(screen.getByRole('status').textContent).toBe('');
     });
 });

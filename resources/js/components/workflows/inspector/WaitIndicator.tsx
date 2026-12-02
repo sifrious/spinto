@@ -1,5 +1,4 @@
-import { CopyButton } from '../CopyButton';
-import { KnownValue, StatusWord, Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
+import { CopyButton, KnownValue, StatusWord, Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
 import { Fact, Facts, Section } from './Section';
 import type { ResolvedWait } from './waits';
 
@@ -21,7 +20,7 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                 <Fact label="Token">
                     <span className="inline-flex max-w-full items-center gap-1">
                         <code className="truncate font-mono text-xs">{wait.token}</code>
-                        <CopyButton text={wait.token} label="Copy the token" />
+                        <CopyButton value={wait.token} label="Copy the token" />
                     </span>
                 </Fact>
                 <Fact label="State">

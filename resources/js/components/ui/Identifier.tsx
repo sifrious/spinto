@@ -1,4 +1,4 @@
-import { Button, Tooltip } from '@fluxui-dev/react';
+import { Button, toast, Tooltip } from '@fluxui-dev/react';
 import { CheckIcon, ClipboardDocumentIcon } from '@fluxui-dev/react/icons';
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
@@ -25,7 +25,7 @@ export type IdentifierProps = {
     href?: string;
     /** What the identifier is, for the copy button's name: "Copy run ID". */
     label?: string;
-    /** Shows the whole value instead of the shortened one. */
+    /** Shows the whole value instead of the shortened one, selected whole with one click. */
     full?: boolean;
     copyable?: boolean;
     className?: string;
@@ -36,7 +36,9 @@ export function Identifier({ value, href, label = 'ID', full = false, copyable =
     const shown = full ? value : shorten(value);
     const text = (
         <>
-            <span aria-hidden={shown !== value ? true : undefined}>{shown}</span>
+            <span aria-hidden={shown !== value ? true : undefined} className={full ? 'select-all' : undefined}>
+                {shown}
+            </span>
             {shown !== value && <span className="sr-only">{value}</span>}
         </>
     );
@@ -57,6 +59,37 @@ export function Identifier({ value, href, label = 'ID', full = false, copyable =
     );
 }
 
+/** Copies text, falling back to a selected textarea where the Clipboard API isn't allowed, such as over plain HTTP. */
+export async function copyText(text: string): Promise<boolean> {
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+
+            return true;
+        }
+    } catch {
+        // Fall through to the textarea.
+    }
+
+    const area = document.createElement('textarea');
+
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+
+    try {
+        return document.execCommand('copy');
+    } catch {
+        return false;
+    } finally {
+        area.remove();
+    }
+}
+
+/** An icon button that copies `value`. It says "Copied" when it has, and how to copy by hand when the browser refuses. */
 export function CopyButton({ value, label }: { value: string; label: string }) {
     const [copied, setCopied] = useState(false);
     const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -64,13 +97,14 @@ export function CopyButton({ value, label }: { value: string; label: string }) {
     useEffect(() => () => clearTimeout(timer.current), []);
 
     const copy = async () => {
-        try {
-            await navigator.clipboard.writeText(value);
+        clearTimeout(timer.current);
+
+        if (await copyText(value)) {
             setCopied(true);
-            clearTimeout(timer.current);
             timer.current = setTimeout(() => setCopied(false), 1500);
-        } catch {
+        } else {
             setCopied(false);
+            toast('Copy failed', 'Select the text and copy it by hand.', { variant: 'warning' });
         }
     };
 

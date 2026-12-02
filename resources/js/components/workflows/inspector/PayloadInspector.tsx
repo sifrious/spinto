@@ -2,8 +2,7 @@ import { Button, Callout, Tooltip } from '@fluxui-dev/react';
 import { ChevronRightIcon, LockClosedIcon } from '@fluxui-dev/react/icons';
 import { useMemo, useState } from 'react';
 import type { Payload, RedactedJson } from '../../../contracts/spinto';
-import { CopyButton } from '../CopyButton';
-import { KnownValue, formatBytes, type KnownLabels } from '../../ui';
+import { CopyButton, KnownValue, formatBytes, type KnownLabels } from '../../ui';
 import { type JsonNode, buildTree, containerPointers, initiallyOpen, summary } from './jsonTree';
 import { Section } from './Section';
 
@@ -64,7 +63,7 @@ function PayloadTree({ title, value }: { title: string; value: RedactedJson }) {
                             {open.size >= all.length ? 'Collapse' : 'Expand all'}
                         </Button>
                     )}
-                    <CopyButton text={shown} label={`Copy ${title.toLowerCase()} as JSON`} />
+                    <CopyButton value={shown} label={`Copy ${title.toLowerCase()} as JSON`} />
                 </span>
             }
         >

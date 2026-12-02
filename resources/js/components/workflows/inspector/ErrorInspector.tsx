@@ -1,8 +1,7 @@
 import { Callout } from '@fluxui-dev/react';
 import { ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
 import type { ErrorRecord, Known } from '../../../contracts/spinto';
-import { KnownValue } from '../../ui';
-import { CopyButton } from '../CopyButton';
+import { CopyButton, KnownValue } from '../../ui';
 import { Section } from './Section';
 
 /**
@@ -13,7 +12,7 @@ export function ErrorInspector({ title = 'Error', error, note }: { title?: strin
     if (error.state === 'none') return null;
 
     return (
-        <Section title={title} aside={error.state === 'value' ? <CopyButton text={error.value.message} label="Copy the error" /> : undefined}>
+        <Section title={title} aside={error.state === 'value' ? <CopyButton value={error.value.message} label="Copy the error" /> : undefined}>
             <KnownValue value={error} reason="below">
                 {(record) => (
                     <div className="space-y-2" data-error>

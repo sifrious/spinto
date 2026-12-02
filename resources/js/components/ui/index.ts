@@ -2,7 +2,7 @@ export { cn } from './cn';
 export { ConnectionStatus, type Connection, type ConnectionStatusProps } from './ConnectionStatus';
 export { Duration, type DurationProps } from './Duration';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
-export { CopyButton, Identifier, Mono, shorten, type IdentifierProps } from './Identifier';
+export { CopyButton, copyText, Identifier, Mono, shorten, type IdentifierProps } from './Identifier';
 export { describeKnown, isKnown, KnownValue, knownValue, type KnownDescription, type KnownLabels, type KnownValueProps } from './KnownValue';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { StatCard, StatCardSkeleton, type StatCardProps } from './StatCard';

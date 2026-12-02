@@ -4,9 +4,8 @@ import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
 import type { Connection } from '../../hooks/useLiveRun';
 import { ConnectionStatus } from './ConnectionStatus';
-import { Identifier } from './Identifier';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { Duration, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
+import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
@@ -42,7 +41,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                         </Heading>
                         <StatusBadge status={run.status} activity={run.activity} raw={run.statusRaw} size="base" />
                     </div>
-                    <Identifier value={run.id} label="Copy run ID" />
+                    <Identifier value={run.id} label="run ID" full />
                 </div>
                 <ReadOnlyActions runId={run.id} status={run.status} />
             </div>
