@@ -1,16 +1,14 @@
 import { type KeyboardEvent, memo, useMemo, useRef, useState } from 'react';
-import type { Entry, ExecutionGraph, GraphNode, Tone } from '../../contracts/spinto';
+import type { Entry, ExecutionGraph, GraphNode } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
-import { StatusWord } from '../workflows/StatusBadge';
-import { formatDuration, formatTries } from '../workflows/format';
+import { formatDuration, StatusWord } from '../ui';
 import { directionForKey, keyOrigin, listNeighbour } from '../workflows/selection';
-import { entryStateLabel, entryTone, kindLabel, toneText } from '../workflows/status';
+import { entryState, formatTries, kindLabel } from '../workflows/status';
 import { readingOrder } from './graphLayout';
 
 export interface GraphListProps {
     graph: ExecutionGraph;
     entries: Entry[];
-    runTone: Tone;
     selected: string | null;
     onSelect: (id: string | null) => void;
 }
@@ -19,7 +17,7 @@ export interface GraphListProps {
  * The execution graph as an ordered list: the same nodes in the same order, with entries that
  * overlapped in time grouped under one step. For screen readers and narrow screens.
  */
-export const GraphList = memo(function GraphList({ graph, entries, runTone, selected, onSelect }: GraphListProps) {
+export const GraphList = memo(function GraphList({ graph, entries, selected, onSelect }: GraphListProps) {
     const entryById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
     const order = useMemo(() => readingOrder(graph), [graph]);
     const ids = useMemo(() => order.map((node) => node.id), [order]);
@@ -58,8 +56,7 @@ export const GraphList = memo(function GraphList({ graph, entries, runTone, sele
 
     const item = (node: GraphNode) => {
         const entry = entryById.get(node.id);
-        const tone = node.kind === 'end' ? runTone : entry ? entryTone(entry) : 'neutral';
-        const state = entry ? entryStateLabel(entry) : null;
+        const state = entry ? entryState(entry) : null;
         const isSelected = node.id === selected;
 
         return (
@@ -84,7 +81,7 @@ export const GraphList = memo(function GraphList({ graph, entries, runTone, sele
                     <span className="block truncate font-medium text-zinc-900 dark:text-white">{node.label}</span>
                     <span className="block text-xs text-zinc-500 dark:text-zinc-400">{kindLabel(node.kind, entry?.kindRaw)}</span>
                 </span>
-                {state && <StatusWord tone={tone} label={state} className={`shrink-0 text-xs ${toneText[tone]}`} />}
+                {state && <StatusWord status={state} raw={entry?.statusRaw} className="shrink-0 text-xs" />}
                 {entry && entry.kind === 'step' && entry.tries > 1 && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">{formatTries(entry.tries)}</span>}
                 {entry?.durationMs.state === 'value' && (
                     <span className="w-16 shrink-0 text-right font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">{formatDuration(entry.durationMs.value)}</span>

@@ -2,7 +2,7 @@ import { Button, Input, Select } from '@fluxui-dev/react';
 import { MagnifyingGlassIcon, XMarkIcon } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import type { Filter } from '@/contracts/spinto';
+import type { Filter } from '../../contracts/spinto';
 import { applyFilters } from './query';
 
 export type ResourceFiltersProps = {

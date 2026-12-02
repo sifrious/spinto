@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { readError, workflow, workflowsTable } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import { readError, workflow, workflowsTable } from '../../test/fixtures';
+import { renderPage } from '../../test/render';
 import WorkflowsIndex from './Index';
 
 describe('Workflows', () => {

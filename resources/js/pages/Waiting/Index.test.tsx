@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { awaitingRun, noFilters, retryRun, sleepingRun, waitingTable } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import { awaitingRun, noFilters, retryRun, sleepingRun, waitingTable } from '../../test/fixtures';
+import { renderPage } from '../../test/render';
 import WaitingIndex from './Index';
 
 describe('Waiting', () => {

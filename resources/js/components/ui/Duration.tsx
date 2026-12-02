@@ -1,5 +1,5 @@
 import { cn } from './cn';
-import { formatDuration, isoDuration } from './time';
+import { formatDuration, isoDuration } from './format';
 
 export type DurationProps = {
     ms: number;

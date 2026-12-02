@@ -62,8 +62,8 @@ describe('a completed run', () => {
 
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('customers.onboard');
         expect(screen.getAllByText('01a234e7-54c4-7cff-a642-8db30aea053d').length).toBeGreaterThan(0);
-        expect(document.querySelector('header [data-tone="success"]')?.textContent).toBe('completed');
-        expect(screen.getByText('29.4 s')).toBeTruthy();
+        expect(document.querySelector('header [data-spinto-tone="success"]')?.textContent).toBe('Completed');
+        expect(screen.getByText('29.4s')).toBeTruthy();
         expect(within(screen.getByRole('list', { name: 'Attributes' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
             'customer1',
             'phaseonboarded',
@@ -110,8 +110,8 @@ describe('a completed run', () => {
 
         const checks = document.querySelector('[data-inspector] [data-checks]')!;
 
-        expect(checks.textContent).toContain('passAgrees with the runtime');
-        expect(checks.textContent).toContain('passStore schema');
+        expect(checks.textContent).toContain('PassedAgrees with the runtime');
+        expect(checks.textContent).toContain('PassedStore schema');
         expect(document.querySelector('[data-provenance]')?.textContent).toContain('workflow_runs');
         expect(document.querySelector('[data-provenance]')?.textContent).toContain('workflow store');
     });
@@ -125,7 +125,7 @@ describe('a completed run', () => {
         expect(nodes).toContain('run:end');
         expect(nodes).not.toContain('run:frontier');
         expect(node('step:create billing profile')!.style.left).toBe(node('step:reserve subdomain')!.style.left);
-        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 15.1 s');
+        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 15.1s');
     });
 
     it('lists the timeline with machine-readable times and duration captions, and no invented gaps', () => {
@@ -136,10 +136,10 @@ describe('a completed run', () => {
         expect(timeline.querySelector('time[datetime="2026-12-02T03:58:25.476Z"]')).toBeTruthy();
         expect(timeline.querySelectorAll('[data-entry]')).toHaveLength(9);
         expect(timeline.querySelector('[data-gap]')).toBeNull();
-        expect(timeline.textContent).toContain('15.1 s across 3 tries, including the backoff waits between them');
-        expect(timeline.textContent).toContain('Slept 10.0 s of a scheduled 10.0 s');
-        expect(timeline.textContent).toContain('Resumed after 1.0 s, before its 7 d 0 h timeout');
-        expect(timeline.textContent).toContain('+0.185 s');
+        expect(timeline.textContent).toContain('15.1s across 3 tries, including the backoff waits between them');
+        expect(timeline.textContent).toContain('Slept 10.0s of a scheduled 10.0s');
+        expect(timeline.textContent).toContain('Resumed after 1.0s, before its 7d 0h timeout');
+        expect(timeline.textContent).toContain('+0.185s');
     });
 
     it('does not poll a run that has ended', () => {
@@ -273,7 +273,7 @@ describe('a waiting run', () => {
 
         expect(frontier.textContent).toMatch(/next step unknown/i);
         expect(document.querySelectorAll('[data-graph] [data-node]')).toHaveLength(7);
-        expect(document.body.textContent).toContain('awaiting resume');
+        expect(document.querySelector('header [data-status="awaitingResume"]')?.textContent).toBe('Awaiting resume (status waiting)');
     });
 
     it("doesn't announce a run error for a run that simply hasn't finished", () => {
@@ -347,7 +347,7 @@ describe('a waiting run', () => {
             pollOptions().onSuccess?.({} as never);
         });
 
-        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('fresh');
     });
 
     it('stops polling and says so when the run disappears from the store', () => {
@@ -367,7 +367,7 @@ describe('live refresh', () => {
     it('stops and reads as final when a refresh brings the run to its end, even if success is reported after', () => {
         const { rerender } = render(<RunsShow {...props(retryingRun())} />);
 
-        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('fresh');
 
         rerender(<RunsShow {...props(completedRun())} />);
 
@@ -394,7 +394,7 @@ describe('live refresh', () => {
         expect(node('wait:customers.3.approval')).toBe(before);
         expect(document.querySelectorAll('[data-changed]')).toHaveLength(0);
         // Elapsed times still follow the latest read.
-        expect(screen.getByRole('list', { name: 'Timeline' }).textContent).toContain('Waiting 1 m 15 s so far');
+        expect(screen.getByRole('list', { name: 'Timeline' }).textContent).toContain('Waiting 1m 15s so far');
     });
 
     it('marks entries that appeared or changed, then lets the highlight go', () => {
@@ -421,14 +421,25 @@ describe('a step waiting out its backoff', () => {
     it('shows the failed try, its error, and the next try as scheduled', () => {
         const detail = retryingRun();
 
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T03:58:30Z') });
         render(<RunsShow {...props(detail, { selected: 'step:provision workspace' })} />);
 
-        expect(document.querySelector('header')?.textContent).toContain('retry scheduled');
+        expect(document.querySelector('header [data-spinto-tone="warning"]')?.textContent).toContain('Retry scheduled');
         expect(document.querySelector('[data-error]')?.textContent).toContain('the provisioning API answered 503 (controlled failure 1 of 2)');
-        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('failed, retry scheduled');
+        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('Failed, will retry');
         expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain("the runtime doesn't record when a failed try ended");
         expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('scheduled');
+        expect(document.querySelector('header [data-scheduled]')?.getAttribute('data-scheduled')).toBe('scheduled');
         expect(node('run:frontier')).not.toBeNull();
+    });
+
+    it('marks the next try overdue once its time passes without the store recording it', () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T04:00:31Z') });
+        render(<RunsShow {...props(retryingRun(), { selected: 'step:provision workspace' })} />);
+
+        expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('overdue');
+        expect(document.querySelector('header [data-scheduled]')?.textContent).toBe('was due 1 minute ago');
+        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('was due 1 minute ago');
     });
 
     it('shows the last error escaped', () => {
@@ -452,7 +463,7 @@ describe('a failed run', () => {
     it('leads with the failure, links to the failing step, and offers the retry command', () => {
         render(<RunsShow {...props(failedRun())} />);
 
-        expect(document.querySelector('header [data-tone="danger"]')?.textContent).toBe('failed');
+        expect(document.querySelector('header [data-spinto-tone="danger"]')?.textContent).toBe('Failed');
         expect(document.querySelector('header')?.textContent).toContain('No query results for model `Customer` with the key `2`.');
         expect(document.querySelector('[data-cli^="workflow:retry"]')?.getAttribute('data-applies')).toBe('true');
         expect(document.querySelector('[data-cli^="workflow:cancel"]')?.getAttribute('data-applies')).toBe('false');
@@ -491,7 +502,8 @@ describe('a store Spinto cannot read', () => {
                     runId: '01a234e7-54c4-7cff-a642-8db30aea053d',
                     unreadable: {
                         kind: 'schema',
-                        message: 'the workflow tables are missing what Spinto reads: workflow_steps.wake_at',
+                        title: 'The workflow tables are missing what Spinto reads',
+                        hint: "Run the application's migrations, then reload.",
                         missing: ['workflow_steps.wake_at'],
                     },
                 })}
@@ -499,7 +511,8 @@ describe('a store Spinto cannot read', () => {
         );
 
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("Spinto couldn't read the workflow store");
-        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain('The workflow tables are missing columns Spinto reads');
+        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain('The workflow tables are missing what Spinto reads');
+        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain("Run the application's migrations, then reload.");
         expect(within(screen.getByRole('list', { name: 'Missing columns' })).getByText('workflow_steps.wake_at')).toBeTruthy();
         expect(inertia.start).not.toHaveBeenCalled();
     });

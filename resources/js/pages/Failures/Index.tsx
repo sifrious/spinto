@@ -1,4 +1,4 @@
-import { ResourceList, type ListPageProps } from '@/components/admin';
+import { ResourceList, type ListPageProps } from '../../components/admin';
 
 /** Runs that failed, or have a step that failed for good, newest first, with the error the runtime stored. */
 export default function FailuresIndex(props: ListPageProps) {

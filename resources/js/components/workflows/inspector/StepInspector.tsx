@@ -1,8 +1,7 @@
 import { Separator } from '@fluxui-dev/react';
 import type { Entry, RunDetail } from '../../../contracts/spinto';
-import { KnownValue } from '../KnownValue';
-import { Time } from '../Time';
-import { between, formatDuration, formatOffset, formatRelative, formatTries } from '../format';
+import { Duration, KnownValue, Time, between, formatOffset, scheduledPhrase } from '../../ui';
+import { formatTries } from '../status';
 import { AttemptStack } from './AttemptStack';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
@@ -19,21 +18,20 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
     const isStep = entry.kind === 'step';
     const isWait = entry.kind === 'wait' || entry.kind === 'inbox';
     const pending = entry.status === 'pending';
-    const soFar = pending ? formatDuration(between(entry.startedAt, detail.run.provenance.readAt)) : null;
 
     return (
         <div className="space-y-6">
             <Section title="Timing">
                 <Facts>
                     <Fact label="Started" note={isStep ? 'When the first recorded try began.' : undefined}>
-                        <Time at={entry.startedAt} field="workflow_steps.started_at" />{' '}
+                        <Time value={entry.startedAt} format="clock" field="workflow_steps.started_at" />{' '}
                         <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{formatOffset(between(origin, entry.startedAt))}</span>
                     </Fact>
                     <Fact label="Finished">
-                        <KnownValue known={entry.finishedAt} labels={{ notYet: 'not yet' }}>
+                        <KnownValue value={entry.finishedAt} reason="below">
                             {(at) => (
                                 <>
-                                    <Time at={at} field="workflow_steps.finished_at" />{' '}
+                                    <Time value={at} format="clock" field="workflow_steps.finished_at" />{' '}
                                     <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{formatOffset(between(origin, at))}</span>
                                 </>
                             )}
@@ -42,8 +40,8 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                     {entry.wakeAt.state === 'value' && (
                         <Fact label={wakeLabels[entry.kind]} note={pending ? undefined : 'Scheduled when the entry began; the actual finish is above.'}>
                             <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                            <Time at={entry.wakeAt.value} format={isWait ? 'date' : 'clock'} field="workflow_steps.wake_at" />{' '}
-                            {pending && <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(entry.wakeAt.value, now)})</span>}
+                            <Time value={entry.wakeAt.value} format={isWait ? 'date' : 'clock'} field="workflow_steps.wake_at" />{' '}
+                            {pending && <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(entry.wakeAt.value, now)})</span>}
                         </Fact>
                     )}
                     <Fact
@@ -56,9 +54,13 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                                 : undefined
                         }
                     >
-                        <KnownValue known={entry.durationMs} labels={{ notYet: soFar ? `${soFar} so far` : 'not yet' }}>
-                            {(ms) => <span className="font-mono">{formatDuration(ms)}</span>}
-                        </KnownValue>
+                        {pending && entry.durationMs.state === 'notYet' ? (
+                            <Duration ms={between(entry.startedAt, detail.run.provenance.readAt)} final={false} />
+                        ) : (
+                            <KnownValue value={entry.durationMs} reason="below">
+                                {(ms) => <Duration ms={ms} />}
+                            </KnownValue>
+                        )}
                     </Fact>
                     {isStep && <Fact label="Tries">{formatTries(entry.tries)}</Fact>}
                     <Fact label="Journal">

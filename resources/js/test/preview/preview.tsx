@@ -13,7 +13,7 @@ import type { Page } from '@inertiajs/core';
 import { App } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
-import AppShell from '@/layouts/AppShell';
+import AppShell from '../../layouts/AppShell';
 import { panel } from '../fixtures';
 import { previews } from './pages';
 

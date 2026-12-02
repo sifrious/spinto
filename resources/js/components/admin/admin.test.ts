@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runsTable } from '@/test/fixtures';
+import { runsTable } from '../../test/fixtures';
 import { readTrail } from './CursorPagination';
 import { describeEmpty } from './emptyState';
 import { withQuery } from './query';

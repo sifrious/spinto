@@ -1,27 +1,20 @@
 import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, CircleStackIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
+import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
+import { ReadErrorCallout, type ReadError } from '../../components/admin';
+import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
-import { shortId } from '../../components/workflows/format';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
-import { hasEnded, toneFor } from '../../components/workflows/status';
-import { useMediaQuery, useNow, usePrefersReducedMotion } from '../../hooks/useBrowser';
-import { useLiveRun } from '../../hooks/useLiveRun';
+import { hasEnded } from '../../components/workflows/status';
+import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
+import { useLiveRun, type LiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
-
-/** Why the store couldn't be read: the reader's error, which the handler renders instead of a 500. */
-export interface Unreadable {
-    kind: 'listingUnsupported' | 'storeMissing' | 'schema' | 'invalidFilter';
-    message: string;
-    /** The columns a `schema` problem found missing. */
-    missing: string[];
-}
 
 /** The props `src/dashboard/handlers/run.rs` renders. */
 export interface RunsShowProps {
@@ -32,14 +25,16 @@ export interface RunsShowProps {
     /** What `?entry=` asked for when the run has no such entry. */
     unknownEntry: string | null;
     missing: 'malformed' | 'absent' | null;
-    unreadable?: Unreadable | null;
+    /** Why the store couldn't be read, when it couldn't. */
+    unreadable?: ReadError | null;
     pollMs: number;
 }
 
 export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, pollMs }: RunsShowProps) {
     const shared = usePage<SharedProps>().props;
     const base = shared.spinto?.path ?? '/spinto';
-    const live = useLiveRun(detail, pollMs > 0 ? pollMs : 5000);
+    const intervalMs = pollMs > 0 ? pollMs : 5000;
+    const live = useLiveRun(detail, intervalMs);
 
     if (unreadable) {
         return <UnreadableStore runId={runId} problem={unreadable} runsHref={`${base}/runs`} />;
@@ -49,18 +44,27 @@ export default function RunsShow({ runId, detail, selected, unknownEntry, missin
         return <MissingRun runId={runId} reason={missing ?? 'absent'} runsHref={`${base}/runs`} />;
     }
 
-    return <RunPage fresh={detail} live={live} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />;
+    // Countdowns and elapsed times tick every second while the run can still change, or while the page waits to retry.
+    const ticking = !hasEnded(detail.run.status) || live.connection.state === 'stale';
+
+    return (
+        <ClockInterval value={ticking ? 1000 : 10_000}>
+            <RunPage fresh={detail} live={live} intervalMs={intervalMs} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />
+        </ClockInterval>
+    );
 }
 
 function RunPage({
     fresh,
     live,
+    intervalMs,
     initial,
     unknownEntry,
     runsHref,
 }: {
     fresh: RunDetail;
-    live: ReturnType<typeof useLiveRun>;
+    live: LiveRun;
+    intervalMs: number;
     initial: string | null;
     unknownEntry: string | null;
     runsHref: string;
@@ -73,9 +77,9 @@ function RunPage({
     const wide = useMediaQuery('(min-width: 1024px)', true);
     const reducedMotion = usePrefersReducedMotion();
     const unfinished = !hasEnded(fresh.run.status);
-    const now = useNow(1000, unfinished || live.connection.state === 'stale');
+    const now = useNow();
     const [view, setView] = useState<'graph' | 'list'>('graph');
-    const runTone = toneFor(detail.run.status, detail.run.activity);
+    const runTone = toneFor(detail.run.status);
 
     // Escape clears the selection from anywhere on the page, as it does inside the graph and timeline.
     useEffect(() => {
@@ -94,15 +98,12 @@ function RunPage({
 
     return (
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8" data-run={detail.run.id}>
-            <Head title={`${detail.run.workflow} ${shortId(detail.run.id)}`} />
+            <Head title={`${detail.run.workflow} ${shorten(detail.run.id)}`} />
 
             <RunHeader
                 detail={fresh}
                 runsHref={runsHref}
-                connection={live.connection}
-                paused={live.paused}
-                now={now}
-                onRefresh={live.refresh}
+                connection={<RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />}
                 onInspect={(id) => select(id)}
             />
 
@@ -147,7 +148,7 @@ function RunPage({
                                 reducedMotion={reducedMotion}
                             />
                         ) : (
-                            <GraphList graph={detail.graph} entries={detail.entries} runTone={runTone} selected={selected} onSelect={select} />
+                            <GraphList graph={detail.graph} entries={detail.entries} selected={selected} onSelect={select} />
                         )}
                     </section>
 
@@ -204,15 +205,25 @@ function RunPage({
     );
 }
 
-const unreadableHeadings: Record<Unreadable['kind'], string> = {
-    storeMissing: "The workflow store isn't configured",
-    schema: 'The workflow tables are missing columns Spinto reads',
-    listingUnsupported: "This workflow store can't be read here",
-    invalidFilter: "Spinto can't use that request",
-};
-
 /** The store couldn't be read at all. Nothing about the run is known, so nothing about it is shown. */
-function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem: Unreadable; runsHref: string }) {
+/** The run page's live state in the design system's words: a hidden tab pauses polling, and a refused read names the status. */
+function RunConnection({ live, readAt, intervalMs }: { live: LiveRun; readAt: string; intervalMs: number }) {
+    const { connection } = live;
+    const checkedAt = 'checkedAt' in connection && connection.checkedAt !== null ? connection.checkedAt : Date.parse(readAt);
+
+    return (
+        <ConnectionStatus
+            state={connection.state === 'live' ? (live.paused ? 'paused' : 'fresh') : connection.state}
+            updatedAt={checkedAt}
+            intervalSeconds={intervalMs / 1000}
+            reason={connection.state === 'stale' ? connection.reason : connection.state === 'refused' ? `The server answered ${connection.status}.` : null}
+            retryAt={connection.state === 'stale' ? connection.retryAt : null}
+            onRetry={live.refresh}
+        />
+    );
+}
+
+function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem: ReadError; runsHref: string }) {
     return (
         <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6" data-unreadable={problem.kind}>
             <Head title="Workflow store unavailable" />
@@ -225,18 +236,7 @@ function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem:
                         Spinto couldn't read the workflow store
                     </Heading>
                 </div>
-                <Callout variant={problem.kind === 'invalidFilter' ? 'warning' : 'danger'} icon={CircleStackIcon} heading={unreadableHeadings[problem.kind]}>
-                    <Callout.Text>{problem.message}</Callout.Text>
-                    {problem.missing.length > 0 && (
-                        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Missing columns">
-                            {problem.missing.map((column) => (
-                                <li key={column} className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-xs dark:bg-black/20">
-                                    {column}
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                </Callout>
+                <ReadErrorCallout error={problem} />
                 <Text size="sm" variant="subtle">
                     Spinto only reads the store and changed nothing. The page will show this run once the store can be read.
                 </Text>

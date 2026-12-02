@@ -1,8 +1,7 @@
 import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
-import { KnownValue } from '../KnownValue';
-import { Time } from '../Time';
-import { activityLabel, entryStateLabel, scheduledPhrase, upcomingWake } from '../status';
+import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
+import { entryState, upcomingWake } from '../status';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
 import { PayloadInspector } from './PayloadInspector';
@@ -31,7 +30,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
             )}
             <Separator variant="subtle" />
             <Section title="Context">
-                <KnownValue known={detail.contextKeys}>
+                <KnownValue value={detail.contextKeys} reason="below">
                     {(keys) =>
                         keys.length === 0 ? (
                             <p className="text-sm text-zinc-500 dark:text-zinc-400">The run started with no logged context.</p>
@@ -93,13 +92,13 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
         <div className="space-y-6">
             <Section title="Where the run stands">
                 <Facts>
-                    <Fact label="Activity">{activityLabel(run.activity)}</Fact>
-                    <Fact label="Last entry">{current ? `${current.name} (${entryStateLabel(current)})` : <span className="text-zinc-500">none yet</span>}</Fact>
+                    <Fact label="Activity">{labelFor(run.activity)}</Fact>
+                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">none yet</span>}</Fact>
                     <Fact label="Next wake">
                         {wake ? (
                             <>
                                 <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                                <Time at={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
+                                <Time value={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
                             </>
                         ) : (
                             <span className="text-zinc-500 dark:text-zinc-400">{run.activity === 'running' ? 'none: a worker is running it' : 'none scheduled'}</span>

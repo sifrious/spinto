@@ -2,7 +2,7 @@ import { Button } from '@fluxui-dev/react';
 import { XMarkIcon } from '@fluxui-dev/react/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { ConnectionStatus, EmptyState, PageHeader } from '@/components/ui';
+import { ConnectionStatus, EmptyState, PageHeader } from '../ui';
 import { CursorPagination, readTrail } from './CursorPagination';
 import { describeEmpty } from './emptyState';
 import { applyFilters, withQuery } from './query';

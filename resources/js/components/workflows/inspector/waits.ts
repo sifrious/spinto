@@ -54,15 +54,3 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
         table: entry.provenance.table,
     };
 }
-
-/**
- * `unknown` is listed even where the contract doesn't have it yet: a purged run's wait has ended,
- * and the store no longer says whether a resume or its timeout ended it.
- */
-export const waitStateWords: Record<WaitState | 'unknown', string> = {
-    waiting: 'waiting',
-    resumed: 'resumed',
-    timedOut: 'timed out',
-    claimed: 'claimed',
-    unknown: 'ended, how is unknown',
-};

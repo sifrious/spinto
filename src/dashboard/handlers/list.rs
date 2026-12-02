@@ -90,11 +90,18 @@ pub enum Outcome<T> {
     Error { error: ReadError },
 }
 
-#[derive(Debug, Clone, Serialize)]
+/// Why a read failed, in Spinto's own words. The store's or the driver's error text can name
+/// hosts, users, tables or values, so it goes to the application's log and never to the browser.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ReadError {
+    /// `listingUnsupported`, `storeMissing`, `schema`, `invalidFilter`, or `storeError` for any
+    /// other failure, such as the database driver's.
+    pub kind: &'static str,
     pub title: String,
-    pub message: String,
     pub hint: String,
+    /// The columns a `schema` problem found missing.
+    pub missing: Vec<String>,
 }
 
 impl<T> Outcome<T> {
@@ -102,22 +109,21 @@ impl<T> Outcome<T> {
     pub fn of(what: &str, result: laravel::Result<T>) -> Self {
         match result {
             Ok(value) => Self::Ok { value },
-            Err(error) => {
-                let error = ReadError::new(what, &error);
-                tracing::warn!(target: "spinto", error = %error.message, "{}", error.title);
-
-                Self::Error { error }
-            }
+            Err(error) => Self::Error {
+                error: ReadError::new(what, &error),
+            },
         }
     }
 }
 
 impl ReadError {
     /// What went wrong and what to do about it, from the reader's own errors where it gave one.
+    /// The whole error goes to the log with `tracing::warn`.
     pub fn new(what: &str, error: &laravel::Error) -> Self {
-        let message = error.to_string();
-        let (title, hint) = match error.downcast_ref::<ReaderError>() {
+        let mut missing = Vec::new();
+        let (kind, title, hint) = match error.downcast_ref::<ReaderError>() {
             Some(ReaderError::ListingUnsupported { store, driver }) => (
+                "listingUnsupported",
                 format!("Spinto can't list {what} from this workflow store"),
                 format!(
                     "Listing, counting and searching runs needs a database workflow store. The default \
@@ -127,38 +133,48 @@ impl ReadError {
                 ),
             ),
             Some(ReaderError::StoreMissing { store }) => (
+                "storeMissing",
                 "The default workflow store isn't defined".to_owned(),
                 format!(
                     "`config.workflow.default` names the store `{store}`, but `config.workflow.stores` \
                      doesn't define it. Define the store, or name one that exists."
                 ),
             ),
-            Some(ReaderError::Schema { missing }) => (
-                "The workflow tables are missing what Spinto reads".to_owned(),
-                format!(
+            Some(ReaderError::Schema { missing: columns }) => {
+                missing.clone_from(columns);
+
+                (
+                    "schema",
+                    "The workflow tables are missing what Spinto reads".to_owned(),
                     "Spinto reads the workflow store's tables and expects the columns the workflow \
-                     migrations create. Missing: {}. Run the application's migrations, then reload.",
-                    missing.join(", ")
-                ),
-            ),
+                     migrations create. Run the application's migrations, then reload."
+                        .to_owned(),
+                )
+            }
             Some(ReaderError::InvalidFilter(_)) => (
+                "invalidFilter",
                 "Spinto can't use this filter".to_owned(),
                 "Change the filter or clear it. Time ranges are 1h, 24h, 7d, 30d and all, and an \
                  attribute filter reads name=value."
                     .to_owned(),
             ),
             None => (
+                "storeError",
                 format!("Spinto couldn't read {what} from the workflow store"),
                 "Spinto reads the workflow tables through the application's database connection. \
-                 Check that the database is reachable. This page tries again on its own."
+                 Check that the database is reachable; the application's log has the error. This \
+                 page tries again on its own."
                     .to_owned(),
             ),
         };
 
+        tracing::warn!(target: "spinto", kind, error = %error, "{title}");
+
         Self {
+            kind,
             title,
-            message,
             hint,
+            missing,
         }
     }
 }
@@ -324,17 +340,33 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_read_becomes_a_callout() {
-        let outcome: Outcome<u32> =
-            Outcome::of("runs", Err(laravel::Error::msg("connection refused")));
+    fn a_failed_read_becomes_a_callout_without_the_drivers_text() {
+        let driver = "error connecting to server at \"10.0.0.5\", port 5432: password authentication \
+                      failed for user \"spinto_reader\"";
+        let outcome: Outcome<u32> = Outcome::of("runs", Err(laravel::Error::msg(driver)));
         let json = serde_json::to_value(outcome).unwrap();
 
         assert_eq!(json["state"], "error");
-        assert_eq!(json["error"]["message"], "connection refused");
+        assert_eq!(json["error"]["kind"], "storeError");
         assert_eq!(
             json["error"]["title"],
             "Spinto couldn't read runs from the workflow store"
         );
+        assert!(json["error"].get("message").is_none());
+
+        let props = json.to_string();
+
+        for secret in [
+            "10.0.0.5",
+            "5432",
+            "spinto_reader",
+            "password authentication",
+        ] {
+            assert!(
+                !props.contains(secret),
+                "{secret:?} reached the props: {props}"
+            );
+        }
     }
 
     #[test]
@@ -348,6 +380,7 @@ mod tests {
         );
         let read = ReadError::new("runs", &error);
 
+        assert_eq!(read.kind, "listingUnsupported");
         assert_eq!(
             read.title,
             "Spinto can't list runs from this workflow store"
@@ -360,12 +393,22 @@ mod tests {
                 missing: vec!["workflow_runs.wake_at".into()],
             },
         );
+        let read = ReadError::new("runs", &error);
 
-        assert!(
-            ReadError::new("runs", &error)
-                .hint
-                .contains("Missing: workflow_runs.wake_at.")
+        assert_eq!(read.kind, "schema");
+        assert_eq!(read.missing, vec!["workflow_runs.wake_at".to_owned()]);
+    }
+
+    #[test]
+    fn a_filter_error_keeps_the_readers_text_out_of_the_props() {
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::UNPROCESSABLE_ENTITY,
+            ReaderError::InvalidFilter("the attribute filter `<script>` isn't name=value".into()),
         );
+        let json = serde_json::to_string(&ReadError::new("runs", &error)).unwrap();
+
+        assert!(json.contains("\"invalidFilter\""));
+        assert!(!json.contains("<script>"), "{json}");
     }
 
     #[test]

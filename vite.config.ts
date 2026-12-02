@@ -21,9 +21,6 @@ export default defineConfig({
     base: '/vendor/spinto/',
     publicDir: false,
     plugins: [fluxClasses(), react(), tailwindcss()],
-    resolve: {
-        alias: { '@': resolve(import.meta.dirname, 'resources/js') },
-    },
     build: {
         outDir: 'dist',
         emptyOutDir: false,

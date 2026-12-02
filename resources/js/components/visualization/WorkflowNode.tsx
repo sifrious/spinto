@@ -1,9 +1,8 @@
 import type { KeyboardEvent, Ref } from 'react';
 import type { Entry, Tone } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
-import { StatusWord } from '../workflows/StatusBadge';
-import { formatDuration, formatTries } from '../workflows/format';
-import { entryStateLabel, entryTone, kindLabel, toneText } from '../workflows/status';
+import { describeStatus, formatDuration, StatusWord, toneText } from '../ui';
+import { entryState, formatTries, kindLabel } from '../workflows/status';
 import type { PlacedNode } from './graphLayout';
 
 const accentBorder: Record<Tone, string> = {
@@ -83,12 +82,12 @@ export function WorkflowNode({ placed, entry, runTone, selected, focusable, chan
         );
     }
 
-    const tone = entry ? entryTone(entry) : 'neutral';
-    const state = entry ? entryStateLabel(entry) : (node.status ?? 'unknown');
+    const state = entry ? entryState(entry) : (node.status ?? 'unknown');
+    const { tone, label: word } = describeStatus({ status: state, raw: entry?.statusRaw });
     const kind = kindLabel(node.kind, entry?.kindRaw);
     const tries = entry && entry.kind === 'step' && entry.tries > 1 ? entry.tries : null;
     const duration = entry?.durationMs.state === 'value' ? formatDuration(entry.durationMs.value) : null;
-    const label = [kind, node.label, state, tries ? formatTries(tries) : null, duration].filter(Boolean).join(', ');
+    const label = [kind, node.label, word.toLowerCase(), tries ? formatTries(tries) : null, duration].filter(Boolean).join(', ');
 
     return (
         <button
@@ -102,7 +101,7 @@ export function WorkflowNode({ placed, entry, runTone, selected, focusable, chan
                 <span className="truncate text-[13px] leading-5 font-medium text-zinc-900 dark:text-white">{node.label}</span>
             </span>
             <span className="flex min-w-0 items-center justify-between gap-2 text-xs leading-4">
-                <StatusWord key={state} tone={tone} label={state} className={`${toneText[tone]} motion-safe:transition-opacity motion-safe:duration-500 ${changed ? 'motion-safe:starting:opacity-0' : ''}`} />
+                <StatusWord key={state} status={state} raw={entry?.statusRaw} className={`motion-safe:transition-opacity motion-safe:duration-500 ${changed ? 'motion-safe:starting:opacity-0' : ''}`} />
                 <span className="flex shrink-0 items-center gap-1.5 text-zinc-500 tabular-nums dark:text-zinc-400">
                     {tries && (
                         <span className="rounded bg-amber-100 px-1 font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300" title={formatTries(tries)}>

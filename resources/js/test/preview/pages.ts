@@ -1,11 +1,11 @@
 import type { ComponentType } from 'react';
-import type { ListPageProps } from '@/components/admin';
-import type { RunSummary, WorkflowDefinition } from '@/contracts/spinto';
-import FailuresIndex from '@/pages/Failures/Index';
-import Overview, { type OverviewPageProps } from '@/pages/Overview';
-import RunsIndex from '@/pages/Runs/Index';
-import WaitingIndex from '@/pages/Waiting/Index';
-import WorkflowsIndex, { type WorkflowsPageProps } from '@/pages/Workflows/Index';
+import type { ListPageProps } from '../../components/admin';
+import type { RunSummary, WorkflowDefinition } from '../../contracts/spinto';
+import FailuresIndex from '../../pages/Failures/Index';
+import Overview, { type OverviewPageProps } from '../../pages/Overview';
+import RunsIndex from '../../pages/Runs/Index';
+import WaitingIndex from '../../pages/Waiting/Index';
+import WorkflowsIndex, { type WorkflowsPageProps } from '../../pages/Workflows/Index';
 import { awaitingRun, failedRun, noFilters, now, overview, overviewData, retryRun, run, runsTable, sleepingRun, waitingTable, workflow, workflowsTable } from '../fixtures';
 
 type Preview = { component: string; page: ComponentType<never>; url: string; props: object };

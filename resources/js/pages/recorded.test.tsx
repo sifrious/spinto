@@ -1,8 +1,8 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Overview as OverviewRecord, Paginated, RunSummary, WorkflowDefinition } from '@/contracts/spinto';
-import { noFilters, overviewData, runsTable, workflowsTable } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import type { Overview as OverviewRecord, Paginated, RunSummary, WorkflowDefinition } from '../contracts/spinto';
+import { noFilters, overviewData, runsTable, workflowsTable } from '../test/fixtures';
+import { renderPage } from '../test/render';
 import recordedOverview from '../../../tests/fixtures/overview.json';
 import recordedRuns from '../../../tests/fixtures/runs.page.json';
 import recordedWorkflows from '../../../tests/fixtures/workflows.json';

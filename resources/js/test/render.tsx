@@ -3,7 +3,7 @@ import type { Page } from '@inertiajs/core';
 import { App } from '@inertiajs/react';
 import { render } from '@testing-library/react';
 import type { ComponentType } from 'react';
-import AppShell from '@/layouts/AppShell';
+import AppShell from '../layouts/AppShell';
 import { panel } from './fixtures';
 
 /** Renders a page inside the app shell, as Inertia would on a first visit to `url`, with the shared `spinto` prop. */

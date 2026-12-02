@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { failedRun, noFilters, readError, runsTable } from '@/test/fixtures';
-import { renderPage } from '@/test/render';
+import { failedRun, noFilters, readError, runsTable } from '../../test/fixtures';
+import { renderPage } from '../../test/render';
 import FailuresIndex from './Index';
 
 describe('Failures', () => {

@@ -12,7 +12,7 @@ import {
     XCircleIcon,
 } from '@fluxui-dev/react/icons';
 import type { BadgeColor, IconComponent } from '@fluxui-dev/react';
-import type { Tone } from '@/contracts/spinto';
+import type { Tone } from '../../contracts/spinto';
 
 export type { Tone };
 
@@ -48,6 +48,7 @@ const tones: Record<string, Tone> = {
     succeeded: 'success',
     failedWillRetry: 'warning',
     failedFinal: 'danger',
+    interrupted: 'warning',
 
     // Check outcomes.
     pass: 'success',
@@ -66,6 +67,7 @@ const labels: Record<string, string> = {
     timedOut: 'Timed out',
     failedWillRetry: 'Failed, will retry',
     failedFinal: 'Failed for good',
+    interrupted: 'Interrupted: the worker stopped mid-try',
     notRun: 'Not run',
     pass: 'Passed',
     fail: 'Failed',
@@ -98,6 +100,7 @@ const icons: Record<string, IconComponent> = {
     fail: XCircleIcon,
     cancelled: NoSymbolIcon,
     timedOut: ExclamationTriangleIcon,
+    interrupted: ExclamationTriangleIcon,
     blocked: ExclamationTriangleIcon,
     notRun: MinusCircleIcon,
     claimed: MinusCircleIcon,

@@ -2,30 +2,21 @@ import { Badge, Breadcrumbs, Button, Callout, Heading } from '@fluxui-dev/react'
 import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
-import type { Connection } from '../../hooks/useLiveRun';
-import { ConnectionStatus } from './ConnectionStatus';
-import { Identifier } from './Identifier';
-import { KnownValue } from './KnownValue';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { StatusBadge } from './StatusBadge';
-import { Time } from './Time';
-import { formatDuration } from './format';
-import { activityLabel, scheduledPhrase, statusLabel, toneFor, toneForActivity, toneText, upcomingWake } from './status';
+import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
+import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
     detail: RunDetail;
     runsHref: string;
-    connection: Connection;
-    paused: boolean;
-    now: number;
-    onRefresh: () => void;
+    /** Whether the page is current, as a `ConnectionStatus`. */
+    connection: ReactNode;
     onInspect: (id: string) => void;
 }
 
 /** The run at a glance: workflow, ID, status, when, how long, its attributes, and the read-only actions. */
-export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh, onInspect }: RunHeaderProps) {
+export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeaderProps) {
     const { run } = detail;
-    const tone = toneFor(run.status, run.activity);
     const attributes = Object.entries(run.attributes);
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
     const fixture = run.provenance.source === 'fixture';
@@ -44,34 +35,31 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                         <Heading size="xl" level={1} className="break-all">
                             {run.workflow}
                         </Heading>
-                        <StatusBadge tone={tone} label={statusLabel(run.status, run.statusRaw)} size="base" />
-                        {run.activity !== 'finished' && <span className={`text-sm ${toneText[toneForActivity(run.activity)]}`}>{activityLabel(run.activity)}</span>}
+                        <StatusBadge status={run.status} activity={run.activity} raw={run.statusRaw} size="base" />
                     </div>
-                    <Identifier value={run.id} label="Copy run ID" />
+                    <Identifier value={run.id} label="run ID" full />
                 </div>
                 <ReadOnlyActions runId={run.id} status={run.status} />
             </div>
 
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:flex sm:flex-wrap sm:gap-x-10">
                 <Meta label="Started">
-                    <Time at={run.createdAt} format="date" field="workflow_runs.created_at" />
+                    <Time value={run.createdAt} format="date" field="workflow_runs.created_at" />
                 </Meta>
                 <Meta label="Finished">
-                    <KnownValue known={run.finishedAt} labels={{ notYet: 'not yet' }} inlineReason>
-                        {(at) => <Time at={at} format="date" field="workflow_runs.finished_at" />}
+                    <KnownValue value={run.finishedAt} reason="inline">
+                        {(at) => <Time value={at} format="date" field="workflow_runs.finished_at" />}
                     </KnownValue>
                 </Meta>
                 <Meta label="Duration">
-                    <span className="font-mono">{formatDuration(run.durationMs)}</span>
-                    {!run.durationIsFinal && <span className="text-zinc-500 dark:text-zinc-400"> so far</span>}
+                    <Duration ms={run.durationMs} final={run.durationIsFinal} />
                 </Meta>
                 <Meta label="Queue">
                     <span className="font-mono">{run.queue}</span>
                 </Meta>
                 {wake && (
                     <Meta label="Next wake">
-                        {!scheduledPhrase(wake, now).startsWith('was due') && <span className="text-zinc-500 italic dark:text-zinc-400">scheduled </span>}
-                        <span title={`${wake} UTC (workflow_runs.wake_at)`}>{scheduledPhrase(wake, now)}</span>
+                        <ScheduledTime value={wake} />
                     </Meta>
                 )}
                 {run.waitingFor.length > 0 && (
@@ -96,7 +84,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                 ) : (
                     <span className="text-xs text-zinc-500 dark:text-zinc-400">No attributes</span>
                 )}
-                <ConnectionStatus connection={connection} paused={paused} readAt={run.provenance.readAt} now={now} onRefresh={onRefresh} />
+                {connection}
             </div>
 
             {fixture && (

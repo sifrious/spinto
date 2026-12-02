@@ -1,10 +1,8 @@
 import { Button, Callout, Tooltip } from '@fluxui-dev/react';
 import { ChevronRightIcon, LockClosedIcon } from '@fluxui-dev/react/icons';
 import { useMemo, useState } from 'react';
-import type { Known, Payload, RedactedJson } from '../../../contracts/spinto';
-import { CopyButton } from '../CopyButton';
-import { KnownValue } from '../KnownValue';
-import { formatBytes } from '../format';
+import type { Payload, RedactedJson } from '../../../contracts/spinto';
+import { CopyButton, KnownValue, formatBytes, type KnownLabels } from '../../ui';
 import { type JsonNode, buildTree, containerPointers, initiallyOpen, summary } from './jsonTree';
 import { Section } from './Section';
 
@@ -18,18 +16,16 @@ const scalarStyles: Record<string, string> = {
     null: 'text-violet-700 dark:text-violet-300',
 };
 
-type Labels = Partial<Record<Known<unknown>['state'], string>>;
-
 /**
  * A stored JSON value after the payload policy: a collapsible, monospaced tree with redacted values
  * marked in place, the stored size, a truncation notice, and a copy button for exactly what is shown.
  */
-export function PayloadInspector({ title, payload, labels }: { title: string; payload: Payload; labels?: Labels }) {
+export function PayloadInspector({ title, payload, labels }: { title: string; payload: Payload; labels?: KnownLabels }) {
     if (payload.state !== 'value') {
         return (
             <Section title={title}>
                 <p className="text-sm" data-payload={payload.state}>
-                    <KnownValue known={payload} labels={labels}>
+                    <KnownValue value={payload} labels={labels} reason="below">
                         {() => null}
                     </KnownValue>
                 </p>
@@ -67,7 +63,7 @@ function PayloadTree({ title, value }: { title: string; value: RedactedJson }) {
                             {open.size >= all.length ? 'Collapse' : 'Expand all'}
                         </Button>
                     )}
-                    <CopyButton text={shown} label={`Copy ${title.toLowerCase()} as JSON`} />
+                    <CopyButton value={shown} label={`Copy ${title.toLowerCase()} as JSON`} />
                 </span>
             }
         >
