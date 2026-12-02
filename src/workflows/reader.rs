@@ -941,10 +941,10 @@ async fn filtered(
     Ok(query)
 }
 
-/// Whether the pages show an attribute's value as stored: its name isn't secret and the redaction
-/// leaves the value alone.
+/// Whether the pages show an attribute as stored: its name isn't replaced or secret, and the
+/// redaction leaves the value alone.
 fn shown_as_stored(policy: &PayloadPolicy, name: &str, value: &str) -> bool {
-    !policy.is_secret_key(name) && policy.text(value) == value
+    !Names::replaces(name) && !policy.is_secret_key(name) && policy.text(value) == value
 }
 
 /// Durations in milliseconds, with nearest-rank percentiles.

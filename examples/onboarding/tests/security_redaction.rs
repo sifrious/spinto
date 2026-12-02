@@ -17,6 +17,9 @@ use spinto::workflows::redaction::REDACTED;
 
 const BILLING_TOKEN: &str = "tok_live_demo_000042_secret";
 const API_KEY: &str = "sk_test_demo_000042_do_not_show";
+/// An attribute name and a JSON key that look like credentials: the names themselves are secret.
+const SECRET_ATTRIBUTE_NAME: &str = "sk_test_demo_attrname_000042";
+const SECRET_PAYLOAD_KEY: &str = "sk_test_demo_payloadkey_000042";
 /// A JWT whose header, claims and signature are all distinctive.
 const JWT: &str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJvcHNAc3BpbnRvLnRlc3QiLCJyb2xlIjoiYWRtaW4ifQ.c3BpbnRvLWZpeHR1cmUtc2lnbmF0dXJl";
 const WEBHOOK: &str = "https://deploy:hunter2-fixture-password@hooks.example.com/notify";
@@ -108,6 +111,7 @@ async fn leaky_run() -> laravel::Result<RunId> {
                 ],
                 "credentials": { "username": "ada", "pin": "4921" },
                 "headers": { "Authorization": format!("Bearer {JWT}") },
+                SECRET_PAYLOAD_KEY: "plain",
             },
             "webhooks": [WEBHOOK],
         }),
@@ -119,6 +123,7 @@ async fn leaky_run() -> laravel::Result<RunId> {
     .attribute("customer", "42")
     .attribute("token", BILLING_TOKEN)
     .attribute("auth", format!("Bearer {JWT}"))
+    .attribute(SECRET_ATTRIBUTE_NAME, "x")
     .await?;
 
     context::forget("api_key");
@@ -160,10 +165,15 @@ async fn the_fixture_puts_every_secret_in_the_store(_app: Application) -> larave
         .filter(col("run_id").eq(id.as_str()))
         .pluck("output")
         .await?;
-    let attributes: Vec<String> = db::table("workflow_attributes")
+    let attributes: Vec<(String, String)> = db::table("workflow_attributes")
         .filter(col("run_id").eq(id.as_str()))
-        .pluck("value")
+        .select(["name", "value"])
+        .get()
         .await?;
+    let attributes: Vec<String> = attributes
+        .into_iter()
+        .map(|(name, value)| format!("{name}={value}"))
+        .collect();
     let stored = [
         input,
         context,
@@ -179,6 +189,8 @@ async fn the_fixture_puts_every_secret_in_the_store(_app: Application) -> larave
         JWT,
         "hunter2-fixture-password",
         LOGGED_CONTEXT_SECRET,
+        SECRET_ATTRIBUTE_NAME,
+        SECRET_PAYLOAD_KEY,
     ] {
         assert!(
             stored.contains(secret),
@@ -680,6 +692,8 @@ async fn a_credential_wait_name_never_leaves_the_server(app: Application) -> lar
 /// credential under a plain name.
 const SECRET_ATTRIBUTE: &str = "plain-looking-9911";
 const CREDENTIAL_ATTRIBUTE: &str = "tok_live_oracle_7731";
+/// An attribute whose name looks like a credential. Its value is plain, and still never matched.
+const CREDENTIAL_NAME: &str = "sk_live_attrname_7731";
 
 async fn attributed_run(marker: &str) -> laravel::Result<String> {
     let run = SecretWait {
@@ -689,6 +703,7 @@ async fn attributed_run(marker: &str) -> laravel::Result<String> {
     .attribute("api_token", SECRET_ATTRIBUTE)
     .attribute("reference", CREDENTIAL_ATTRIBUTE)
     .attribute("customer", marker)
+    .attribute(CREDENTIAL_NAME, "named-value-5521")
     .await?;
 
     Ok(run.to_string())
@@ -720,6 +735,7 @@ async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Re
         CREDENTIAL_ATTRIBUTE,
         "plain-looking",
         SECRET_ATTRIBUTE,
+        "named-value",
     ] {
         let page = reader.runs(&runs(Some(guess), None)).await?;
         assert!(
@@ -732,6 +748,8 @@ async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Re
     for filter in [
         format!("api_token={SECRET_ATTRIBUTE}"),
         format!("reference={CREDENTIAL_ATTRIBUTE}"),
+        format!("{CREDENTIAL_NAME}=named-value-5521"),
+        "[redacted 1]=named-value-5521".to_owned(),
     ] {
         match reader.runs(&runs(None, Some(&filter))).await {
             Ok(page) => assert!(page.items.is_empty(), "filtering `{filter}` finds a run"),
@@ -766,6 +784,7 @@ async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Re
         "/spinto/runs?range=all&search=tok_live_oracle_77",
         "/spinto/runs?range=all&search=plain-looking",
         "/spinto/runs?range=all&attribute=api_token=plain-looking-9911",
+        "/spinto/runs?range=all&attribute=sk_live_attrname_7731=named-value-5521",
     ] {
         let body = rows(&app, &operator, url).await;
         assert!(
@@ -779,7 +798,13 @@ async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Re
         "the page search finds what it shows"
     );
 
-    for query in ["tok_live_oracle_77", "oracle_77", "plain-looking"] {
+    for query in [
+        "tok_live_oracle_77",
+        "oracle_77",
+        "plain-looking",
+        "named-value",
+        "attrname_77",
+    ] {
         let (status, body) = call_tool(&app, "search_workflows", json!({ "query": query }), Some(MCP_TOKEN)).await;
         assert_eq!(status, 200, "{body}");
         assert!(

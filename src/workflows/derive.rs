@@ -92,14 +92,20 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
     }
     let waits = record.waits.iter().flatten().map(|row| &row.token);
     let resumes = record.resumes.iter().flatten().map(|row| &row.token);
-    for (table, rows) in [
+    // The record keeps attribute names as stored; the summary replaces them.
+    let attributes = record.attributes.keys();
+    for (column, rows) in [
         (
-            &tables.waits,
+            format!("{}.token", tables.waits),
             waits.filter(|token| Names::is_replaced(token)).count(),
         ),
         (
-            &tables.resumes,
+            format!("{}.token", tables.resumes),
             resumes.filter(|token| Names::is_replaced(token)).count(),
+        ),
+        (
+            format!("{}.name", tables.attributes),
+            attributes.filter(|name| Names::replaces(name)).count(),
         ),
     ] {
         if rows > 0 {
@@ -108,7 +114,7 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
             } else {
                 format!("{rows} rows")
             };
-            paths.push(format!("{table}.token of {rows}"));
+            paths.push(format!("{column} of {rows}"));
         }
     }
     if paths.is_empty() {
@@ -120,7 +126,7 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
         label: "Redacted names".into(),
         outcome: CheckOutcome::Pass,
         detail: format!(
-            "Spinto replaced names that look like credentials, so they never leave the server: {}. Each distinct name is shown as `[redacted N]`, numbered in the order the run reached it, so its entries stay apart. Spinto shows no part of the name and no hash of it.",
+            "Spinto replaced names that look like credentials, so they never leave the server: {}. Each distinct name is shown as `[redacted N]`, numbered in the order the run reached it, so its entries stay apart; attribute names are numbered on their own, in name order, and their values are hidden. Spinto shows no part of the name and no hash of it.",
             paths.join("; ")
         ),
         source: Source::Derived,
@@ -413,10 +419,7 @@ pub fn summary(
         ),
         tries,
         failure: failure(run, policy),
-        attributes: attributes
-            .iter()
-            .map(|(name, value)| (name.clone(), policy.attribute(name, value)))
-            .collect(),
+        attributes: policy.attributes(attributes),
         waiting_for: waiting_for(steps),
         purged: is_purged(run),
         provenance: provenance(scope, Some(&scope.tables.runs), format!("id={}", run.id)),

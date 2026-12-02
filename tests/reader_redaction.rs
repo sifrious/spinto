@@ -1,9 +1,13 @@
 //! The payload policy every payload, error and attribute value passes through.
 
+use std::collections::BTreeMap;
+
 use serde_json::json;
 use spinto::SpintoConfig;
 use spinto::contracts::Known;
-use spinto::workflows::redaction::{PayloadMode, PayloadPolicy, REDACTED, first_line, redact_text};
+use spinto::workflows::redaction::{
+    Names, PayloadMode, PayloadPolicy, REDACTED, first_line, redact_text,
+};
 
 fn config(payloads: &str, redact_keys: &[&str], payload_limit: usize) -> SpintoConfig {
     SpintoConfig {
@@ -184,6 +188,76 @@ fn attributes_hide_secret_names_and_redact_values() {
         policy.attribute("note", "uses sk_live_abcdef"),
         format!("uses {REDACTED}")
     );
+}
+
+/// R2: an attribute name that looks like a credential is a secret in itself. It's replaced by
+/// `[redacted N]`, numbered in name order, and its value is hidden whatever it is.
+#[test]
+fn credential_attribute_names_are_replaced_and_their_values_hidden() {
+    let policy = PayloadPolicy::default();
+    let stored: BTreeMap<String, String> = [
+        ("customer", "3"),
+        ("sk_live_attrname_000001", "x"),
+        ("pk_test_attrname_000002", "plain"),
+        ("[redacted 1]", "posing"),
+        ("api_token", "plain-looking"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+
+    let shown = policy.attributes(&stored);
+    let expected: BTreeMap<String, String> = [
+        ("customer", "3"),
+        ("api_token", REDACTED),
+        ("[redacted 1]", REDACTED),
+        ("[redacted 2]", REDACTED),
+        ("[redacted 3]", REDACTED),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    assert_eq!(
+        shown, expected,
+        "every stored attribute stays, under its own name"
+    );
+    let text = format!("{shown:?}");
+    assert!(
+        !text.contains("attrname") && !text.contains("posing"),
+        "{text}"
+    );
+    assert!(Names::replaces("sk_live_attrname_000001") && !Names::replaces("customer"));
+}
+
+/// R2: a JSON key that looks like a credential is replaced, numbered in document order across the
+/// payload, its value hidden, and the reported path names the replacement, never the key.
+#[test]
+fn credential_json_keys_are_replaced_with_their_values() {
+    let policy = PayloadPolicy::default();
+    let stored = r#"{"plan":"team","sk_live_payloadkey_000001":"plain","nested":{"whsec_payloadkey_000002":{"deep":1},"ok":"yes"},"list":[{"tok_payloadkey_000003":2}]}"#;
+    let payload = shown(&policy, stored);
+
+    assert_eq!(
+        payload.json,
+        json!({
+            "plan": "team",
+            "[redacted 1]": REDACTED,
+            "nested": { "[redacted 2]": REDACTED, "ok": "yes" },
+            "list": [{ "[redacted 3]": REDACTED }],
+        })
+    );
+    let mut paths = payload.redacted_paths.clone();
+    paths.sort();
+    assert_eq!(
+        paths,
+        [
+            "/[redacted 1]",
+            "/list/0/[redacted 3]",
+            "/nested/[redacted 2]"
+        ]
+    );
+    let text = serde_json::to_string(&payload).expect("serializes");
+    assert!(!text.contains("payloadkey"), "{text}");
 }
 
 #[test]

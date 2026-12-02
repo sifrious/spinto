@@ -726,6 +726,9 @@ fn credential_names_are_replaced_and_numbered_per_run() {
     inbox.name = format!("{secret} #2");
     steps.push(inbox);
     let mut record = record(run, steps);
+    record
+        .attributes
+        .insert("sk_live_attrname_000042".into(), "x".into());
     record.waits = Some(vec![
         WaitRow {
             token: secret.into(),
@@ -809,6 +812,7 @@ fn credential_names_are_replaced_and_numbered_per_run() {
         "workflow_steps.name of `step:[redacted 1]`, `wait:[redacted 2]`, `inbox:[redacted 2] #2`",
         "workflow_waits.token of 2 rows",
         "workflow_resumes.token of 1 row",
+        "workflow_attributes.name of 1 row",
     ] {
         assert!(check.detail.contains(path), "`{path}` in: {}", check.detail);
     }
