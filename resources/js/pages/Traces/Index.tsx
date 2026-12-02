@@ -1,4 +1,4 @@
-import { ReadErrorCallout, ResourceFilters, useLiveReload, type Outcome } from '../../components/admin';
+import { BoundsNotice, ReadErrorCallout, ResourceFilters, useLiveReload, type Outcome } from '../../components/admin';
 import { JobAttemptsTable, TracingCallout, type TracingStatus } from '../../components/traces/JobAttempts';
 import { ConnectionStatus, PageHeader } from '../../components/ui';
 import type { JobAttempt, Paginated, Table } from '../../contracts/spinto';
@@ -25,7 +25,14 @@ export default function TracesIndex({ table, pollSeconds, tracing, rows }: Trace
             <div className="space-y-6">
                 <TracingCallout tracing={tracing} />
                 <ResourceFilters filters={table.filters} label="Filter job attempts" />
-                {rows.state === 'error' ? <ReadErrorCallout error={rows.error} /> : <JobAttemptsTable table={table} page={rows.value} />}
+                {rows.state === 'error' ? (
+                    <ReadErrorCallout error={rows.error} />
+                ) : (
+                    <>
+                        <BoundsNotice bounds={rows.value.bounds} />
+                        <JobAttemptsTable table={table} page={rows.value} />
+                    </>
+                )}
             </div>
         </>
     );

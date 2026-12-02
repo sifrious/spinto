@@ -1,4 +1,4 @@
-import type { EntryKind, EntryStatus, GraphNodeKind, RunStatus, RunSummary } from '../../contracts/spinto';
+import type { EntryKind, EntryStatus, ExecutionGraph, GraphNodeKind, RunStatus, RunSummary } from '../../contracts/spinto';
 
 /*
  * The run page's own vocabulary: entry kinds, tries, and what an entry or run is doing. Tones and status words come
@@ -15,6 +15,17 @@ const kindWords: Record<EntryKind | GraphNodeKind, string> = {
     end: 'end',
     frontier: 'next',
 };
+
+/**
+ * The graph node that stands for the earlier entries of a journal longer than Spinto reads. It is drawn as a frontier:
+ * what lies there is unknown.
+ */
+export const UNREAD = 'run:unread';
+
+/** Whether the run's journal is longer than Spinto read. */
+export function isCut(detail: { graph: ExecutionGraph }): boolean {
+    return detail.graph.nodes.some((node) => node.id === UNREAD);
+}
 
 /** An entry's kind in words. An unrecognized kind shows the raw value the store holds. */
 export function kindLabel(kind: EntryKind | GraphNodeKind, raw?: string): string {

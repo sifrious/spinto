@@ -113,4 +113,6 @@ export interface BehaviorFact {
     failed: number;
     blocked: number;
     notRun: number;
+    /** What was declared and evaluated, or why nothing was. */
+    detail: string;
 }

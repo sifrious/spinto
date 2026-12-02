@@ -6,7 +6,7 @@ import WorkflowsIndex from './Index';
 
 describe('Workflows', () => {
     it('lists each workflow with its runs by status and the steps runs reached', () => {
-        renderPage('Workflows/Index', WorkflowsIndex, { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: [workflow] } }, '/spinto/workflows');
+        renderPage('Workflows/Index', WorkflowsIndex, { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: { items: [workflow], bounds: [] } } }, '/spinto/workflows');
 
         const table = screen.getByRole('table', { name: 'Workflows, by name' });
         const [, row] = within(table).getAllByRole('row');

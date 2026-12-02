@@ -3,6 +3,7 @@ import { XMarkIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { ConnectionStatus, EmptyState, PageHeader } from '../ui';
+import { BoundsNotice } from './BoundsNotice';
 import { CursorPagination, readTrail } from './CursorPagination';
 import { describeEmpty } from './emptyState';
 import { applyFilters, withQuery } from './query';
@@ -58,14 +59,17 @@ export function ResourceList<Row extends object>({ props, title, description, no
             {rows.state === 'error' ? (
                 <ReadErrorCallout error={rows.error} />
             ) : (
-                <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label={caption}>
-                    {rows.value.items.length > 0 ? (
-                        <ResourceTable table={table} rows={rows.value.items} caption={caption} cells={cells} />
-                    ) : (
-                        <ListEmpty table={table} noun={noun} paged={paged} url={url} />
-                    )}
-                    <CursorPagination page={rows.value} noun={noun} className="border-t border-zinc-800/10 pb-3 dark:border-white/15" />
-                </section>
+                <div className="space-y-6">
+                    <BoundsNotice bounds={rows.value.bounds} />
+                    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label={caption}>
+                        {rows.value.items.length > 0 ? (
+                            <ResourceTable table={table} rows={rows.value.items} caption={caption} cells={cells} />
+                        ) : (
+                            <ListEmpty table={table} noun={noun} paged={paged} url={url} />
+                        )}
+                        <CursorPagination page={rows.value} noun={noun} className="border-t border-zinc-800/10 pb-3 dark:border-white/15" />
+                    </section>
+                </div>
             )}
         </>
     );

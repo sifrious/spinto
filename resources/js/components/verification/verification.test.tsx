@@ -42,7 +42,7 @@ describe('expected behaviors', () => {
         const { behaviors, own } = splitChecks(checkedRun().evidence);
 
         expect(behaviors.map((behavior) => behavior.label)).toEqual(['build welcome pack finishes within 10 s', 'build welcome pack runs exactly once']);
-        expect(own.map((own) => own.id)).toEqual(['runtime-agreement', 'schema']);
+        expect(own.map((own) => own.id)).toEqual(['runtime-agreement', 'schema', 'observations']);
         expect(isExpectation(check('expectation:x', 'pass'))).toBe(true);
         expect(isExpectation(check('schema', 'pass'))).toBe(false);
     });

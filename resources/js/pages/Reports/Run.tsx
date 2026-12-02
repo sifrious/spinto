@@ -15,7 +15,7 @@ import { LIGHT_CSS } from '../../components/visualization/export/standalone';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { PayloadInspector } from '../../components/workflows/inspector/PayloadInspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
-import { entryState } from '../../components/workflows/status';
+import { entryState, isCut } from '../../components/workflows/status';
 
 /** The width of a Letter page inside its margins, in CSS pixels: 8.5in less 0.6in on each side. */
 const PAGE_WIDTH = 700;
@@ -96,7 +96,7 @@ export default function RunReport({ report }: RunReportProps) {
             )}
 
             {records.entries && report.sections.some((section) => section.key === 'entries') && (
-                <ReportSection id="entries" title="Journal" description="Each entry the runtime recorded, in the order the run reached it.">
+                <ReportSection id="entries" title="Journal" description={`Each entry ${isCut(detail) ? 'Spinto read' : 'the runtime recorded'}, in the order the run reached it.`}>
                     <ReportTable
                         table={journal(base, run.id)}
                         rows={detail.entries}
@@ -151,7 +151,7 @@ RunReport.layout = ReportLayout;
 function asDetail(report: Report): RunDetail | null {
     const { records } = report;
 
-    if (!records.run) return null;
+    if (!records.run || !records.facts) return null;
 
     const omitted = report.omitted.find((section) => section.key === PAYLOADS)?.reason;
     const leftOut: Known<never> = {
@@ -174,6 +174,7 @@ function asDetail(report: Report): RunDetail | null {
             frontier: { kind: 'finished', label: '' },
         },
         evidence: records.evidence ?? [],
+        facts: records.facts,
     };
 }
 

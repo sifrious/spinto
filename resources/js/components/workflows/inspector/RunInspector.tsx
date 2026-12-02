@@ -1,6 +1,6 @@
 import { Separator } from '../../../kit';
 import type { RunDetail } from '../../../contracts/spinto';
-import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
+import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase, withCode } from '../../ui';
 import { entryState, upcomingWake } from '../status';
 import { BehaviorResults } from '../../verification/BehaviorResults';
 import { splitChecks } from '../../verification/behaviors';
@@ -77,6 +77,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
             ))}
             <Separator variant="subtle" />
             <EvidencePanel
+                facts={detail.facts}
                 checks={detail.evidence}
                 rows={[
                     { record: 'Run', provenance: run.provenance },
@@ -84,6 +85,29 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
                 ]}
             />
         </div>
+    );
+}
+
+/** The earlier entries of a journal longer than Spinto reads: how many there are, and what that leaves unknown. */
+export function UnreadInspector({ detail }: { detail: RunDetail }) {
+    const cursor = detail.facts.evidence.bounds.find((bound) => bound.id === 'journal')?.nextCursor;
+
+    return (
+        <Section title="Not read">
+            <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
+                {detail.facts.evidence.gaps
+                    .filter((gap) => gap.kind === 'readLimit')
+                    .map((gap) => (
+                        <p key={gap.detail}>{withCode(gap.detail)}</p>
+                    ))}
+                <p>What these entries did isn’t drawn, and nothing on this page is worked out from them.</p>
+                {cursor && (
+                    <p>
+                        {withCode('An agent can page through them with `inspect_workflow_run` and `journal_cursor`')} <span className="font-mono text-xs break-all">{cursor}</span>.
+                    </p>
+                )}
+            </div>
+        </Section>
     );
 }
 
@@ -102,7 +126,7 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
             <Section title="Where the run stands">
                 <Facts>
                     <Fact label="Activity">{labelFor(run.activity)}</Fact>
-                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">none yet</span>}</Fact>
+                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">{run.currentEntry.state === 'unknown' ? 'unknown: it is among the entries Spinto didn’t read' : 'none yet'}</span>}</Fact>
                     <Fact label="Next wake">
                         {wake ? (
                             <>

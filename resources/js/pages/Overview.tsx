@@ -2,7 +2,7 @@ import { Button, Heading, Radio, Skeleton, Table, Text } from '../kit';
 import { ArrowRightIcon } from '../kit/icons';
 import { Deferred, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
+import { BoundsNotice, ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
 import { ConnectionStatus, Duration, EmptyState, KnownValue, labelFor, PageHeader, StatCard, StatCardSkeleton, toneDot, toneFor, cn } from '../components/ui';
 import type { FilterOption, Overview as OverviewRecord, Panel, StatWidget, Table as TableSchema, WorkflowTotals } from '../contracts/spinto';
 
@@ -83,6 +83,8 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
 
     return (
         <div className="flex flex-col gap-10">
+            <BoundsNotice bounds={overview.bounds} />
+
             <div className="grid gap-6 xl:grid-cols-[4fr_3fr]">
                 <StatGroup heading="Right now" stats={now} className="grid-cols-2 sm:grid-cols-4" />
                 <StatGroup heading={rangeHeading} stats={inRange} className="grid-cols-3" />

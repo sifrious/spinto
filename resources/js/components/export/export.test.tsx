@@ -8,7 +8,7 @@ import RunsIndex from '../../pages/Runs/Index';
 import { failedRun, panel, run, runsTable } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
 import { LEFT_OUT } from '../ui';
-import { completedRun } from '../workflows/testing/fixtures';
+import { completedRun, cutRun } from '../workflows/testing/fixtures';
 import { exportUrl, reportSections } from './sections';
 
 // Base UI's checkbox dispatches a PointerEvent on click, which jsdom lacks.
@@ -140,7 +140,7 @@ function runReport(overrides: Partial<Report> = {}): Report {
         omitted: [{ key: 'payloads', label: 'Payloads', reason: 'Off unless the export includes them.' }],
         payloads: 'redacted',
         provenance: [detail.run.provenance],
-        records: { run: detail.run, error: detail.error, contextKeys: detail.contextKeys, graph: detail.graph, timeline: detail.timeline, entries: detail.entries },
+        records: { run: detail.run, error: detail.error, contextKeys: detail.contextKeys, graph: detail.graph, timeline: detail.timeline, entries: detail.entries, facts: detail.facts },
         ...overrides,
     };
 }
@@ -194,5 +194,14 @@ describe('the printable run report', () => {
         expect(leftOut.length).toBeGreaterThan(0);
         for (const text of leftOut) expect(text).toMatch(/^left out/);
         expect(document.querySelector('[data-report-section="attempts"]')).toBeNull();
+    });
+
+    it('prints the run’s facts, and what was missing from its records', () => {
+        const { facts } = cutRun();
+        renderPage('Reports/Run', RunReport, { report: runReport({ records: { ...runReport().records, facts } }) }, '/spinto/reports/run/019ad2f4');
+
+        expect(document.querySelectorAll('[data-run-facts] [data-fact]')).toHaveLength(6);
+        expect(document.querySelector('[data-run-facts] [data-gap-kind="readLimit"]')?.textContent).toContain("3 earlier entries weren't read");
+        expect(document.querySelector('[data-run-facts-list]')?.textContent).toContain(facts.reconciliation.detail.split('`')[2]);
     });
 });

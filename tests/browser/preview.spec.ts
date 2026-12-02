@@ -10,6 +10,8 @@ const pages = [
     'Waiting/Index',
     'Workflows/Index',
     'Runs/Show:checks',
+    'Runs/Show:cut',
+    'Runs/Index:cut',
     'Queues/Index',
     'FailedJobs/Index',
     'FailedJobs/Index:cloud',
@@ -22,7 +24,9 @@ const pages = [
     'Runs/Show:attempts',
     'Workers/Index',
     'Traces/Index',
+    'Traces/Index:coarse',
     'Jobs/Show',
+    'Jobs/Show:retried',
     'Verification/Index',
 ];
 

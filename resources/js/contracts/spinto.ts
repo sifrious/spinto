@@ -4,6 +4,7 @@
  * against these types by `npm run types:check`.
  */
 
+import type { ReadBound, RunFacts } from './evidence';
 import type { QueueCapabilities } from './queues';
 
 export * from './evidence';
@@ -189,6 +190,7 @@ export interface EarlierEvent {
 export type GraphNodeKind = 'start' | 'step' | 'sleep' | 'wait' | 'inbox' | 'end' | 'frontier';
 
 export interface GraphNode {
+    /** An entry ID, or `run:start`, `run:end`, `run:frontier` or, for a journal longer than Spinto reads, `run:unread`. */
     id: string;
     entryIndex: number | null;
     kind: GraphNodeKind;
@@ -234,6 +236,8 @@ export interface RunDetail {
     timeline: TimelineEvent[];
     graph: ExecutionGraph;
     evidence: EvidenceCheck[];
+    /** How far the records above can be trusted. */
+    facts: RunFacts;
 }
 
 export interface Paginated<T> {
@@ -241,6 +245,8 @@ export interface Paginated<T> {
     perPage: number;
     nextCursor: string | null;
     total: Known<number>;
+    /** What a limit cut while reading this page. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface RunFilters {
@@ -276,6 +282,8 @@ export interface Overview {
     recentRuns: RunSummary[];
     workflows: WorkflowTotals[];
     aggregation: string[];
+    /** What a limit cut while counting. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface RegisteredWorkflow {

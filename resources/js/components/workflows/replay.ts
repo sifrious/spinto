@@ -1,4 +1,5 @@
 import type { Activity, Entry, ExecutionGraph, GraphEdge, GraphNode, Known, RunDetail, RunStatus, TimelineEvent, Timestamp } from '../../contracts/spinto';
+import { UNREAD, isCut } from './status';
 import { entryEnd, isScheduled, runSpan } from './timeline';
 
 /**
@@ -12,11 +13,15 @@ import { entryEnd, isScheduled, runSpan } from './timeline';
 
 const time = (at: string) => Date.parse(at);
 
-/** From the run's creation to its end, or to when the store was read while it is unfinished. */
+/**
+ * From the run's creation to its end, or to when the store was read while it is unfinished. A journal longer than Spinto
+ * reads replays from the first entry it read: where the run stood before that isn't known.
+ */
 export function replaySpan(detail: RunDetail): { start: number; end: number } {
     const span = runSpan(detail);
+    const start = isCut(detail) ? Math.min(...detail.entries.map((entry) => time(entry.startedAt))) : time(span.start);
 
-    return { start: time(span.start), end: Math.max(time(span.start), time(span.end)) };
+    return { start, end: Math.max(start, time(span.end)) };
 }
 
 /**
@@ -82,7 +87,7 @@ function unfinished(entry: Entry, at: number): Entry {
 function graphAt(graph: ExecutionGraph, entries: Entry[], status: RunStatus): ExecutionGraph {
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const nodes = graph.nodes.flatMap((node): GraphNode[] => {
-        if (node.kind === 'start') return [node];
+        if (node.kind === 'start' || node.id === UNREAD) return [node];
 
         const entry = byId.get(node.id);
 

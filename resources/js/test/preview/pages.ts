@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import type { ListPageProps } from '../../components/admin';
-import type { RunSummary, WorkflowDefinition } from '../../contracts/spinto';
+import type { ReadBound, RunSummary, WorkflowDefinition } from '../../contracts/spinto';
 import FailuresIndex from '../../pages/Failures/Index';
 import Overview, { type OverviewPageProps } from '../../pages/Overview';
 import RunsIndex from '../../pages/Runs/Index';
@@ -16,12 +16,12 @@ import RunsShow, { type RunsShowProps } from '../../pages/Runs/Show';
 import recordedCapabilities from '../../../../tests/fixtures/capabilities.json';
 import type { Capabilities } from '../../contracts/spinto';
 import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from '../../components/queues/testing';
-import { checkedRun } from '../../components/workflows/testing/fixtures';
+import { checkedRun, cutRun } from '../../components/workflows/testing/fixtures';
 import JobShow, { type JobPageProps } from '../../pages/Jobs/Show';
 import TracesIndex, { type TracesPageProps } from '../../pages/Traces/Index';
 import VerificationIndex, { type VerificationPageProps } from '../../pages/Verification/Index';
 import WorkersIndex, { type WorkersPageProps } from '../../pages/Workers/Index';
-import { attemptsTable, observed } from '../../components/traces/testing';
+import { attempt, attemptsTable, coarse, observed } from '../../components/traces/testing';
 import { results } from '../../components/verification/testing';
 import { actions as workerActions, table as workersTable, workers } from '../../components/workers/testing';
 import { awaitingRun, failedRun, noFilters, now, overview, overviewData, retryRun, run, runsTable, sleepingRun, waitingTable, workflow, workflowsTable } from '../fixtures';
@@ -71,6 +71,8 @@ const page = <Row,>(items: Row[], nextCursor: string | null = '019ad2e0-0000-700
     state: 'ok' as const,
     value: { items, perPage: 25, nextCursor, total: { state: 'value' as const, value: 1_284 } },
 });
+
+const bound = (id: string, label: string, reason: string): ReadBound => ({ id, label, completeness: 'partial', limit: 500, returned: 500, total: { state: 'unknown', reason: 'Spinto didn\'t count them' }, nextCursor: null, window: null, reason });
 
 const list = (table: ListPageProps['table'], rows: RunSummary[], cursor?: string | null): ListPageProps => ({ table, filters: noFilters, pollSeconds: 0, rows: page(rows, cursor) });
 
@@ -139,7 +141,26 @@ export const previews: Record<string, Preview> = {
         component: 'Workflows/Index',
         page: WorkflowsIndex as ComponentType<never>,
         url: '/spinto/workflows',
-        props: { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: workflows } } satisfies WorkflowsPageProps,
+        props: { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: { items: workflows, bounds: [] } } } satisfies WorkflowsPageProps,
+    },
+    'Runs/Index:cut': {
+        component: 'Runs/Index',
+        page: RunsIndex as ComponentType<never>,
+        url: '/spinto/runs?search=acme',
+        props: {
+            ...list(runsTable({ search: 'acme' }), runs),
+            rows: {
+                state: 'ok',
+                value: {
+                    ...page(runs).value,
+                    total: { state: 'unknown', reason: 'the search matched more label values than Spinto reads' },
+                    bounds: [
+                        bound('searchedValues', 'Label values that contain the search', 'The search matched more than 500 different label values. Runs labelled with the others aren\'t listed or counted. Search for more of the value to narrow it.'),
+                        bound('pageEntries', 'Journal entries of the runs on this page', '2 of the runs have a longer journal than was left to read, so their current entry, tries and tokens are unknown here. A run\'s own page reads its newest entries.'),
+                    ],
+                },
+            },
+        } satisfies ListPageProps,
     },
     Environment: {
         component: 'Environment',
@@ -213,6 +234,12 @@ export const previews: Record<string, Preview> = {
         url: `/spinto/runs/${checkedRun().run.id}`,
         props: { runId: checkedRun().run.id, detail: checkedRun(), selected: null, unknownEntry: null, missing: null, unreadable: null, pollMs: 0 } satisfies RunsShowProps,
     },
+    'Runs/Show:cut': {
+        component: 'Runs/Show',
+        page: RunsShow as ComponentType<never>,
+        url: `/spinto/runs/${cutRun().run.id}`,
+        props: { runId: cutRun().run.id, detail: cutRun(), selected: 'run:unread', unknownEntry: null, missing: null, unreadable: null, pollMs: 0 } satisfies RunsShowProps,
+    },
     'Runs/Show:attempts': {
         component: 'Runs/Show',
         page: RunsShow as ComponentType<never>,
@@ -254,11 +281,44 @@ export const previews: Record<string, Preview> = {
             rows: { state: 'ok', value: observed.attempts() },
         } satisfies TracesPageProps,
     },
+    'Traces/Index:coarse': {
+        component: 'Traces/Index',
+        page: TracesIndex as ComponentType<never>,
+        url: '/spinto/traces',
+        props: {
+            table: attemptsTable(),
+            pollSeconds: 0,
+            tracing: {
+                exporter: { state: 'unsupported', reason: 'tracing isn’t configured' },
+                viewer: { state: 'unsupported', reason: 'SPINTO_TRACE_URL isn’t set' },
+            },
+            rows: { state: 'ok', value: { ...observed.attempts(), nextCursor: null, bounds: [coarse] } },
+        } satisfies TracesPageProps,
+    },
     'Jobs/Show': {
         component: 'Jobs/Show',
         page: JobShow as ComponentType<never>,
         url: `/spinto/jobs/${encodeURIComponent(observed.job().job)}`,
         props: { job: observed.job().job, pollSeconds: 0, history: { state: 'ok', value: observed.job() } } satisfies JobPageProps,
+    },
+    'Jobs/Show:retried': {
+        component: 'Jobs/Show',
+        page: JobShow as ComponentType<never>,
+        url: `/spinto/jobs/${encodeURIComponent(observed.job().job)}`,
+        props: {
+            job: observed.job().job,
+            pollSeconds: 0,
+            history: {
+                state: 'ok',
+                value: {
+                    ...observed.job(),
+                    attempts: [
+                        attempt(1, { outcome: { state: 'value', value: 'failed' }, error: { state: 'unknown', reason: 'Spinto has no observation of the error this job failed for good with' } }),
+                        attempt(1),
+                    ],
+                },
+            },
+        } satisfies JobPageProps,
     },
     'Verification/Index': {
         component: 'Verification/Index',
