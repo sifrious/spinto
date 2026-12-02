@@ -34,6 +34,11 @@ describe('toneFor', () => {
         expect(toneFor('awaitingResume')).toBe('info');
         expect(labelFor('retryScheduled')).toBe('Retry scheduled');
     });
+
+    it('warns about a try the worker stopped in the middle of', () => {
+        expect(toneFor('interrupted')).toBe('warning');
+        expect(labelFor('interrupted')).toBe('Interrupted: the worker stopped mid-try');
+    });
 });
 
 describe('describeStatus', () => {
