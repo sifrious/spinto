@@ -358,7 +358,7 @@ pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
     {
         let _ = write!(
             text,
-            "Tries recorded: {}. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.",
+            "Tries recorded: {}. Spinto has no observation of this entry's tries, so only the store's count and latest error are known: earlier tries' errors and times, and a try a stopped worker cut short, aren't.",
             entry.tries,
         );
 
@@ -671,6 +671,49 @@ mod tests {
         for secret in SECRETS {
             assert!(!text.contains(secret), "the text shows {secret}");
         }
+    }
+
+    /// Without observations the text says what the store can't tell; with them it lists each try
+    /// and where it came from.
+    #[test]
+    fn an_entrys_tries_read_from_observations_when_spinto_has_them() {
+        let detail: RunDetail = fixture("run-detail.retrying.json");
+        let mut entry = detail
+            .entries
+            .iter()
+            .find(|entry| entry.id == "step:provision workspace")
+            .expect("the fixture retries provisioning")
+            .clone();
+        let mut earlier = entry.attempts[0].clone();
+        earlier.number = 1;
+        earlier.outcome = crate::contracts::AttemptOutcome::Failed;
+        earlier.error = Known::unsupported("the runtime keeps only the latest failed try's error");
+        earlier.source = crate::contracts::Source::Derived;
+        entry.attempts[0].number = 2;
+        entry.attempts.insert(0, earlier);
+        entry.tries = 2;
+
+        let text = super::entry(&detail, &entry);
+        assert!(
+            text.contains("Tries recorded: 2. Spinto has no observation of this entry's tries"),
+            "{text}"
+        );
+        assert!(!text.contains("- try 1"), "{text}");
+
+        for attempt in &mut entry.attempts {
+            attempt.source = crate::contracts::Source::Observation;
+        }
+        let text = super::entry(&detail, &entry);
+        assert!(
+            text.contains("Tries recorded: 2. With Spinto's observations"),
+            "{text}"
+        );
+        assert!(text.contains("- try 1 failed (observation)"), "{text}");
+        assert!(
+            text.contains("- try 2 failedWillRetry (observation)"),
+            "{text}"
+        );
+        assert!(!text.contains("no observation"), "{text}");
     }
 
     #[test]
