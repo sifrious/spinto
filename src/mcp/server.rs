@@ -132,14 +132,32 @@ impl SpintoMcp {
             Err(error) => {
                 tracing::warn!(tool, error = %error, "a Spinto MCP tool couldn't read the workflow store");
 
-                failure(
-                    tool,
-                    "storeError",
-                    format!("Spinto couldn't read the workflow store: {error}"),
-                )
+                let (kind, message) = refusal(&error);
+                failure(tool, kind, message)
             }
         }
     }
+}
+
+/// What a tool tells the agent when the reader refuses. The reader words its own refusals for a
+/// page to show, with a status that says what kind they are; anything else, such as a database
+/// driver's error, stays in the application's log rather than going over the wire.
+fn refusal(error: &laravel::Error) -> (&'static str, String) {
+    let status = error.status().as_u16();
+    let kind = match status {
+        400..=499 => "invalidArgument",
+        501 => "unsupported",
+        503 => "storeUnavailable",
+        _ => {
+            return (
+                "storeError",
+                "Spinto couldn't read the workflow store. The application's log has the error."
+                    .to_owned(),
+            );
+        }
+    };
+
+    (kind, error.to_string())
 }
 
 /// A tool's successful outcome: its record, where the record came from, and a concise text.
@@ -425,12 +443,12 @@ fn non_empty(value: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn run_id(id: &str) -> Result<String, CallToolResult> {
+fn run_id(tool: &str, id: &str) -> Result<String, CallToolResult> {
     let id = id.trim();
 
     if id.is_empty() || id.len() > MAX_ID {
         return Err(failure(
-            "spinto_get_run",
+            tool,
             "invalidArgument",
             "`run_id` must be a run's ID.".into(),
         ));
@@ -577,7 +595,7 @@ impl SpintoMcp {
         annotations(title = "Get a run", read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn get_run(&self, Parameters(params): Parameters<GetRunParams>) -> CallToolResult {
-        let id = match run_id(&params.run_id) {
+        let id = match run_id("spinto_get_run", &params.run_id) {
             Ok(id) => id,
             Err(invalid) => return invalid,
         };
@@ -601,7 +619,7 @@ impl SpintoMcp {
         annotations(title = "Get a journal entry", read_only_hint = true, destructive_hint = false, idempotent_hint = true, open_world_hint = false)
     )]
     async fn get_entry(&self, Parameters(params): Parameters<GetEntryParams>) -> CallToolResult {
-        let id = match run_id(&params.run_id) {
+        let id = match run_id("spinto_get_entry", &params.run_id) {
             Ok(id) => id,
             Err(invalid) => return invalid,
         };
@@ -904,5 +922,43 @@ fn cacheable<T: Cacheable>(result: T, context: &RequestContext<RoleServer>) -> T
         result.with_hints()
     } else {
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use laravel::http::StatusCode;
+
+    use super::refusal;
+
+    #[test]
+    fn the_readers_own_refusals_reach_the_agent_and_other_errors_stay_in_the_log() {
+        let invalid = laravel::Error::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            std::io::Error::other("bad range"),
+        );
+        assert_eq!(
+            refusal(&invalid),
+            ("invalidArgument", "bad range".to_owned())
+        );
+
+        let unsupported = laravel::Error::new(
+            StatusCode::NOT_IMPLEMENTED,
+            std::io::Error::other("memory store"),
+        );
+        assert_eq!(refusal(&unsupported).0, "unsupported");
+
+        let schema = laravel::Error::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            std::io::Error::other("missing columns"),
+        );
+        assert_eq!(refusal(&schema).0, "storeUnavailable");
+
+        let driver = laravel::Error::msg(
+            "password authentication failed for user \"spinto\" at db.internal",
+        );
+        let (kind, message) = refusal(&driver);
+        assert_eq!(kind, "storeError");
+        assert!(!message.contains("db.internal"));
     }
 }

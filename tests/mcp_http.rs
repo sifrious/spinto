@@ -258,6 +258,10 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
         reply["result"]["structuredContent"]["tool"],
         "spinto_list_runs"
     );
+    assert_eq!(reply["result"]["isError"], true);
+
+    let kind = &reply["result"]["structuredContent"]["error"]["kind"];
+    assert!(kind == "unsupported" || kind == "storeError", "{kind}");
 }
 
 #[laravel::test]
