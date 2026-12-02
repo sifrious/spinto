@@ -1,0 +1,40 @@
+[
+  {
+    "connection": "database",
+    "driver": "database",
+    "queue": "default",
+    "isDefault": true,
+    "accuracy": {
+      "state": "value",
+      "value": "exact"
+    },
+    "pending": {
+      "state": "value",
+      "value": 1
+    },
+    "delayed": {
+      "state": "value",
+      "value": 0
+    },
+    "reserved": {
+      "state": "value",
+      "value": 1
+    },
+    "oldestPendingAt": {
+      "state": "value",
+      "value": "2026-12-02T05:04:25.31491Z"
+    },
+    "oldestPendingAgeMs": {
+      "state": "value",
+      "value": 8160
+    },
+    "provenance": {
+      "source": "runtimeApi",
+      "store": "queue.connections.database",
+      "connection": null,
+      "table": null,
+      "key": "QueueManager::sizes(\"database\", \"default\")",
+      "readAt": "2026-12-02T05:04:33.474569Z"
+    }
+  }
+]
