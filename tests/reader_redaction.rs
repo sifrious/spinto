@@ -166,7 +166,10 @@ fn credential_looking_values_are_redacted_under_any_key() {
         ),
         // A hex run joined to a word by `-` or `_`, as Mailgun's keys are.
         // Assembled with `concat!` so the source holds no whole key for secret scanners to flag.
-        (concat!("key-", "30ca3f9c2e17b4d8", "a6f0e5c9b2d1a7f3"), "[redacted]"),
+        (
+            concat!("key-", "30ca3f9c2e17b4d8", "a6f0e5c9b2d1a7f3"),
+            "[redacted]",
+        ),
         (
             concat!("deploy_", "00da3f9c2e17b4d8", "a6f0e5c9b2d1a7f3 failed"),
             "[redacted] failed",
