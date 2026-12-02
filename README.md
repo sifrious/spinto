@@ -1,27 +1,27 @@
 # Spinto
 
-A dashboard for [Laravel for Rust](https://laravel.com/rust/docs) durable workflows and queues. Spinto shows every run, step, sleep, wait and retry exactly as the runtime recorded them, the queues and batches around them, and what happened when a worker died halfway through.
+Spinto is a read-only dashboard for [Laravel for Rust](https://laravel.com/rust/docs) durable workflows and queues. Open a run and you see every step, sleep, wait and retry exactly as the runtime recorded them, the queues and batches around it, and what happened when a worker died halfway through.
 
 > Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.
 
-**Status: in development.** Not released yet.
+**Version 0.1.0.** Spinto isn't on crates.io yet, so you install it from a clone. [Installation](docs/installation.md) walks you through it.
 
-## What it shows
+## What you see
 
 - **Workflow runs**: each run's steps, sleeps and waits in the order the runtime reached them, what a waiting run waits for and when it wakes, and each step's tries, output and last error, redacted.
 - **Queues**: each queue's depth, failed jobs with their redacted payloads, and batches with their jobs.
 - **Workers and job history**: which `queue:work` processes are checking in, every job attempt Spinto observed, and each run's attempt tree (job attempt, advance, step try), linked to your trace viewer.
 - **Expected behaviors**: checks your application declares, such as "the welcome pack builds within 10 seconds", shown beside each run's status and never changing it, and across each workflow's recent runs.
 - **Your deployment's capabilities**: what this store, these queue drivers and this platform can report, and why anything they can't is missing.
-- **An MCP server**, so an agent can ask the same questions and get the same redacted records.
+- **An MCP server**, so your agent can ask the same questions and get the same redacted records.
 
-## What it reads
+## What Spinto reads
 
-Spinto reads the tables your application already writes: the workflow store's (`workflow_runs`, `workflow_steps`, `workflow_waits`, `workflow_resumes`, `workflow_attributes`), `failed_jobs`, `job_batches` and `job_batch_jobs`. It never writes to them, and it never guesses: a value the runtime doesn't record is shown as unsupported, not as zero.
+Spinto reads the tables your application already writes: the workflow store's (`workflow_runs`, `workflow_steps`, `workflow_waits`, `workflow_resumes`, `workflow_attributes`), `failed_jobs`, `job_batches` and `job_batch_jobs`. It never writes to them, and it never guesses. A value the runtime doesn't record is shown as unsupported, not as zero.
 
-The runtime forgets earlier tries and keeps no job history or list of workers, so Spinto records those itself, in two tables of its own, through the runtime's public events and spans. See [Observations](docs/observations.md).
+The runtime forgets earlier tries and keeps no job history or list of workers, so Spinto records those itself, in two tables of its own, through the runtime's public events and spans. [Observations](docs/observations.md) has the details.
 
-On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the managed queues' failed jobs, logs and scaling. See [Deployment](docs/deployment.md).
+On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the managed queues' failed jobs, logs and scaling. [Deployment](docs/deployment.md) explains how.
 
 ## Documentation
 
