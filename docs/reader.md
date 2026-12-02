@@ -1,10 +1,10 @@
 ---
 layout: docs
 title: "The Reader"
-nav_title: "How Spinto reads runs"
+nav_title: "The reader"
 permalink: /docs/reader/
 source: docs/architecture/reader.md
-source_commit: 0883c9e1ce54a43fd07d3dbce4b0d2da27772b3c
+source_commit: 0f15620e3f28b9fdc0baf4318ec8e6dc3279ea05
 ---
 {% raw %}
 

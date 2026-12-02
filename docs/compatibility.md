@@ -4,7 +4,7 @@ title: "Laravel for Rust Compatibility"
 nav_title: "Compatibility"
 permalink: /docs/compatibility/
 source: docs/compatibility/laravel-rust.md
-source_commit: 0883c9e1ce54a43fd07d3dbce4b0d2da27772b3c
+source_commit: 0f15620e3f28b9fdc0baf4318ec8e6dc3279ea05
 ---
 {% raw %}
 
