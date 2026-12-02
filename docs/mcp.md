@@ -2,9 +2,9 @@
 
 - [Introduction](#introduction)
 - [Connecting a client](#connecting-a-client)
-    - [Claude Code](#claude-code)
-    - [Cursor](#cursor)
-    - [Other clients](#other-clients)
+    - [Over stdio](#over-stdio)
+    - [Over HTTP](#over-http)
+    - [Trying the tools](#trying-the-tools)
 - [Tools](#tools)
 - [Resources](#resources)
 - [What the records don't hold](#what-the-records-dont-hold)
@@ -30,7 +30,7 @@ There are two ways in:
 <a name="connecting-a-client"></a>
 ## Connecting a client
 
-Laravel for Rust reads `.env` from the directory the application starts in, so a stdio client must start `spinto:mcp` from your application's directory. The examples below `cd` there first, because neither Cursor nor Claude Code documents a setting for a server's working directory.
+Laravel for Rust reads `.env` from the directory the application starts in, so a stdio client must start `spinto:mcp` from your application's directory. The examples below `cd` there first, because a client may start its servers from any directory.
 
 Build the application before you add it to a client. The first `cargo run` compiles the application, which can take longer than a client waits for a server to start (the MCP Inspector gives up after 15 seconds). After a build, the command starts in about two seconds.
 
@@ -41,65 +41,49 @@ cargo build
 
 Log lines must not reach stdout, which carries the protocol. `spinto:mcp` refuses to start when a log channel writes to stdout and tells you to set `LOG_CHANNEL=stderr`.
 
-<a name="claude-code"></a>
-### Claude Code
+<a name="over-stdio"></a>
+### Over stdio
 
-Add the stdio server with `claude mcp add`. Everything after `--` is the command Claude Code runs:
+Any MCP client that starts a local command can run Spinto. Give it `sh` as the command, with arguments that change to your application's directory and then start the server:
 
-```shell
-claude mcp add spinto -- sh -c 'cd /path/to/your-app && exec cargo run --quiet -- spinto:mcp'
+```json
+{
+    "command": "sh",
+    "args": ["-c", "cd /path/to/your-app && exec cargo run --quiet -- spinto:mcp"]
+}
 ```
+
+Clients keep their servers in a list, usually as JSON under a key such as `mcpServers`. Name this entry `spinto`; clients use the name to tell Spinto's tools from other servers' tools.
 
 To skip Cargo, run the built binary instead:
 
-```shell
-claude mcp add spinto -- sh -c 'cd /path/to/your-app && exec target/debug/your-app spinto:mcp'
+```json
+{
+    "command": "sh",
+    "args": ["-c", "cd /path/to/your-app && exec target/debug/your-app spinto:mcp"]
+}
 ```
 
-For a deployed application, set `SPINTO_MCP_TOKEN` on the server and add the HTTP endpoint with the token in a header:
+<a name="over-http"></a>
+### Over HTTP
 
-```shell
-claude mcp add --transport http spinto https://your-app.example.com/spinto/mcp \
-    --header "Authorization: Bearer $SPINTO_MCP_TOKEN"
-```
-
-`claude mcp add` saves to your local scope by default. Pass `--scope project` to write `.mcp.json` for your team instead, but keep a real token out of that file. Teammates can each add the HTTP server to their local scope.
-
-<a name="cursor"></a>
-### Cursor
-
-Add the server to `.cursor/mcp.json` in your project, or to `~/.cursor/mcp.json` for every project. `${workspaceFolder}` is the folder Cursor has open:
+For a deployed application, set `SPINTO_MCP_TOKEN` on the server, then give your client the endpoint's URL and the token in an `Authorization` header:
 
 ```json
 {
-    "mcpServers": {
-        "spinto": {
-            "command": "sh",
-            "args": ["-c", "cd ${workspaceFolder} && exec cargo run --quiet -- spinto:mcp"]
-        }
+    "url": "https://your-app.example.com/spinto/mcp",
+    "headers": {
+        "Authorization": "Bearer your-spinto-mcp-token"
     }
 }
 ```
 
-For the HTTP endpoint, Cursor reads the token from your environment with `${env:NAME}`:
+Keep the real token out of any configuration file you commit. If your client can read a header's value from an environment variable, use that.
 
-```json
-{
-    "mcpServers": {
-        "spinto": {
-            "url": "https://your-app.example.com/spinto/mcp",
-            "headers": {
-                "Authorization": "Bearer ${env:SPINTO_MCP_TOKEN}"
-            }
-        }
-    }
-}
-```
+Spinto answers clients on every protocol revision from `2024-11-05` to `2026-07-28`.
 
-<a name="other-clients"></a>
-### Other clients
-
-Any MCP client that can start a command or post to a URL works. Give it the same command as above, or the URL with an `Authorization: Bearer` header. Spinto answers clients on every protocol revision from `2024-11-05` to `2026-07-28`.
+<a name="trying-the-tools"></a>
+### Trying the tools
 
 The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is the quickest way to try the tools from a terminal:
 
@@ -131,7 +115,7 @@ The queue tools, `list_queues`, `list_failed_jobs` and `inspect_batch`, are desc
 
 The observation tools, `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`, are described in [Observations](observations.md#reading-observations).
 
-Tool names have no `spinto_` prefix, because clients already namespace tools by the server's name, such as `mcp__spinto__inspect_workflow_run` in Claude Code.
+Tool names have no `spinto_` prefix, because clients already namespace tools by the server's name.
 
 Every tool returns two things:
 
@@ -400,10 +384,22 @@ www-authenticate: Bearer
 
 The [Laravel Cloud MCP server](https://laravel.com/cloud/docs/mcp-server) manages the infrastructure your application runs on: deployments and their build logs, environment logs and metrics, queues, compute and scaling. Spinto shows the application's view: which workflow run failed, at which step, after how many tries, with what error, and when. With both connected, an agent can work out whether a failure came from the application or from what it runs on.
 
-```shell
-claude mcp add --transport http laravel-cloud https://cloud.laravel.com/mcp
-claude mcp add --transport http spinto https://your-app.example.com/spinto/mcp \
-    --header "Authorization: Bearer $SPINTO_MCP_TOKEN"
+Add both to your client as HTTP servers: `https://cloud.laravel.com/mcp` named `laravel-cloud`, and Spinto's endpoint with its token, as in [Over HTTP](#over-http):
+
+```json
+{
+    "mcpServers": {
+        "laravel-cloud": {
+            "url": "https://cloud.laravel.com/mcp"
+        },
+        "spinto": {
+            "url": "https://your-app.example.com/spinto/mcp",
+            "headers": {
+                "Authorization": "Bearer your-spinto-mcp-token"
+            }
+        }
+    }
+}
 ```
 
 An investigation usually goes in three steps:
