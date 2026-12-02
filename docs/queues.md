@@ -87,7 +87,7 @@ Jobs that fail on the `cloud` connection are kept by Laravel Cloud, never in the
 
 `batches(&filters)` lists `job_batches` newest first. Batch IDs are UUIDv7, so the cursor is the last ID shown. `batch(id)` reads one batch and its members from `job_batch_jobs`, up to 1,000. `membersByStatus` counts every member.
 
-A batch's `state` is `cancelled` when `cancelledAt` is set, `finished` when `finishedAt` is set, and `inProgress` otherwise. As in the runtime, `pendingJobs` still counts failed jobs, and `processedJobs` is `totalJobs - pendingJobs`. A batch finishes when every job that hasn't failed has succeeded. A batch dispatched without `allow_failures()` is cancelled at its first failure.
+A batch's `state` is `cancelled` when `cancelledAt` is set, `finished` when `finishedAt` is set, and `inProgress` otherwise. `pendingJobs` counts the jobs still to run, so a finished batch has none. The runtime's own `pending_jobs` counts a failed job until a retry of it succeeds; Spinto subtracts `failedJobs` from it. `processedJobs` counts the jobs that succeeded or were skipped, so `totalJobs` is `processedJobs + pendingJobs + failedJobs`. A batch finishes when every job that hasn't failed has succeeded. A batch dispatched without `allow_failures()` is cancelled at its first failure.
 
 <a name="evidence-checks"></a>
 ### Evidence Checks
@@ -96,8 +96,8 @@ A batch's `state` is `cancelled` when `cancelledAt` is set, `finished` when `fin
 
 | Check | Pass when |
 | --- | --- |
-| `runtime-agreement` | `laravel::queue::find_batch` returns the same name, counts, and created, cancelled and finished times as the row |
-| `members-agreement` | There is one member row per job, `pendingJobs` equals the pending and failed members, and `failedJobs` equals the failed members |
+| `runtime-agreement` | `laravel::queue::find_batch` returns the same name, counts, and created, cancelled and finished times as the row. Its pending count is `pendingJobs + failedJobs` |
+| `members-agreement` | There is one member row per job, `pendingJobs` equals the pending members, and `failedJobs` equals the failed members |
 
 A worker can settle a member between two reads, so Spinto reads an unfinished batch once more before it reports a failed check. A batch with more than 1,000 members adds a `member-limit` check marked `blocked`.
 

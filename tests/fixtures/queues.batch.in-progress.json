@@ -7,7 +7,7 @@
     },
     "state": "inProgress",
     "totalJobs": 4,
-    "pendingJobs": 3,
+    "pendingJobs": 2,
     "failedJobs": 1,
     "processedJobs": 1,
     "allowFailures": {
@@ -71,14 +71,14 @@
       "id": "runtime-agreement",
       "label": "Agrees with the runtime",
       "outcome": "pass",
-      "detail": "`laravel::queue::find_batch` agrees with the `job_batches` row: 4 jobs, 3 pending, 1 failed, 1 processed, and the same name and times.",
+      "detail": "`laravel::queue::find_batch` agrees with the `job_batches` row: 4 jobs, 2 pending, 1 failed, 1 processed, and the same name and times.",
       "source": "runtimeApi"
     },
     {
       "id": "members-agreement",
       "label": "Members agree with the counts",
       "outcome": "pass",
-      "detail": "`job_batch_jobs` agrees with the counts: 4 member rows, 3 of them pending or failed, 1 failed.",
+      "detail": "`job_batch_jobs` agrees with the counts: 4 member rows, 2 of them pending, 1 failed.",
       "source": "queueStore"
     }
   ]

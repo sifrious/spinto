@@ -279,7 +279,28 @@ fn a_batch_reads_its_counts_state_and_options() {
     );
 
     assert_eq!(summary.state, BatchState::Finished);
-    assert_eq!(summary.processed_jobs, 3);
+    // The runtime's row says 1 pending: its failed job counts as pending until a retry succeeds.
+    assert_eq!(
+        (
+            summary.pending_jobs,
+            summary.failed_jobs,
+            summary.processed_jobs
+        ),
+        (0, 1, 3),
+        "a finished batch has nothing still to run"
+    );
+    let running = derive::batch_summary(
+        &batch_row(3, 1, false, false),
+        provenance(Source::QueueStore),
+    );
+    assert_eq!(
+        (
+            running.pending_jobs,
+            running.failed_jobs,
+            running.processed_jobs
+        ),
+        (2, 1, 1)
+    );
     assert_eq!(summary.allow_failures, Known::value(true));
     assert_eq!(
         derive::batch_summary(
@@ -369,7 +390,7 @@ fn the_runtime_agreement_check_compares_every_count_and_time() {
     assert!(
         check
             .detail
-            .contains("pending jobs: Spinto read 1, the runtime 0")
+            .contains("pending jobs, failed included: Spinto read 1, the runtime 0")
     );
 
     assert_eq!(

@@ -383,11 +383,11 @@ async fn agreeing_batch(id: &str) -> (BatchDetail, Value, Vec<(String, String)>,
             .map(|member| (member.job_id.clone(), member.status_raw.clone()))
             .collect();
         let agrees = json!(batch.total_jobs) == row["total_jobs"]
-            && json!(batch.pending_jobs) == row["pending_jobs"]
+            && json!(batch.pending_jobs + batch.failed_jobs) == row["pending_jobs"]
             && json!(batch.failed_jobs) == row["failed_jobs"]
             && json!(batch.finished_at.as_value()) == row["finished_at"]
             && json!(batch.total_jobs) == found["total_jobs"]
-            && json!(batch.pending_jobs) == found["pending_jobs"]
+            && json!(batch.pending_jobs + batch.failed_jobs) == found["pending_jobs"]
             && json!(batch.failed_jobs) == found["failed_jobs"]
             && json!(batch.processed_jobs) == found["processed_jobs"]
             && json!(batch.finished_at.as_value()) == found["finished_at"]
@@ -563,7 +563,7 @@ async fn the_queue_reader_matches_rows_a_real_worker_wrote() {
         "the batch ended before the mid-batch read"
     );
     assert_eq!(detail.batch.failed_jobs, 1);
-    assert!(detail.batch.pending_jobs >= 2);
+    assert!(detail.batch.pending_jobs >= 1);
     assert!(
         detail
             .members
@@ -616,7 +616,8 @@ async fn the_queue_reader_matches_rows_a_real_worker_wrote() {
             detail.batch.failed_jobs,
             detail.batch.processed_jobs
         ),
-        (4, 1, 1, 3)
+        (4, 0, 1, 3),
+        "a finished batch has nothing still to run"
     );
     let commands: Vec<_> = detail
         .actions

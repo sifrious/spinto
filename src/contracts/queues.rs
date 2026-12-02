@@ -138,12 +138,14 @@ pub struct BatchSummary {
     pub name: Known<String>,
     pub state: BatchState,
     pub total_jobs: u64,
-    /// Jobs that haven't succeeded or been skipped. A failed job counts until a retry succeeds.
+    /// Jobs still to run: not succeeded, skipped or failed, so a finished batch has none. Derived:
+    /// the runtime's `pending_jobs` counts a failed job until a retry of it succeeds, so this is
+    /// `pending_jobs - failed_jobs`. `totalJobs = processedJobs + pendingJobs + failedJobs`.
     pub pending_jobs: u64,
     /// Jobs that failed for good and haven't succeeded on a retry since.
     pub failed_jobs: u64,
-    /// Jobs that succeeded or were skipped: total minus pending, as the runtime counts them.
-    /// Derived.
+    /// Jobs that succeeded or were skipped: total minus the runtime's `pending_jobs`, as the
+    /// runtime counts them. Derived.
     pub processed_jobs: u64,
     /// Whether the batch keeps running after a job fails, from its options.
     pub allow_failures: Known<bool>,

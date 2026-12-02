@@ -29,7 +29,7 @@ const LIST_FAILED_JOBS: &str = "Lists jobs that failed for good, newest first, f
 Payloads are left out unless `payloads` is true; hidden context is never returned. Each job lists the command that retries or deletes it (`queue:retry`, `queue:forget`); \
 Spinto runs none of them. The `cloud` connection's failed jobs are in Laravel Cloud, not this table: `cloud` links there, and Laravel Cloud's own MCP server reads and retries them.";
 
-const INSPECT_BATCH: &str = "Fetches one job batch: its state, total, pending, failed and processed job counts, its members with their statuses, \
+const INSPECT_BATCH: &str = "Fetches one job batch: its state, its total, and its processed, pending (still to run) and failed job counts, which add up to the total, its members with their statuses, \
 the commands that apply (`queue:retry-batch`, `queue:prune-batches`), and evidence checks that compare the batch tables with `laravel::queue::find_batch` and with the member rows. \
 A failed member's job ID is its `jobId` in list_failed_jobs.";
 
