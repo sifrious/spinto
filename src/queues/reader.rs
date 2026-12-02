@@ -15,8 +15,8 @@ use crate::contracts::queues::{
     BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJob, FailedJobFilters, FailedJobs,
     Platform, QueueCapabilities, QueueDepth, SizeSupport, TableSource,
 };
-use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, SchemaCheck, Source};
-use crate::workflows::{PayloadPolicy, ReaderError};
+use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, Source};
+use crate::workflows::{PayloadPolicy, ReaderError, check_tables};
 
 /// Failed jobs or batches per page when the filters don't say.
 pub const DEFAULT_PER_PAGE: u32 = 25;
@@ -578,85 +578,18 @@ async fn bounded_count(query: Builder, connection: Option<&str>) -> laravel::Res
     })
 }
 
-/// Whether each table exists with the columns Spinto reads. A missing table lists all its columns.
+/// Whether each table exists with the columns Spinto reads, on the connection that holds them.
 async fn tables(connection: Option<&str>, wanted: &[(&str, &[&str])]) -> TableSource {
-    let source = |schema| TableSource {
+    let opened = match connection {
+        Some(name) => db::connection(name),
+        None => db::default_connection(),
+    };
+    TableSource {
         connection: connection.map(str::to_owned),
         tables: wanted
             .iter()
             .map(|(table, _)| (*table).to_owned())
             .collect(),
-        schema,
-    };
-    let opened = match connection {
-        Some(name) => db::connection(name),
-        None => db::default_connection(),
-    };
-    let opened = match opened {
-        Ok(opened) => opened,
-        Err(error) => {
-            return source(SchemaCheck {
-                outcome: CheckOutcome::Blocked,
-                missing: Vec::new(),
-                detail: format!("Spinto couldn't open the connection: {error}"),
-            });
-        }
-    };
-
-    let mut missing = Vec::new();
-    let mut absent = Vec::new();
-    for (table, columns) in wanted {
-        let found = match opened.schema().columns(*table).await {
-            Ok(found) => found,
-            Err(error) => {
-                return source(SchemaCheck {
-                    outcome: CheckOutcome::Blocked,
-                    missing: Vec::new(),
-                    detail: format!("Spinto couldn't read the columns of `{table}`: {error}"),
-                });
-            }
-        };
-        if found.is_empty() {
-            absent.push((*table).to_owned());
-            missing.extend(columns.iter().map(|column| format!("{table}.{column}")));
-            continue;
-        }
-        missing.extend(
-            columns
-                .iter()
-                .filter(|column| {
-                    !found
-                        .iter()
-                        .any(|found| found.name.eq_ignore_ascii_case(column))
-                })
-                .map(|column| format!("{table}.{column}")),
-        );
+        schema: check_tables(opened, wanted, "").await,
     }
-
-    source(if !absent.is_empty() {
-        SchemaCheck {
-            outcome: CheckOutcome::Fail,
-            detail: format!("These tables don't exist: {}.", absent.join(", ")),
-            missing,
-        }
-    } else if !missing.is_empty() {
-        SchemaCheck {
-            outcome: CheckOutcome::Fail,
-            detail: format!("{} of the columns Spinto reads are missing.", missing.len()),
-            missing,
-        }
-    } else {
-        SchemaCheck {
-            outcome: CheckOutcome::Pass,
-            missing,
-            detail: format!(
-                "Every column Spinto reads is present: {}.",
-                wanted
-                    .iter()
-                    .map(|(table, columns)| format!("{table} ({})", columns.len()))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        }
-    })
 }

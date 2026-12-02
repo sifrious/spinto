@@ -404,70 +404,83 @@ impl DatabaseStore {
 
     /// Whether each table has the columns Spinto reads. A missing table lists all its columns.
     pub async fn schema(&self) -> SchemaCheck {
-        let connection = match self.connection() {
-            Ok(connection) => connection,
+        check_tables(
+            self.connection(),
+            &required_columns(&self.tables),
+            " Run the migration with `laravel::workflow::tables!()`.",
+        )
+        .await
+    }
+}
+
+/// Whether each table exists with the columns Spinto reads. A missing table lists all its columns.
+/// `create` follows the list of missing tables and says how to create them, or is empty.
+pub(crate) async fn check_tables(
+    connection: laravel::Result<db::AnyConnection>,
+    wanted: &[(&str, &[&str])],
+    create: &str,
+) -> SchemaCheck {
+    let blocked = |detail| SchemaCheck {
+        outcome: CheckOutcome::Blocked,
+        missing: Vec::new(),
+        detail,
+    };
+    let connection = match connection {
+        Ok(connection) => connection,
+        Err(error) => return blocked(format!("Spinto couldn't open the connection: {error}")),
+    };
+
+    let mut missing = Vec::new();
+    let mut absent = Vec::new();
+    for (table, columns) in wanted {
+        let found = match connection.schema().columns(*table).await {
+            Ok(found) => found,
             Err(error) => {
-                return SchemaCheck {
-                    outcome: CheckOutcome::Blocked,
-                    missing: Vec::new(),
-                    detail: format!("Spinto couldn't open the store's connection: {error}"),
-                };
+                return blocked(format!(
+                    "Spinto couldn't read the columns of `{table}`: {error}"
+                ));
             }
         };
-        let mut missing = Vec::new();
-        let mut absent = Vec::new();
-        for (table, columns) in required_columns(&self.tables) {
-            let found = match connection.schema().columns(table).await {
-                Ok(found) => found,
-                Err(error) => {
-                    return SchemaCheck {
-                        outcome: CheckOutcome::Blocked,
-                        missing: Vec::new(),
-                        detail: format!("Spinto couldn't read the columns of `{table}`: {error}"),
-                    };
-                }
-            };
-            if found.is_empty() {
-                absent.push(table.to_owned());
-                missing.extend(columns.iter().map(|column| format!("{table}.{column}")));
-                continue;
-            }
-            for column in columns {
-                if !found
-                    .iter()
-                    .any(|found| found.name.eq_ignore_ascii_case(column))
-                {
-                    missing.push(format!("{table}.{column}"));
-                }
-            }
+        if found.is_empty() {
+            absent.push((*table).to_owned());
+            missing.extend(columns.iter().map(|column| format!("{table}.{column}")));
+            continue;
         }
+        missing.extend(
+            columns
+                .iter()
+                .filter(|column| {
+                    !found
+                        .iter()
+                        .any(|found| found.name.eq_ignore_ascii_case(column))
+                })
+                .map(|column| format!("{table}.{column}")),
+        );
+    }
 
-        let checked = required_columns(&self.tables)
-            .iter()
-            .map(|(table, columns)| format!("{table} ({})", columns.len()))
-            .collect::<Vec<_>>()
-            .join(", ");
-        if missing.is_empty() {
-            SchemaCheck {
-                outcome: CheckOutcome::Pass,
-                missing,
-                detail: format!("Every column Spinto reads is present: {checked}."),
-            }
-        } else if absent.is_empty() {
-            SchemaCheck {
-                outcome: CheckOutcome::Fail,
-                detail: format!("{} of the columns Spinto reads are missing.", missing.len()),
-                missing,
-            }
-        } else {
-            SchemaCheck {
-                outcome: CheckOutcome::Fail,
-                detail: format!(
-                    "These tables don't exist: {}. Run the migration with `laravel::workflow::tables!()`.",
-                    absent.join(", ")
-                ),
-                missing,
-            }
-        }
+    // Absent tables first: a table Spinto reads no columns of is missing without any column.
+    if !absent.is_empty() {
+        return SchemaCheck {
+            outcome: CheckOutcome::Fail,
+            detail: format!("These tables don't exist: {}.{create}", absent.join(", ")),
+            missing,
+        };
+    }
+    if !missing.is_empty() {
+        return SchemaCheck {
+            outcome: CheckOutcome::Fail,
+            detail: format!("{} of the columns Spinto reads are missing.", missing.len()),
+            missing,
+        };
+    }
+    let checked = wanted
+        .iter()
+        .map(|(table, columns)| format!("{table} ({})", columns.len()))
+        .collect::<Vec<_>>()
+        .join(", ");
+    SchemaCheck {
+        outcome: CheckOutcome::Pass,
+        missing,
+        detail: format!("Every column Spinto reads is present: {checked}."),
     }
 }

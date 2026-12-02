@@ -13,3 +13,4 @@ mod store;
 
 pub use reader::{Reader, ReaderError};
 pub use redaction::PayloadPolicy;
+pub(crate) use store::check_tables;
