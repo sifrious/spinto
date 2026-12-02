@@ -4,7 +4,7 @@ Spinto is a read-only dashboard for [Laravel for Rust](https://laravel.com/rust/
 
 > Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.
 
-**Version 0.1.0.** Spinto isn't on crates.io yet, so you install it from a clone. [Installation](docs/installation.md) walks you through it.
+**Version 0.1.0.** Spinto isn't on crates.io yet, so you install it from a clone. The [Quickstart](docs/quickstart.md) takes you from that clone to a dashboard showing a real run.
 
 ## What you see
 
@@ -25,6 +25,7 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 
 ## Documentation
 
+- [Quickstart](docs/quickstart.md)
 - [Installation](docs/installation.md)
 - [Deployment](docs/deployment.md): self-hosted workers and Laravel Cloud
 - [Queues](docs/queues.md)
