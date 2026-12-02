@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { darkMargins } from './pdfMargins';
 
 /*
  * The printable reports against a running host application with real data, such as the onboarding example after
@@ -107,19 +108,25 @@ async function print(page: Page, url: string, name: string) {
     const sheet = (await page.locator('[data-report]').getAttribute('data-report-page')) === 'landscape' ? 941 : 701;
     await page.setViewportSize({ width: sheet, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth), `${name} fits its sheet`).toBeLessThanOrEqual(sheet);
-    await page.pdf({ path: join(evidence, `${name}.pdf`), format: 'Letter', preferCSSPageSize: true, printBackground: true });
+    const light = await page.pdf({ path: join(evidence, `${name}.pdf`), format: 'Letter', preferCSSPageSize: true, printBackground: true });
+    expect(darkMargins(light), `${name}.pdf margins`).toEqual([]);
+
+    // Printed from a dark system theme, every sheet is still white to its edges, footer included.
+    await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+    const dark = await page.pdf({ path: join(evidence, `${name}.dark.pdf`), format: 'Letter', preferCSSPageSize: true, printBackground: true });
+    expect(darkMargins(dark), `${name}.dark.pdf margins`).toEqual([]);
     await page.emulateMedia({ media: 'screen' });
 }
 
-/** Saves an image from the visualization menu, both formats. */
-async function images(page: Page, what: string, label: string, name: string) {
+/** Saves an image from the visualization menu, both formats; `suffix` picks the menu's other direction, such as top to bottom. */
+async function images(page: Page, what: string, label: string, name: string, suffix = '') {
     for (const [item, extension] of [
-        ['Download SVG', 'svg'],
-        ['Download PNG (2×)', 'png'],
+        [`Download SVG${suffix}`, 'svg'],
+        [`Download PNG (2×)${suffix}`, 'png'],
     ] as const) {
         await page.getByRole('button', { name: `Save the ${label} as an image` }).click();
         const download = page.waitForEvent('download');
-        await page.getByRole('menuitem', { name: item }).click();
+        await page.getByRole('menuitem', { name: item, exact: true }).click();
         const file = await download;
         expect(file.suggestedFilename()).toMatch(new RegExp(`^spinto-${what}-[0-9a-f]{8}-\\d{8}-\\d{6}\\.${extension}$`));
         await file.saveAs(join(evidence, `${name}.${extension}`));
@@ -149,6 +156,7 @@ test('a completed run, with payloads, and its images', async ({ page }) => {
 
     await page.goto(`/spinto/runs/${id}`);
     await images(page, 'graph', 'execution graph', 'graph');
+    await images(page, 'graph-down', 'execution graph', 'graph-down', ', top to bottom');
     await images(page, 'timeline', 'timeline', 'timeline');
 });
 
@@ -176,8 +184,38 @@ test('the queues, with failed job payloads', async ({ page }) => {
     await print(page, '/spinto/reports/queues?sections=queues,failedJobs,batches,payloads', 'queues');
 });
 
-test('the environment', async ({ page }) => {
+test('the environment, with the dashboard set to dark', async ({ page, context }) => {
+    // The appearance setting, not only the system theme: the report is light all the same.
+    await context.addInitScript(() => localStorage.setItem('flux.appearance', 'dark'));
     await print(page, '/spinto/reports/environment', 'environment');
+});
+
+test('an export of a filtered list holds the rows the page shows', async ({ page }) => {
+    for (const [kind, path] of [
+        ['runs', 'runs'],
+        ['failures', 'failures'],
+        ['waiting', 'waiting'],
+    ] as const) {
+        // An attribute filter, which the page applies from its address without a control of its own.
+        const listed = await (await page.request.get(`/spinto/reports/${kind}?format=json&sections=runs&rows=25`)).json();
+        const customer = listed.records.runs.items[0].attributes.customer;
+        expect(customer, `a ${kind} run with a customer attribute`).toBeTruthy();
+
+        await page.goto(`/spinto/${path}?attribute=${encodeURIComponent(`customer=${customer}`)}`);
+        const shown = await page.locator('table [data-identifier]').evaluateAll((cells) => cells.map((cell) => cell.getAttribute('data-identifier')));
+        expect(shown.length, `${kind} filtered by customer=${customer}`).toBeGreaterThan(0);
+
+        await page.getByRole('button', { name: 'Export' }).click();
+        const dialog = page.locator(`[data-export-form="${kind}"]`);
+        await expect(dialog.getByRole('textbox', { name: 'Attribute' })).toHaveValue(`customer=${customer}`);
+        await dialog.getByRole('radio', { name: /JSON/ }).click();
+        const download = page.waitForEvent('download');
+        await dialog.getByRole('button', { name: 'Download JSON' }).click();
+        const report = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+
+        expect(report.records.runs.items.map((run: { id: string }) => run.id)).toEqual(shown);
+        expect(report.filters.find((filter: { key: string }) => filter.key === 'attribute')?.value).toBe(`customer=${customer}`);
+    }
 });
 
 test('the Export dialog opens the printable report from the page’s filters', async ({ page, context }) => {

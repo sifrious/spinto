@@ -4,8 +4,8 @@ import { readAt, tree } from '../../traces/testing';
 import { completedRun, failedRun, waitingRun } from '../../workflows/testing/fixtures';
 import { imageName, svgSize } from './download';
 import { chartDrawing, chartPages, timelineChart } from './ganttSvg';
-import { graphDescription, graphDrawing, graphFits, graphWidth } from './graphSvg';
-import { attemptTreeImage, attemptTreePages, graphImage, imageFile, timelineImage, timelinePages } from './images';
+import { graphDescription, graphDrawing, graphFits, graphPages as graphPageDrawings, graphWidth } from './graphSvg';
+import { attemptTreeImage, attemptTreePages, graphImage, graphPages, imageFile, timelineImage, timelinePages } from './images';
 import { LIGHT_CSS, STANDALONE_PADDING, standaloneSvg } from './standalone';
 import { escapeXml, svgDataUrl, textWidth, wrap } from './svg';
 
@@ -116,10 +116,30 @@ describe('graph image', () => {
         expect(wrap('short', 100, 13)).toEqual(['short']);
     });
 
-    it('fits a Letter page until it would print too small to read', () => {
-        expect(graphFits(completedRun().graph, 700)).toBe(graphWidth(completedRun().graph) * 0.62 <= 700);
+    it('fits a Letter page until its status words would print smaller than about 8pt', () => {
+        expect(graphFits(completedRun().graph, 700)).toBe(graphWidth(completedRun().graph) * 0.85 <= 700);
         expect(graphFits(wideGraph(3), 700)).toBe(true);
         expect(graphFits(wideGraph(12), 700)).toBe(false);
+        // Top to bottom, a long run fits: it is as wide as its most entries side by side.
+        expect(graphFits(wideGraph(12), 700, 'down')).toBe(true);
+        expect(graphFits(completedRun().graph, 700, 'down')).toBe(true);
+    });
+
+    it('prints a long graph top to bottom over pages that break between rows', () => {
+        const graph = wideGraph(14);
+        const pages = graphPageDrawings(graph, [], 'success', 400);
+        const words = pages.map((page) => [...expectDrawing(page).querySelectorAll('text')].map((node) => node.textContent).join(' | '));
+
+        expect(pages.length).toBeGreaterThan(1);
+        for (const page of pages) expect(svgSize(page).height).toBeLessThanOrEqual(400 * 1.5);
+        // Every entry is on exactly one page, whole.
+        for (const node of graph.nodes) expect(words.filter((text) => text.split(' | ').includes(node.label))).toHaveLength(1);
+
+        const detail = completedRun();
+        const images = graphPages(detail);
+        expect(images.map((image) => image.meta.view)).toEqual(images.map(() => 'spinto.graph@1'));
+        expect(svgSize(graphImage(detail, 'down').markup).width).toBe(graphWidth(detail.graph, 'down') - 2 * STANDALONE_PADDING);
+        expect([...parse(graphImage(detail, 'down').markup).querySelectorAll('text')].map((node) => node.textContent).join(' ')).toContain('execution graph, top to bottom');
     });
 });
 

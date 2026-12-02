@@ -1,7 +1,6 @@
 import { Text } from '@fluxui-dev/react';
 import { usePage } from '@inertiajs/react';
 import type { Report, SharedProps, Table } from '../../contracts/spinto';
-import { ActionCommands } from '../../components/admin';
 import { MoreRows, ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';
 import { ReportLayout } from '../../components/export/ReportLayout';
 import { PAYLOADS } from '../../components/export/sections';
@@ -19,8 +18,9 @@ export type QueuesReportProps = {
 };
 
 /**
- * The queues on paper (SPEC R80, R83): each queue's depth as its driver reports it, the failed jobs with the commands
- * that act on them, their payloads when the export includes them, and the batches, in the pages' own tables.
+ * The queues on paper (SPEC R80, R83): each queue's depth as its driver reports it, the failed jobs, their payloads
+ * when the export includes them, and the batches, in the pages' own tables. The dashboard's command hints stay on the
+ * dashboard: a report records what happened, it isn't a runbook.
  */
 export default function QueuesReport({ report, tables }: QueuesReportProps) {
     const base = usePage<SharedProps>().props.spinto?.path ?? '/spinto';
@@ -62,12 +62,6 @@ export default function QueuesReport({ report, tables }: QueuesReportProps) {
                         </>
                     ) : (
                         <Text size="sm">{'reason' in failedJobs.page ? withCode(sentence(failedJobs.page.reason)) : 'Spinto can’t list failed jobs here.'}</Text>
-                    )}
-                    {failedJobs.actions.length > 0 && (
-                        <div className="max-w-2xl space-y-2 break-inside-avoid">
-                            <p className="text-sm font-medium text-zinc-900">For every failed job</p>
-                            <ActionCommands actions={failedJobs.actions} />
-                        </div>
                     )}
                 </ReportSection>
             )}

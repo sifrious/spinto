@@ -796,7 +796,7 @@
       "kind": "advanced",
       "entryId": null,
       "label": "Job database:01a2353c-1da1-764f-8378-e52118871d53, attempt 1 advanced the run",
-      "detail": "The advance succeeded after 17 ms.",
+      "detail": "The advance succeeded after 17ms.",
       "source": "observation",
       "field": "spinto_observations.at"
     },

@@ -11,12 +11,16 @@ export type CommandProps = {
 
 /**
  * A command to run in a terminal, shown whole and monospaced, with a button that copies exactly the command. The
- * prompt sign is drawn, never copied. Spinto is read-only: where a dashboard would have a button, it shows this.
+ * prompt sign is drawn, never copied. Spinto is read-only: where a dashboard would have a button, it shows this. It
+ * doesn't print: a report records what happened, it isn't a runbook.
  */
 export function Command({ command, label = 'Copy the command', className }: CommandProps) {
     return (
         <div
-            className={cn('flex min-w-0 items-start gap-1 rounded-lg border border-zinc-200 bg-zinc-50 py-1 ps-3 pe-1 dark:border-zinc-700 dark:bg-zinc-800/60', className)}
+            className={cn(
+                'flex min-w-0 items-start gap-1 rounded-lg border border-zinc-200 bg-zinc-50 py-1 ps-3 pe-1 print:hidden dark:border-zinc-700 dark:bg-zinc-800/60',
+                className,
+            )}
             data-command={command}
         >
             <code className="min-w-0 flex-1 py-1 font-mono text-[0.8125rem] leading-5 break-all whitespace-pre-wrap text-zinc-800 dark:text-zinc-100">

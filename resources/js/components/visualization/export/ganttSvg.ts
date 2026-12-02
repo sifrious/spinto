@@ -195,7 +195,9 @@ function chartRow(row: ChartRow, rowTop: number, span: Span | null): { parts: st
     return { parts, height };
 }
 
-const utc = (at: string) => `${formatClock(at, { timeZone: 'UTC' })} UTC`;
+/** A clock time in the viewer's time zone, the one a report states, named so a shared image says which it is: `01:16:31.120 EST`. */
+const clock = (at: string) =>
+    `${formatClock(at)} ${new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(Date.parse(at)).find((part) => part.type === 'timeZoneName')?.value ?? ''}`.trimEnd();
 
 /** The rows of the run's timeline, as the page groups it: entries in the order the run reached them, run events and gaps. */
 export function timelineRows(detail: RunDetail, now: number): ChartRow[] {
@@ -218,7 +220,7 @@ export function timelineRows(detail: RunDetail, now: number): ChartRow[] {
                             label: 'nothing recorded',
                         },
                     ],
-                    caption: `No entry was in progress from ${utc(item.from)} to ${utc(item.to)}.`,
+                    caption: `No entry was in progress from ${clock(item.from)} to ${clock(item.to)}.`,
                     muted: true,
                 },
             ];

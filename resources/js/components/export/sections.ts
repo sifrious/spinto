@@ -1,4 +1,4 @@
-import type { ReportKind } from '../../contracts/spinto';
+import type { Filter, ReportKind, RunFilters } from '../../contracts/spinto';
 
 /*
  * What a report can hold, as src/exports/mod.rs lists it, and the URL that asks the server for one. The server decides
@@ -50,6 +50,16 @@ export function defaultSections(kind: ReportKind): string[] {
 /** Whether a report of this kind reads a list, so the dialog offers how many rows. */
 export function hasRows(kind: ReportKind): boolean {
     return kind === 'runs' || kind === 'failures' || kind === 'waiting' || kind === 'queues';
+}
+
+/**
+ * Every filter a list page applies: the table's own controls, and the attribute filter (`?attribute=customer=42`),
+ * which the page applies without a control of its own. An export of the page then holds the rows the page holds.
+ */
+export function pageFilters(filters: Filter[], applied: RunFilters): Filter[] {
+    if (!applied.attribute || filters.some((filter) => filter.key === 'attribute')) return filters;
+
+    return [...filters, { key: 'attribute', label: 'Attribute', kind: 'search', options: [], value: applied.attribute }];
 }
 
 /** The row limits the dialog offers. The server reads at most 1,000. */

@@ -21,6 +21,25 @@ describe('layoutGraph', () => {
         expect(subdomain.y).toBeGreaterThanOrEqual(billing.y + NODE_HEIGHT);
     });
 
+    it('lays the same entries out top to bottom, with entries that overlapped side by side', () => {
+        const graph = completedRun().graph;
+        const across = layoutGraph(graph);
+        const down = layoutGraph(graph, { direction: 'down' });
+        const billing = down.nodes.find((placed) => placed.node.id === 'step:create billing profile')!;
+        const subdomain = down.nodes.find((placed) => placed.node.id === 'step:reserve subdomain')!;
+        const account = down.nodes.find((placed) => placed.node.id === 'step:create account')!;
+
+        expect(down.nodes.map((placed) => placed.node.id)).toEqual(across.nodes.map((placed) => placed.node.id));
+        expect(down.edges).toHaveLength(across.edges.length);
+        expect(billing.y).toBe(subdomain.y);
+        expect(subdomain.x).toBeGreaterThanOrEqual(billing.x + NODE_WIDTH);
+        expect(billing.y).toBeGreaterThanOrEqual(account.y + account.height + COLUMN_GAP);
+        // Two lanes wide and as long as the run: the axes of the page's layout, swapped.
+        expect(down.width).toBeLessThan(across.width);
+        expect(down.height).toBeGreaterThan(across.height);
+        for (const edge of down.edges) expect(edge.path).toMatch(/^M [\d.]+ [\d.]+ C /);
+    });
+
     it('centres single-lane columns between the lanes of a parallel column', () => {
         const layout = layoutGraph(completedRun().graph);
         const account = layout.nodes.find((placed) => placed.node.id === 'step:create account')!;

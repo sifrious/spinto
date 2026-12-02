@@ -46,10 +46,27 @@ function sizeOf(node: GraphNode, nodeHeight: number): { width: number; height: n
     return isTerminal(node) ? { width: TERMINAL_WIDTH, height: TERMINAL_HEIGHT } : { width: NODE_WIDTH, height: nodeHeight };
 }
 
-/** `nodeHeight` makes every entry's card taller, for an exported image whose labels wrap onto more lines. */
-export function layoutGraph(graph: ExecutionGraph, nodeHeight = NODE_HEIGHT): GraphLayout {
+/**
+ * Which way the graph reads: `across`, left to right, as the page draws it; or `down`, top to bottom, the same entries
+ * with the axes swapped, for a sheet of paper narrower than the run is long. Either way, entries that overlapped in
+ * time sit side by side across the flow.
+ */
+export type GraphDirection = 'across' | 'down';
+
+export interface LayoutOptions {
+    /** How tall every entry's card is, for an exported image whose labels wrap onto more lines. */
+    nodeHeight?: number;
+    direction?: GraphDirection;
+}
+
+export function layoutGraph(graph: ExecutionGraph, { nodeHeight = NODE_HEIGHT, direction = 'across' }: LayoutOptions = {}): GraphLayout {
     if (graph.nodes.length === 0) return { nodes: [], edges: [], width: 0, height: 0 };
 
+    const down = direction === 'down';
+    // A card's extent along the flow and across the lanes: its width and height across the page, the other way down it.
+    const along = (size: { width: number; height: number }) => (down ? size.height : size.width);
+    const across = (size: { width: number; height: number }) => (down ? size.width : size.height);
+    const card = { width: NODE_WIDTH, height: nodeHeight };
     const columns = new Map<number, GraphNode[]>();
 
     for (const node of graph.nodes) {
@@ -59,26 +76,27 @@ export function layoutGraph(graph: ExecutionGraph, nodeHeight = NODE_HEIGHT): Gr
     const order = [...columns.keys()].sort((a, b) => a - b);
     const lanesIn = (column: number) => Math.max(...(columns.get(column) ?? []).map((node) => node.lane)) + 1;
     const maxLanes = Math.max(...order.map(lanesIn));
-    const slot = nodeHeight + LANE_GAP;
-    const height = PADDING * 2 + maxLanes * nodeHeight + (maxLanes - 1) * LANE_GAP;
+    const slot = across(card) + LANE_GAP;
+    const breadth = PADDING * 2 + maxLanes * across(card) + (maxLanes - 1) * LANE_GAP;
 
     const placed: PlacedNode[] = [];
-    let x = PADDING;
+    let at = PADDING;
 
     for (const column of order) {
         const nodes = columns.get(column) ?? [];
-        const width = Math.max(...nodes.map((node) => sizeOf(node, nodeHeight).width));
-        // A column with fewer lanes than the tallest sits in the middle, so parallel entries fan out and back in.
+        const length = Math.max(...nodes.map((node) => along(sizeOf(node, nodeHeight))));
+        // A column with fewer lanes than the widest sits in the middle, so parallel entries fan out and back in.
         const offset = ((maxLanes - lanesIn(column)) * slot) / 2;
 
         for (const node of nodes) {
             const size = sizeOf(node, nodeHeight);
-            const top = PADDING + offset + node.lane * slot + (nodeHeight - size.height) / 2;
+            const flow = at + (length - along(size)) / 2;
+            const lane = PADDING + offset + node.lane * slot + (across(card) - across(size)) / 2;
 
-            placed.push({ node, x: x + (width - size.width) / 2, y: top, ...size });
+            placed.push({ node, x: down ? lane : flow, y: down ? flow : lane, ...size });
         }
 
-        x += width + COLUMN_GAP;
+        at += length + COLUMN_GAP;
     }
 
     const byId = new Map(placed.map((entry) => [entry.node.id, entry]));
@@ -94,12 +112,14 @@ export function layoutGraph(graph: ExecutionGraph, nodeHeight = NODE_HEIGHT): Gr
             id: `${edge.from}->${edge.to}`,
             from: edge.from,
             to: edge.to,
-            path: connector(from, to),
+            path: down ? downward(from, to) : connector(from, to),
             dashed: to.node.kind === 'frontier',
         });
     }
 
-    return { nodes: placed, edges, width: x - COLUMN_GAP + PADDING, height };
+    const extent = at - COLUMN_GAP + PADDING;
+
+    return { nodes: placed, edges, width: down ? breadth : extent, height: down ? extent : breadth };
 }
 
 /** A smooth connector from the right edge of one node to the left edge of the next. */
@@ -111,6 +131,17 @@ export function connector(from: PlacedNode, to: PlacedNode): string {
     const bend = Math.max(12, (x2 - x1) / 2);
 
     return `M ${x1} ${y1} C ${x1 + bend} ${y1}, ${x2 - bend} ${y2}, ${x2} ${y2}`;
+}
+
+/** The same connector top to bottom: from the bottom edge of one node to the top edge of the next. */
+function downward(from: PlacedNode, to: PlacedNode): string {
+    const x1 = from.x + from.width / 2;
+    const y1 = from.y + from.height;
+    const x2 = to.x + to.width / 2;
+    const y2 = to.y;
+    const bend = Math.max(12, (y2 - y1) / 2);
+
+    return `M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`;
 }
 
 /** Nodes in reading order: by column, then lane. */

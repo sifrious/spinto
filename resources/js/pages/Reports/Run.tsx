@@ -6,11 +6,11 @@ import { EntryName } from '../../components/admin';
 import { ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';
 import { ReportLayout } from '../../components/export/ReportLayout';
 import { PAYLOADS } from '../../components/export/sections';
-import { StatusBadge } from '../../components/ui';
+import { LEFT_OUT, StatusBadge } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
 import { graphFits } from '../../components/visualization/export/graphSvg';
-import { type Image, attemptTreeImage, attemptTreePages, graphImage, imageUrl, timelineImage, timelinePages } from '../../components/visualization/export/images';
+import { type Image, attemptTreeImage, attemptTreePages, graphImage, graphPages, imageUrl, timelineImage, timelinePages } from '../../components/visualization/export/images';
 import { LIGHT_CSS } from '../../components/visualization/export/standalone';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { PayloadInspector } from '../../components/workflows/inspector/PayloadInspector';
@@ -45,6 +45,8 @@ export default function RunReport({ report }: RunReportProps) {
     const tree = records.attemptTree;
     const timeline = timelinePages(detail, now);
     const attempts = tree ? attemptTreePages(tree, run) : [];
+    // Top to bottom, the graph fits the page's width unless the run ran many entries side by side.
+    const graph = records.graph && graphFits(detail.graph, PAGE_WIDTH, 'down') ? graphPages(detail) : [];
 
     return (
         <ReportDocument
@@ -60,20 +62,24 @@ export default function RunReport({ report }: RunReportProps) {
                 <ReportSection
                     id="graph"
                     title="Execution graph"
-                    description="What ran, in the order the store recorded it. Entries stacked in one column overlapped in time."
-                    aside={<ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />}
+                    description="What ran, top to bottom in the order the store recorded it. Entries side by side overlapped in time."
+                    aside={<ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} down={() => graphImage(detail, 'down')} />}
                     lead={
-                        graphFits(detail.graph, PAGE_WIDTH) ? (
-                            <ImageFigure image={graphImage(detail, false)} what="graph" />
+                        graph.length > 0 ? (
+                            <ImageFigure image={graph[0]!} what="graph" />
                         ) : (
                             <Text size="sm" className="text-zinc-600" data-graph-list>
-                                The graph is wider than a Letter page, so the report lists its entries in the order the store recorded them. The run page offers the graph as an SVG
-                                or PNG image.
+                                The graph is wider than a Letter page even top to bottom, so the report lists its entries in the order the store recorded them. The run page offers
+                                the graph as an SVG or PNG image.
                             </Text>
                         )
                     }
                 >
-                    {!graphFits(detail.graph, PAGE_WIDTH) && <GraphList graph={detail.graph} entries={detail.entries} selected={null} onSelect={() => {}} />}
+                    {graph.length > 0 ? (
+                        <Images images={graph.slice(1)} what="graph" />
+                    ) : (
+                        <GraphList graph={detail.graph} entries={detail.entries} selected={null} onSelect={() => {}} />
+                    )}
                 </ReportSection>
             )}
 
@@ -150,7 +156,7 @@ function asDetail(report: Report): RunDetail | null {
     const omitted = report.omitted.find((section) => section.key === PAYLOADS)?.reason;
     const leftOut: Known<never> = {
         state: 'redacted',
-        reason: omitted ? `Left out of this export. ${omitted}` : 'Left out of this export.',
+        reason: omitted ? `${LEFT_OUT}. ${omitted}` : `${LEFT_OUT}.`,
     };
 
     return {
@@ -180,12 +186,14 @@ function ImageFigure({ image, what }: { image: Image; what: string }) {
     );
 }
 
-/** The rest of a chart's images, one per page of rows. */
+/** The rest of a chart's images, one per page of rows: each starts a page, so a part never reads as a chart of its own. */
 function Images({ images, what }: { images: Image[]; what: string }) {
     return images.length === 0 ? null : (
         <div className="space-y-3">
             {images.map((image, index) => (
-                <ImageFigure key={index} image={image} what={what} />
+                <div key={index} className="print:break-before-page">
+                    <ImageFigure image={image} what={what} />
+                </div>
             ))}
         </div>
     );

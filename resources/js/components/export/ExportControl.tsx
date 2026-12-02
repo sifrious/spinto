@@ -11,7 +11,7 @@ export type ExportControlProps = {
     runId?: string;
     /** What is exported, for the dialog's heading: "runs", "this run". */
     noun: string;
-    /** The page's filters with their current values: the dialog starts from them. */
+    /** Every filter the page applies, with its current value (`pageFilters`): the dialog starts from them. */
     filters?: Filter[];
     /** The sections the dialog starts with, when the page shows fewer than the report can hold. */
     sections?: string[];

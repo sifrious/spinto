@@ -33,6 +33,7 @@ const quiet = 'text-zinc-500 dark:text-zinc-400';
  * | `notYet`      | *not yet*                     | the run hasn't got this far                              |
  * | `unavailable` | ⊠ unavailable                 | recorded once, gone now (purged or pruned)               |
  * | `redacted`    | ◌ redacted, in a dashed box   | recorded, hidden by Spinto's payload policy              |
+ * |               | left out, in a dashed box     | recorded, not included in this export (`LEFT_OUT`)       |
  * | `unsupported` | ⊘ not recorded by the runtime | this runtime or store never records it                  |
  * | `unknown`     | ? unknown                     | Spinto can't tell                                        |
  */
@@ -51,11 +52,20 @@ const absences: Record<Absence, { label: string; hint?: string; icon?: ReactNode
 
 export type KnownDescription = { state: 'value'; label: null; reason: null } | { state: Absence; label: string; reason: string | null };
 
+/**
+ * How an export words a payload it leaves out (`LEFT_OUT` in src/exports/mod.rs): withheld like a redacted value, but
+ * not redacted, so it reads "left out".
+ */
+export const LEFT_OUT = 'Left out of this export';
+
 /** What to say for a `Known` without a value: the absence in its own words, and the reason the runtime or the policy gave. */
 export function describeKnown(known: Known<unknown>, labels: KnownLabels = {}): KnownDescription {
     if (known.state === 'value') return { state: 'value', label: null, reason: null };
 
-    return { state: known.state, label: labels[known.state] ?? absences[known.state].label, reason: 'reason' in known ? known.reason : null };
+    const reason = 'reason' in known ? known.reason : null;
+    const leftOut = known.state === 'redacted' && reason?.startsWith(LEFT_OUT);
+
+    return { state: known.state, label: labels[known.state] ?? (leftOut ? 'left out' : absences[known.state].label), reason };
 }
 
 export type KnownValueProps<T> = {
@@ -77,7 +87,9 @@ export function KnownValue<T>({ value, children, labels, reason = 'tooltip', cla
     if (value.state === 'value') return <>{children ? children(value.value) : String(value.value)}</>;
 
     const { label, reason: why } = describeKnown(value, labels);
-    const { icon, hint, className: look } = absences[value.state];
+    const { hint, className: look, ...absence } = absences[value.state];
+    // A payload an export leaves out isn't hidden by the policy, so it doesn't carry the policy's icon.
+    const icon = label === 'left out' ? undefined : absence.icon;
     const content = (
         <>
             {icon && (

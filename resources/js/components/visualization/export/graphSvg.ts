@@ -1,24 +1,24 @@
 import type { Entry, ExecutionGraph, GraphNode, Tone } from '../../../contracts/spinto';
 import { describeStatus, formatDuration } from '../../ui';
 import { entryState, formatTries, kindLabel } from '../../workflows/status';
-import { NODE_HEIGHT, NODE_WIDTH, isTerminal, layoutGraph, readingOrder, type PlacedNode } from '../graphLayout';
+import { NODE_HEIGHT, NODE_WIDTH, type GraphDirection, isTerminal, layoutGraph, readingOrder, type PlacedNode } from '../graphLayout';
 import { type Heading, drawing, heading, kindGlyph, statusWord, text, textWidth, toneFill, toneText, wrap, zinc } from './svg';
 import { STANDALONE_PADDING } from './standalone';
 
 /**
- * The smallest a graph may be scaled to fit a page and still be read: below it, its 13px labels print smaller than
- * 8px, and a report lists the entries instead (`GraphList`).
+ * The smallest a graph may be scaled to fit a page and still be read: its 12px status words print at about 8pt. A
+ * report that can't fit the graph even top to bottom lists the entries instead (`GraphList`).
  */
-export const READABLE_SCALE = 0.62;
+export const READABLE_SCALE = 0.85;
 
 /** The width the image of this graph draws at, with the file's padding. */
-export function graphWidth(graph: ExecutionGraph): number {
-    return Math.max(layoutGraph(graph).width, 240) + STANDALONE_PADDING * 2;
+export function graphWidth(graph: ExecutionGraph, direction: GraphDirection = 'across'): number {
+    return Math.max(layoutGraph(graph, { direction }).width, 240) + STANDALONE_PADDING * 2;
 }
 
 /** Whether the graph's image stays readable scaled down to `available` pixels wide. */
-export function graphFits(graph: ExecutionGraph, available: number): boolean {
-    return available / graphWidth(graph) >= READABLE_SCALE;
+export function graphFits(graph: ExecutionGraph, available: number, direction: GraphDirection = 'across'): boolean {
+    return available / graphWidth(graph, direction) >= READABLE_SCALE;
 }
 
 /** The graph in words, in reading order, for an image's description and alt text. */
@@ -44,38 +44,96 @@ export function graphDescription(graph: ExecutionGraph, entries: Entry[]): strin
 /**
  * The run's execution graph as `<svg>` markup, from the same layout the page draws (`layoutGraph`): node cards with
  * their status accent, kind, label, status word, tries and duration; connectors with arrowheads, dashed into the
- * frontier. Labels wrap, and every card grows to the height the longest one needs. Pure: the same graph always draws
- * the same markup. `standaloneSvg` makes it a file.
+ * frontier. Labels wrap, and every card grows to the height the longest one needs. `down` lays it out top to bottom.
+ * Pure: the same graph always draws the same markup. `standaloneSvg` makes it a file.
  */
-export function graphDrawing(graph: ExecutionGraph, entries: Entry[], runTone: Tone, title?: Heading): string {
+export function graphDrawing(
+    graph: ExecutionGraph,
+    entries: Entry[],
+    runTone: Tone,
+    { title, direction = 'across' }: { title?: Heading; direction?: GraphDirection } = {},
+): string {
+    const drawn = drawGraph(graph, entries, runTone, direction);
+    const head = title ? heading(0, title, drawn.width) : null;
+    const top = head?.height ?? 0;
+
+    return drawing(drawn.width, top + drawn.height, [head?.markup ?? '', panel(drawn.width, drawn.height, top, drawn.body)].join(''));
+}
+
+/**
+ * The graph for paper: top to bottom, in drawings about `budget` pixels tall that break between rows of entries, so a
+ * long run continues on the next page instead of shrinking to fit one. The budget is a Letter page's 941 pixels inside
+ * its margins, less the section's heading: a graph that fits one page is never cut. Untitled, because the report
+ * titles the section.
+ */
+export function graphPages(graph: ExecutionGraph, entries: Entry[], runTone: Tone, budget = 840): string[] {
+    const drawn = drawGraph(graph, entries, runTone, 'down');
+    const count = Math.max(1, Math.ceil(drawn.height / budget));
+    // Each page ends at the gap between rows nearest its share of the height.
+    const ends = Array.from({ length: count - 1 }, (_, page) =>
+        drawn.gaps.reduce((best, gap) => (Math.abs(gap - ((page + 1) * drawn.height) / count) < Math.abs(best - ((page + 1) * drawn.height) / count) ? gap : best), drawn.height),
+    );
+    const edges = [0, ...new Set(ends.filter((end) => end > 0 && end < drawn.height)), drawn.height].sort((a, b) => a - b);
+
+    return edges.slice(1).map((end, page) => {
+        const start = edges[page]!;
+        // The rows on this page, and the connectors that reach into it, cut off at its edges.
+        const parts = drawn.parts.filter((part) => (part.node ? part.top >= start && part.top < end : part.bottom > start && part.top < end));
+
+        return drawing(drawn.width, end - start, panel(drawn.width, end - start, 0, `<g transform="translate(0 ${-start})">${parts.map((part) => part.markup).join('')}</g>`));
+    });
+}
+
+/** The graph's panel: its arrowhead, a rounded background and border, and the drawing on it from `top`. */
+function panel(width: number, height: number, top: number, body: string): string {
+    return [
+        `<defs><marker id="spinto-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="${zinc[300]}"/></marker></defs>`,
+        `<rect x="0.5" y="${top + 0.5}" width="${width - 1}" height="${height - 1}" rx="12" fill="${zinc[50]}" stroke="${zinc[200]}"/>`,
+        top > 0 ? `<g transform="translate(0 ${top})">${body}</g>` : body,
+    ].join('');
+}
+
+/** The cards and connectors, how big they draw, and where the gaps between rows fall when it reads top to bottom. */
+function drawGraph(graph: ExecutionGraph, entries: Entry[], runTone: Tone, direction: GraphDirection) {
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
     const cardHeight = Math.max(
         NODE_HEIGHT,
         ...graph.nodes.filter((node) => !isTerminal(node)).map((node) => (node.kind === 'frontier' ? frontierLines(node).length * 16 + 32 : card(node, byId.get(node.id)).height)),
     );
-    const layout = layoutGraph(graph, cardHeight);
-    const width = Math.max(layout.width, 240);
-    const head = title ? heading(0, title, width) : null;
-    const top = head?.height ?? 0;
-    const height = top + Math.max(layout.height, 64);
+    const layout = layoutGraph(graph, { nodeHeight: cardHeight, direction });
+    const byNode = new Map(layout.nodes.map((placed) => [placed.node.id, placed]));
+    const edges = layout.edges.map((edge) => {
+        const ends = [byNode.get(edge.from)!, byNode.get(edge.to)!];
 
-    const edges = layout.edges
-        .map((edge) =>
-            edge.dashed
+        return {
+            node: false,
+            top: Math.min(...ends.map((end) => end.y + end.height / 2)),
+            bottom: Math.max(...ends.map((end) => end.y + end.height / 2)),
+            markup: edge.dashed
                 ? `<path d="${edge.path}" fill="none" stroke="${zinc[300]}" stroke-width="1.5" stroke-dasharray="4 4" stroke-linecap="round"/>`
                 : `<path d="${edge.path}" fill="none" stroke="${zinc[300]}" stroke-width="1.5" stroke-linecap="round" marker-end="url(#spinto-arrow)"/>`,
-        )
-        .join('');
-    const nodes = layout.nodes.map((placed, index) => node(placed, byId.get(placed.node.id), runTone, index)).join('');
+        };
+    });
+    const nodes = layout.nodes.map((placed, index) => ({
+        node: true,
+        top: placed.y,
+        bottom: placed.y + placed.height,
+        markup: node(placed, byId.get(placed.node.id), runTone, index),
+    }));
+    const parts = [...edges, ...nodes];
+    const rows = [...new Set(layout.nodes.map((placed) => placed.node.column))].map((column) => {
+        const placed = layout.nodes.filter((candidate) => candidate.node.column === column);
 
-    const body = [
-        head?.markup ?? '',
-        `<defs><marker id="spinto-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="${zinc[300]}"/></marker></defs>`,
-        `<rect x="0.5" y="${top + 0.5}" width="${width - 1}" height="${height - top - 1}" rx="12" fill="${zinc[50]}" stroke="${zinc[200]}"/>`,
-        `<g transform="translate(0 ${top})">${edges}${nodes}</g>`,
-    ].join('');
+        return { top: Math.min(...placed.map((each) => each.y)), bottom: Math.max(...placed.map((each) => each.y + each.height)) };
+    });
 
-    return drawing(width, height, body);
+    return {
+        width: Math.max(layout.width, 240),
+        height: Math.max(layout.height, 64),
+        body: parts.map((part) => part.markup).join(''),
+        parts,
+        gaps: rows.slice(1).map((row, index) => (rows[index]!.bottom + row.top) / 2),
+    };
 }
 
 /**

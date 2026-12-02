@@ -7,6 +7,7 @@ import RunReport from '../../pages/Reports/Run';
 import RunsIndex from '../../pages/Runs/Index';
 import { failedRun, panel, run, runsTable } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
+import { LEFT_OUT } from '../ui';
 import { completedRun } from '../workflows/testing/fixtures';
 import { exportUrl, reportSections } from './sections';
 
@@ -37,6 +38,12 @@ describe('the sections an export offers', () => {
         expect(reportSections.environment).toEqual(list('ENVIRONMENT_SECTIONS'));
     });
 
+    it('word a left-out payload as the server does, so it reads "left out"', () => {
+        const rust = readFileSync(resolve(__dirname, '../../../../src/exports/mod.rs'), 'utf8');
+
+        expect(/pub const LEFT_OUT: &str =\s*"([^"]+)"/.exec(rust)?.[1]).toMatch(new RegExp(`^${LEFT_OUT}`));
+    });
+
     it('ask the server for the printable page or the download, with the filters that have a value', () => {
         expect(exportUrl('/spinto', { kind: 'run', runId: 'a b', format: 'json', sections: ['graph', 'payloads'] })).toBe(
             '/spinto/reports/run/a%20b?format=json&sections=graph%2Cpayloads',
@@ -49,14 +56,14 @@ describe('the sections an export offers', () => {
 });
 
 describe('the Export dialog', () => {
-    const openDialog = (url = '/spinto/runs?status=failed&workflow=customers.onboard', payloads: 'redacted' | 'hidden' = 'redacted') => {
+    const openDialog = (url = '/spinto/runs?status=failed&workflow=customers.onboard', payloads: 'redacted' | 'hidden' = 'redacted', attribute: string | null = null) => {
         panel.payloads = payloads;
         renderPage(
             'Runs/Index',
             RunsIndex,
             {
                 table: runsTable({ status: 'failed', workflow: 'customers.onboard' }),
-                filters: { status: 'failed', workflow: 'customers.onboard', search: null, attribute: null, range: null, cursor: null, perPage: 25 },
+                filters: { status: 'failed', workflow: 'customers.onboard', search: null, attribute, range: null, cursor: null, perPage: 25 },
                 pollSeconds: 0,
                 rows: { state: 'ok', value: { items: [run(), failedRun], perPage: 25, nextCursor: null, total: { state: 'value', value: 2 } } },
             },
@@ -81,6 +88,22 @@ describe('the Export dialog', () => {
             expect(open).toHaveBeenCalledWith('/spinto/reports/runs?sections=summary%2Cruns&status=failed&workflow=customers.onboard&rows=100', '_blank', 'noopener'),
         );
         panel.payloads = 'redacted';
+    });
+
+    it('keeps the attribute filter the page applies from its address', async () => {
+        const open = vi.spyOn(window, 'open').mockReturnValue(null);
+        const form = openDialog('/spinto/runs?status=failed&workflow=customers.onboard&attribute=customer%3D1', 'redacted', 'customer=1');
+
+        expect((within(form).getByRole('textbox', { name: 'Attribute' }) as HTMLInputElement).value).toBe('customer=1');
+        fireEvent.submit(form);
+
+        await waitFor(() =>
+            expect(open).toHaveBeenCalledWith(
+                '/spinto/reports/runs?sections=summary%2Cruns&status=failed&workflow=customers.onboard&attribute=customer%3D1&rows=100',
+                '_blank',
+                'noopener',
+            ),
+        );
     });
 
     it('downloads JSON of the sections left ticked', async () => {
@@ -135,12 +158,23 @@ describe('the printable run report', () => {
         expect(screen.getByRole('link', { name: 'JSON' }).getAttribute('href')).toBe('/spinto/reports/run/019ad2f4?sections=graph%2Ctimeline%2Centries&format=json');
     });
 
-    it('lists the entries of a graph too wide for the page, and keeps its image in the menu', () => {
+    it('draws the graph top to bottom, and keeps both its images in the menu', () => {
         renderPage('Reports/Run', RunReport, { report: runReport() }, '/spinto/reports/run/019ad2f4');
 
-        expect(document.querySelector('img[data-image="graph"]')).toBeNull();
-        expect(document.querySelector('[data-graph-list]')?.textContent).toMatch(/wider than a Letter page/);
+        const image = document.querySelector<HTMLImageElement>('img[data-image="graph"]');
+        expect(image?.getAttribute('alt')).toMatch(/^In the order the store recorded them: /);
+        expect(document.querySelector('[data-graph-list]')).toBeNull();
         expect(screen.getByRole('button', { name: 'Save the execution graph as an image' })).toBeTruthy();
+    });
+
+    it('lists the entries of a graph too wide for the page even top to bottom', () => {
+        const detail = completedRun();
+        const lanes = Array.from({ length: 6 }, (_, lane) => ({ ...detail.graph.nodes[1]!, id: `step:lane ${lane}`, label: `lane ${lane}`, column: 1, lane }));
+        const graph = { ...detail.graph, nodes: [detail.graph.nodes[0]!, ...lanes], edges: [] };
+        renderPage('Reports/Run', RunReport, { report: runReport({ records: { ...runReport().records, graph } }) }, '/spinto/reports/run/019ad2f4');
+
+        expect(document.querySelector('img[data-image="graph"]')).toBeNull();
+        expect(document.querySelector('[data-graph-list]')?.textContent).toMatch(/wider than a Letter page even top to bottom/);
     });
 
     it('includes the graph and timeline images and the journal, with the payloads left out in words', () => {
@@ -155,6 +189,10 @@ describe('the printable run report', () => {
         expect(document.querySelectorAll('img[data-image="timeline"]').length).toBeGreaterThan(0);
         expect(screen.getByRole('table', { name: 'Journal entries, in order' })).toBeTruthy();
         expect(screen.getAllByText(/Left out of this export/).length).toBeGreaterThan(0);
+        // Left out, not redacted: the export didn't include the payloads, nothing redacted them.
+        const leftOut = [...document.querySelectorAll('[data-known="redacted"]')].map((node) => node.textContent);
+        expect(leftOut.length).toBeGreaterThan(0);
+        for (const text of leftOut) expect(text).toMatch(/^left out/);
         expect(document.querySelector('[data-report-section="attempts"]')).toBeNull();
     });
 });
