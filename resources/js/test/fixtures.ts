@@ -204,8 +204,9 @@ export const overviewData: OverviewData = {
 export const readError = {
     state: 'error' as const,
     error: {
+        kind: 'storeError' as const,
         title: 'Spinto couldn’t read runs from the workflow store',
-        message: 'error returned from database: relation "workflow_runs" does not exist',
         hint: 'Check that the database is reachable and that the workflow migrations have run.',
+        missing: [],
     },
 };

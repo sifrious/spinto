@@ -54,8 +54,18 @@ describe('Runs', () => {
         page(readError);
 
         expect(screen.getByText('Spinto couldn’t read runs from the workflow store')).toBeTruthy();
-        expect(screen.getByText(/relation "workflow_runs" does not exist/)).toBeTruthy();
+        expect(screen.getByText(/Check that the database is reachable/)).toBeTruthy();
+        expect(document.querySelector('[data-read-error="storeError"] details')).toBeNull();
         expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('names the columns a store is missing, and only those', () => {
+        page({
+            state: 'error',
+            error: { kind: 'schema', title: 'The workflow tables are missing what Spinto reads', hint: 'Run the application’s migrations, then reload.', missing: ['workflow_runs.wake_at'] },
+        });
+
+        expect(within(screen.getByRole('list', { name: 'Missing columns' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual(['workflow_runs.wake_at']);
     });
 
     it('pages back and forth with cursors in the URL', () => {

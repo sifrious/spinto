@@ -491,7 +491,8 @@ describe('a store Spinto cannot read', () => {
                     runId: '01a234e7-54c4-7cff-a642-8db30aea053d',
                     unreadable: {
                         kind: 'schema',
-                        message: 'the workflow tables are missing what Spinto reads: workflow_steps.wake_at',
+                        title: 'The workflow tables are missing what Spinto reads',
+                        hint: "Run the application's migrations, then reload.",
                         missing: ['workflow_steps.wake_at'],
                     },
                 })}
@@ -499,7 +500,8 @@ describe('a store Spinto cannot read', () => {
         );
 
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("Spinto couldn't read the workflow store");
-        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain('The workflow tables are missing columns Spinto reads');
+        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain('The workflow tables are missing what Spinto reads');
+        expect(document.querySelector('[data-unreadable="schema"]')?.textContent).toContain("Run the application's migrations, then reload.");
         expect(within(screen.getByRole('list', { name: 'Missing columns' })).getByText('workflow_steps.wake_at')).toBeTruthy();
         expect(inertia.start).not.toHaveBeenCalled();
     });

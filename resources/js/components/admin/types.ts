@@ -4,11 +4,16 @@
  */
 import type { Paginated, RunFilters, RunSummary, Table } from '../../contracts/spinto';
 
-/** Why the store couldn't be read, written for the person looking at the page. */
+/**
+ * Why the store couldn't be read, in Spinto's own words. The store's or driver's error text stays in the
+ * application's log, so the page never shows it.
+ */
 export interface ReadError {
+    kind: 'listingUnsupported' | 'storeMissing' | 'schema' | 'invalidFilter' | 'storeError';
     title: string;
-    message: string;
     hint: string;
+    /** The columns a `schema` problem found missing. */
+    missing: string[];
 }
 
 /** A read from the store: its result, or why it failed. A failed read renders a callout, never an error page. */

@@ -10,9 +10,10 @@ use laravel::routing::Params;
 use laravel::workflow::RunId;
 use serde::Serialize;
 
+use super::list::ReadError;
 use crate::config::SpintoConfig;
 use crate::contracts::RunDetail;
-use crate::workflows::{Reader, ReaderError};
+use crate::workflows::Reader;
 
 /// The longest `entry` parameter the page accepts. Entry names are step names chosen in code.
 const MAX_ENTRY_LENGTH: usize = 512;
@@ -20,34 +21,6 @@ const MAX_ENTRY_LENGTH: usize = 512;
 #[laravel::query]
 pub struct RunQuery {
     entry: Option<String>,
-}
-
-/// Why the store couldn't be read: the reader's error, for the page's callout instead of a 500.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Unreadable {
-    /// `listingUnsupported`, `storeMissing`, `schema` or `invalidFilter`.
-    kind: &'static str,
-    message: String,
-    /// The columns a `schema` problem found missing.
-    missing: Vec<String>,
-}
-
-impl Unreadable {
-    fn from_error(error: &ReaderError) -> Self {
-        let (kind, missing) = match error {
-            ReaderError::ListingUnsupported { .. } => ("listingUnsupported", Vec::new()),
-            ReaderError::StoreMissing { .. } => ("storeMissing", Vec::new()),
-            ReaderError::Schema { missing } => ("schema", missing.clone()),
-            ReaderError::InvalidFilter(_) => ("invalidFilter", Vec::new()),
-        };
-
-        Self {
-            kind,
-            message: error.to_string(),
-            missing,
-        }
-    }
 }
 
 /// Why the page has no run to show.
@@ -76,17 +49,11 @@ pub async fn show(
     let detail = match Reader::new().run(&id).await {
         Ok(Some(detail)) => detail,
         Ok(None) => return Ok(missing(&id, Missing::Absent, poll_ms)),
-        Err(error) => match error.downcast_ref::<ReaderError>() {
-            Some(reason) => {
-                return Ok(unreadable(
-                    &id,
-                    Unreadable::from_error(reason),
-                    error.status(),
-                    poll_ms,
-                ));
-            }
-            None => return Err(error),
-        },
+        Err(error) => {
+            let reason = ReadError::new("the run", &error);
+
+            return Ok(unreadable(&id, reason, error.status(), poll_ms));
+        }
     };
 
     let requested = query.entry.as_deref().and_then(entry_id);
@@ -104,13 +71,13 @@ pub async fn show(
             selected,
             unknownEntry => unknown_entry,
             missing => None::<Missing>,
-            unreadable => None::<Unreadable>,
+            unreadable => None::<ReadError>,
             pollMs => poll_ms,
         },
     ))
 }
 
-fn unreadable(id: &str, reason: Unreadable, status: StatusCode, poll_ms: u64) -> Page {
+fn unreadable(id: &str, reason: ReadError, status: StatusCode, poll_ms: u64) -> Page {
     inertia::render(
         "Runs/Show",
         props! {
@@ -135,7 +102,7 @@ fn missing(id: &str, reason: Missing, poll_ms: u64) -> Page {
             selected => None::<String>,
             unknownEntry => None::<String>,
             missing => Some(reason),
-            unreadable => None::<Unreadable>,
+            unreadable => None::<ReadError>,
             pollMs => poll_ms,
         },
     )
@@ -270,21 +237,28 @@ mod tests {
     }
 
     #[test]
-    fn reader_errors_become_a_callout_with_their_message() {
-        let schema = Unreadable::from_error(&ReaderError::Schema {
-            missing: vec!["workflow_steps.wake_at".into()],
-        });
+    fn an_unreadable_store_reaches_the_page_without_the_drivers_text() {
+        let driver = laravel::Error::msg(
+            "error returned from database: relation \"workflow_runs\" does not exist at character 15",
+        );
+        let props = serde_json::to_string(&ReadError::new("the run", &driver)).unwrap();
+
+        assert!(props.contains("\"storeError\""));
+        assert!(props.contains("Spinto couldn't read the run from the workflow store"));
+        assert!(!props.contains("relation"), "{props}");
+        assert!(!props.contains("character 15"), "{props}");
+
+        let schema = ReadError::new(
+            "the run",
+            &laravel::Error::new(
+                StatusCode::SERVICE_UNAVAILABLE,
+                crate::workflows::ReaderError::Schema {
+                    missing: vec!["workflow_steps.wake_at".into()],
+                },
+            ),
+        );
 
         assert_eq!(schema.kind, "schema");
-        assert_eq!(schema.missing, vec!["workflow_steps.wake_at".to_string()]);
-        assert!(schema.message.contains("workflow_steps.wake_at"));
-
-        let store = Unreadable::from_error(&ReaderError::StoreMissing {
-            store: "archive".into(),
-        });
-
-        assert_eq!(store.kind, "storeMissing");
-        assert!(store.missing.is_empty());
-        assert!(store.message.contains("`archive`"));
+        assert_eq!(schema.missing, vec!["workflow_steps.wake_at".to_owned()]);
     }
 }
