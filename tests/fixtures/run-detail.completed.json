@@ -1,0 +1,1012 @@
+{
+  "run": {
+    "id": "01a234c7-65e3-7c96-8b40-f1ee6d1bd59e",
+    "workflow": "customers.onboard",
+    "status": "completed",
+    "statusRaw": "completed",
+    "activity": "finished",
+    "queue": "database:default",
+    "createdAt": "2026-12-02T03:23:32.707797Z",
+    "finishedAt": {
+      "state": "value",
+      "value": "2026-12-02T03:25:41.375677Z"
+    },
+    "wakeAt": {
+      "state": "none"
+    },
+    "lastActivityAt": "2026-12-02T03:25:41.375677Z",
+    "durationMs": 128667,
+    "durationIsFinal": true,
+    "currentEntry": {
+      "state": "value",
+      "value": {
+        "id": "step:send welcome email",
+        "index": 8,
+        "kind": "step",
+        "name": "send welcome email",
+        "status": "completed"
+      }
+    },
+    "tries": {
+      "state": "value",
+      "value": 1
+    },
+    "failure": {
+      "state": "none"
+    },
+    "attributes": {
+      "customer": "3",
+      "phase": "onboarded",
+      "plan": "team"
+    },
+    "waitingFor": [],
+    "purged": false,
+    "provenance": {
+      "source": "fixture",
+      "store": "database",
+      "connection": null,
+      "table": "workflow_runs",
+      "key": "id=01a234c7-65e3-7c96-8b40-f1ee6d1bd59e",
+      "readAt": "2026-12-02T03:32:50.286903Z"
+    }
+  },
+  "input": {
+    "state": "value",
+    "value": {
+      "json": {
+        "customer_id": 3,
+        "provisioning_failures": 2,
+        "welcome_pack_seconds": 30,
+        "billing_token": "[redacted]"
+      },
+      "redactedPaths": [
+        "/billing_token"
+      ],
+      "truncated": false,
+      "bytes": 110
+    }
+  },
+  "output": {
+    "state": "value",
+    "value": {
+      "json": {
+        "Onboarded": {
+          "account_id": "acct_000003"
+        }
+      },
+      "redactedPaths": [],
+      "truncated": false,
+      "bytes": 42
+    }
+  },
+  "error": {
+    "state": "none"
+  },
+  "contextKeys": {
+    "state": "value",
+    "value": []
+  },
+  "entries": [
+    {
+      "id": "step:validate customer",
+      "index": 0,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "validate customer",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:23:35.724145Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:35.728002Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": "delphia.stracke@example.com",
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 29
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 3
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:23:35.728002Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=11",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:create account",
+      "index": 1,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "create account",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:23:35.730324Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:35.730986Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": {
+            "account_id": "acct_000003",
+            "api_key": "[redacted]"
+          },
+          "redactedPaths": [
+            "/api_key"
+          ],
+          "truncated": false,
+          "bytes": 72
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 0
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:23:35.730986Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=12",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:create billing profile",
+      "index": 2,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "create billing profile",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:23:35.732219Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:35.733837Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 1
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:23:35.733837Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=13",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:reserve subdomain",
+      "index": 3,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "reserve subdomain",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:23:35.732409Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:35.74194Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 9
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:23:35.74194Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=14",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "wait:customers.3.approval",
+      "index": 4,
+      "kind": "wait",
+      "kindRaw": "wait",
+      "name": "customers.3.approval",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 0,
+      "startedAt": "2026-12-02T03:23:35.747124Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:38.779667Z"
+      },
+      "wakeAt": {
+        "state": "value",
+        "value": "2026-12-09T03:23:35.747124Z"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": {
+            "Approved": {
+              "by": "demo"
+            }
+          },
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 26
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 3032
+      },
+      "attempts": [],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=15",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:provision workspace",
+      "index": 5,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "provision workspace",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 3,
+      "startedAt": "2026-12-02T03:23:38.780832Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:23:56.826071Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": "ws-000003",
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 11
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 18045
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "failed",
+          "error": {
+            "state": "unsupported",
+            "reason": "The runtime keeps only the last failed try's error."
+          },
+          "finishedAt": {
+            "state": "unsupported",
+            "reason": "The runtime doesn't record when earlier tries ended."
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        },
+        {
+          "number": 2,
+          "outcome": "failed",
+          "error": {
+            "state": "unsupported",
+            "reason": "The runtime keeps only the last failed try's error."
+          },
+          "finishedAt": {
+            "state": "unsupported",
+            "reason": "The runtime doesn't record when earlier tries ended."
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        },
+        {
+          "number": 3,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:23:56.826071Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=17",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:build welcome pack",
+      "index": 6,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "build welcome pack",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:24:59.342542Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:25:29.346168Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": 30,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 2
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 30003
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:25:29.346168Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=20",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "sleep:cooling-off period",
+      "index": 7,
+      "kind": "sleep",
+      "kindRaw": "sleep",
+      "name": "cooling-off period",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 0,
+      "startedAt": "2026-12-02T03:25:29.349569Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:25:41.372961Z"
+      },
+      "wakeAt": {
+        "state": "value",
+        "value": "2026-12-02T03:25:39.349569Z"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "none"
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 12023
+      },
+      "attempts": [],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=21",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    },
+    {
+      "id": "step:send welcome email",
+      "index": 8,
+      "kind": "step",
+      "kindRaw": "step",
+      "name": "send welcome email",
+      "status": "completed",
+      "statusRaw": "completed",
+      "tries": 1,
+      "startedAt": "2026-12-02T03:25:41.374028Z",
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T03:25:41.374639Z"
+      },
+      "wakeAt": {
+        "state": "none"
+      },
+      "timedOut": false,
+      "output": {
+        "state": "value",
+        "value": {
+          "json": null,
+          "redactedPaths": [],
+          "truncated": false,
+          "bytes": 4
+        }
+      },
+      "error": {
+        "state": "none"
+      },
+      "durationMs": {
+        "state": "value",
+        "value": 0
+      },
+      "attempts": [
+        {
+          "number": 1,
+          "outcome": "succeeded",
+          "error": {
+            "state": "none"
+          },
+          "finishedAt": {
+            "state": "value",
+            "value": "2026-12-02T03:25:41.374639Z"
+          },
+          "retryAt": {
+            "state": "none"
+          },
+          "source": "fixture"
+        }
+      ],
+      "provenance": {
+        "source": "fixture",
+        "store": "database",
+        "connection": null,
+        "table": "workflow_steps",
+        "key": "id=23",
+        "readAt": "2026-12-02T03:32:50.286903Z"
+      }
+    }
+  ],
+  "waits": [],
+  "timeline": [
+    {
+      "seq": 0,
+      "at": "2026-12-02T03:23:32.707797Z",
+      "kind": "runCreated",
+      "entryId": null,
+      "label": "Run created",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_runs.created_at"
+    },
+    {
+      "seq": 1,
+      "at": "2026-12-02T03:23:35.724145Z",
+      "kind": "entryReached",
+      "entryId": "step:validate customer",
+      "label": "Reached validate customer",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-02T03:23:35.728002Z",
+      "kind": "entryCompleted",
+      "entryId": "step:validate customer",
+      "label": "Finished validate customer",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-02T03:23:35.730324Z",
+      "kind": "entryReached",
+      "entryId": "step:create account",
+      "label": "Reached create account",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-02T03:23:35.730986Z",
+      "kind": "entryCompleted",
+      "entryId": "step:create account",
+      "label": "Finished create account",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-02T03:23:35.732219Z",
+      "kind": "entryReached",
+      "entryId": "step:create billing profile",
+      "label": "Reached create billing profile",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 7,
+      "at": "2026-12-02T03:23:35.732409Z",
+      "kind": "entryReached",
+      "entryId": "step:reserve subdomain",
+      "label": "Reached reserve subdomain",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-02T03:23:35.733837Z",
+      "kind": "entryCompleted",
+      "entryId": "step:create billing profile",
+      "label": "Finished create billing profile",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 8,
+      "at": "2026-12-02T03:23:35.74194Z",
+      "kind": "entryCompleted",
+      "entryId": "step:reserve subdomain",
+      "label": "Finished reserve subdomain",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 9,
+      "at": "2026-12-02T03:23:35.747124Z",
+      "kind": "entryReached",
+      "entryId": "wait:customers.3.approval",
+      "label": "Reached customers.3.approval",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 10,
+      "at": "2026-12-02T03:23:38.779667Z",
+      "kind": "waitResumed",
+      "entryId": "wait:customers.3.approval",
+      "label": "Resumed customers.3.approval",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 11,
+      "at": "2026-12-02T03:23:38.780832Z",
+      "kind": "entryReached",
+      "entryId": "step:provision workspace",
+      "label": "Reached provision workspace",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 12,
+      "at": "2026-12-02T03:23:56.826071Z",
+      "kind": "entryCompleted",
+      "entryId": "step:provision workspace",
+      "label": "Finished provision workspace",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-02T03:24:59.342542Z",
+      "kind": "entryReached",
+      "entryId": "step:build welcome pack",
+      "label": "Reached build welcome pack",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 14,
+      "at": "2026-12-02T03:25:29.346168Z",
+      "kind": "entryCompleted",
+      "entryId": "step:build welcome pack",
+      "label": "Finished build welcome pack",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 15,
+      "at": "2026-12-02T03:25:29.349569Z",
+      "kind": "entryReached",
+      "entryId": "sleep:cooling-off period",
+      "label": "Reached cooling-off period",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 16,
+      "at": "2026-12-02T03:25:41.372961Z",
+      "kind": "entryCompleted",
+      "entryId": "sleep:cooling-off period",
+      "label": "Finished cooling-off period",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 17,
+      "at": "2026-12-02T03:25:41.374028Z",
+      "kind": "entryReached",
+      "entryId": "step:send welcome email",
+      "label": "Reached send welcome email",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.started_at"
+    },
+    {
+      "seq": 18,
+      "at": "2026-12-02T03:25:41.374639Z",
+      "kind": "entryCompleted",
+      "entryId": "step:send welcome email",
+      "label": "Finished send welcome email",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_steps.finished_at"
+    },
+    {
+      "seq": 19,
+      "at": "2026-12-02T03:25:41.375677Z",
+      "kind": "runCompleted",
+      "entryId": null,
+      "label": "Run finished",
+      "detail": null,
+      "source": "fixture",
+      "field": "workflow_runs.finished_at"
+    }
+  ],
+  "graph": {
+    "nodes": [
+      {
+        "id": "run:start",
+        "entryIndex": null,
+        "kind": "start",
+        "label": "Started",
+        "status": null,
+        "column": 0,
+        "lane": 0
+      },
+      {
+        "id": "step:validate customer",
+        "entryIndex": 0,
+        "kind": "step",
+        "label": "validate customer",
+        "status": "completed",
+        "column": 1,
+        "lane": 0
+      },
+      {
+        "id": "step:create account",
+        "entryIndex": 1,
+        "kind": "step",
+        "label": "create account",
+        "status": "completed",
+        "column": 2,
+        "lane": 0
+      },
+      {
+        "id": "step:create billing profile",
+        "entryIndex": 2,
+        "kind": "step",
+        "label": "create billing profile",
+        "status": "completed",
+        "column": 3,
+        "lane": 0
+      },
+      {
+        "id": "step:reserve subdomain",
+        "entryIndex": 3,
+        "kind": "step",
+        "label": "reserve subdomain",
+        "status": "completed",
+        "column": 3,
+        "lane": 1
+      },
+      {
+        "id": "wait:customers.3.approval",
+        "entryIndex": 4,
+        "kind": "wait",
+        "label": "customers.3.approval",
+        "status": "completed",
+        "column": 4,
+        "lane": 0
+      },
+      {
+        "id": "step:provision workspace",
+        "entryIndex": 5,
+        "kind": "step",
+        "label": "provision workspace",
+        "status": "completed",
+        "column": 5,
+        "lane": 0
+      },
+      {
+        "id": "step:build welcome pack",
+        "entryIndex": 6,
+        "kind": "step",
+        "label": "build welcome pack",
+        "status": "completed",
+        "column": 6,
+        "lane": 0
+      },
+      {
+        "id": "sleep:cooling-off period",
+        "entryIndex": 7,
+        "kind": "sleep",
+        "label": "cooling-off period",
+        "status": "completed",
+        "column": 7,
+        "lane": 0
+      },
+      {
+        "id": "step:send welcome email",
+        "entryIndex": 8,
+        "kind": "step",
+        "label": "send welcome email",
+        "status": "completed",
+        "column": 8,
+        "lane": 0
+      },
+      {
+        "id": "run:end",
+        "entryIndex": null,
+        "kind": "end",
+        "label": "Completed",
+        "status": null,
+        "column": 9,
+        "lane": 0
+      }
+    ],
+    "edges": [
+      {
+        "from": "run:start",
+        "to": "step:validate customer",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:validate customer",
+        "to": "step:create account",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create account",
+        "to": "step:create billing profile",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create account",
+        "to": "step:reserve subdomain",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:create billing profile",
+        "to": "wait:customers.3.approval",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:reserve subdomain",
+        "to": "wait:customers.3.approval",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "wait:customers.3.approval",
+        "to": "step:provision workspace",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:provision workspace",
+        "to": "step:build welcome pack",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:build welcome pack",
+        "to": "sleep:cooling-off period",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "sleep:cooling-off period",
+        "to": "step:send welcome email",
+        "kind": "observedSequence"
+      },
+      {
+        "from": "step:send welcome email",
+        "to": "run:end",
+        "kind": "observedSequence"
+      }
+    ],
+    "frontier": {
+      "kind": "finished",
+      "label": "Completed"
+    }
+  },
+  "evidence": [
+    {
+      "id": "fixture",
+      "label": "Fixture data",
+      "outcome": "notRun",
+      "detail": "Provisional fixture built from demo rows; not runtime evidence.",
+      "source": "fixture"
+    }
+  ]
+}

@@ -1,0 +1,602 @@
+//! The normalized records the dashboard, its MCP tools and its tests share: `spinto.v1`.
+//!
+//! Every record is built from the workflow runtime's own persisted rows. Fields that the runtime
+//! doesn't record are [`Known::Unsupported`]; fields the dashboard hides are [`Known::Redacted`];
+//! a run that hasn't reached something yet is [`Known::NotYet`]. Derived values say how they
+//! were derived. The TypeScript mirror lives in `resources/js/contracts/spinto.ts` and must change
+//! with this file.
+
+use std::collections::BTreeMap;
+
+use laravel::time::Timestamp;
+use serde::{Deserialize, Serialize};
+
+pub mod admin;
+
+/// The version of these contracts, sent with every page and MCP response.
+pub const CONTRACT_VERSION: &str = "spinto.v1";
+
+/// A value as the dashboard knows it. Absence has five distinct meanings, and they never collapse
+/// into one another or into an empty value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Known<T> {
+    /// The runtime recorded this value.
+    Value { value: T },
+    /// The runtime recorded that there is nothing here, such as the error of a step that succeeded.
+    None,
+    /// The run hasn't got this far, such as the finish time of a running run.
+    NotYet,
+    /// The runtime recorded it once, but it is gone: purged when the run finished, or pruned.
+    Unavailable { reason: String },
+    /// The runtime recorded it, and the dashboard's payload policy hides it.
+    Redacted { reason: String },
+    /// This runtime or store doesn't record it at all.
+    Unsupported { reason: String },
+    /// The dashboard can't tell, such as a raw value it doesn't recognize.
+    Unknown { reason: String },
+}
+
+impl<T> Known<T> {
+    pub fn value(value: T) -> Self {
+        Self::Value { value }
+    }
+
+    pub fn from_option(value: Option<T>, missing: Self) -> Self {
+        value.map_or(missing, Self::value)
+    }
+
+    pub fn unsupported(reason: impl Into<String>) -> Self {
+        Self::Unsupported { reason: reason.into() }
+    }
+
+    pub fn unavailable(reason: impl Into<String>) -> Self {
+        Self::Unavailable { reason: reason.into() }
+    }
+
+    pub fn redacted(reason: impl Into<String>) -> Self {
+        Self::Redacted { reason: reason.into() }
+    }
+
+    pub fn unknown(reason: impl Into<String>) -> Self {
+        Self::Unknown { reason: reason.into() }
+    }
+
+    pub fn as_value(&self) -> Option<&T> {
+        match self {
+            Self::Value { value } => Some(value),
+            _ => None,
+        }
+    }
+}
+
+/// Where a record came from, precisely enough to find the row again.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    pub source: Source,
+    /// The workflow store's name in `config.workflow`, such as `database`.
+    pub store: String,
+    /// The database connection the store reads, or `None` for the default connection.
+    pub connection: Option<String>,
+    /// The table the record was read from.
+    pub table: Option<String>,
+    /// The row's key, such as `id=01a2…` or `run_id=01a2…, kind=step, name=charge card`.
+    pub key: Option<String>,
+    /// When the dashboard read the row.
+    pub read_at: Timestamp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    /// Read from the workflow store's own tables.
+    WorkflowStore,
+    /// Returned by the runtime's public API, `laravel::workflow::find`.
+    RuntimeApi,
+    /// Computed by the dashboard from store records; the record says how.
+    Derived,
+    /// A hand-written fixture. Never acceptable as runtime evidence.
+    Fixture,
+}
+
+/// A run's status as the runtime saved it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RunStatus {
+    Pending,
+    Running,
+    Waiting,
+    Completed,
+    Failed,
+    Cancelled,
+    /// A value this version of the dashboard doesn't know; `statusRaw` holds it.
+    Unrecognized,
+}
+
+impl RunStatus {
+    pub fn from_raw(raw: &str) -> Self {
+        match raw {
+            "pending" => Self::Pending,
+            "running" => Self::Running,
+            "waiting" => Self::Waiting,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            "cancelled" => Self::Cancelled,
+            _ => Self::Unrecognized,
+        }
+    }
+
+    pub const fn has_ended(self) -> bool {
+        matches!(self, Self::Completed | Self::Failed | Self::Cancelled)
+    }
+}
+
+/// What a run is doing right now, derived from its status and its pending entry. `Waiting` in the
+/// runtime covers sleeping, waiting for a resume, and waiting to retry a step; this tells them apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Activity {
+    /// Pending and due: queued for its next advance.
+    Queued,
+    /// A worker holds the run's lease.
+    Running,
+    /// Suspended on `run.sleep`.
+    Sleeping,
+    /// Suspended on `run.wait_for` or an inbox until something resumes it.
+    AwaitingResume,
+    /// A step failed and is waiting out its backoff.
+    RetryScheduled,
+    /// Ended.
+    Finished,
+    /// Waiting, but the pending entry doesn't say why.
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryKind {
+    Step,
+    Sleep,
+    Wait,
+    Inbox,
+    Unrecognized,
+}
+
+impl EntryKind {
+    pub fn from_raw(raw: &str) -> Self {
+        match raw {
+            "step" => Self::Step,
+            "sleep" => Self::Sleep,
+            "wait" => Self::Wait,
+            "inbox" => Self::Inbox,
+            _ => Self::Unrecognized,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryStatus {
+    Pending,
+    Completed,
+    Failed,
+    Unrecognized,
+}
+
+impl EntryStatus {
+    pub fn from_raw(raw: &str) -> Self {
+        match raw {
+            "pending" => Self::Pending,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            _ => Self::Unrecognized,
+        }
+    }
+}
+
+/// A JSON value after the payload policy ran over it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RedactedJson {
+    pub json: serde_json::Value,
+    /// JSON pointers of the values the policy replaced, such as `/billing_token`.
+    pub redacted_paths: Vec<String>,
+    /// Whether the value was cut to the policy's size limit.
+    pub truncated: bool,
+    /// The stored text's size before redaction.
+    pub bytes: usize,
+}
+
+pub type Payload = Known<RedactedJson>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ErrorRecord {
+    /// The error text with secrets redacted.
+    pub message: String,
+    pub first_line: String,
+}
+
+/// A pointer to one journal entry of a run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryRef {
+    /// Stable within a run: `kind:name`, such as `step:charge card`.
+    pub id: String,
+    pub index: u32,
+    pub kind: EntryKind,
+    pub name: String,
+    pub status: EntryStatus,
+}
+
+/// One row of the runs explorer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunSummary {
+    pub id: String,
+    pub workflow: String,
+    pub status: RunStatus,
+    pub status_raw: String,
+    pub activity: Activity,
+    /// `connection:queue`, such as `database:default`.
+    pub queue: String,
+    pub created_at: Timestamp,
+    pub finished_at: Known<Timestamp>,
+    /// When the runtime will next advance the run on its own: a sleep's end, a retry, a wait's timeout.
+    pub wake_at: Known<Timestamp>,
+    /// The latest timestamp in the run or its entries. Derived.
+    pub last_activity_at: Timestamp,
+    /// Finished runs: `finished_at - created_at`. Unfinished runs: elapsed until `read_at`. Derived.
+    pub duration_ms: i64,
+    pub duration_is_final: bool,
+    /// The pending entry, or the last entry the run reached.
+    pub current_entry: Known<EntryRef>,
+    /// Tries of the current entry, when it is a step.
+    pub tries: Known<u32>,
+    pub failure: Known<ErrorRecord>,
+    pub attributes: BTreeMap<String, String>,
+    pub waiting_for: Vec<String>,
+    pub purged: bool,
+    pub provenance: Provenance,
+}
+
+/// One try of a step. The runtime keeps a step's try count and its last error only, so earlier
+/// tries' errors and times are [`Known::Unsupported`], and a try a crashed worker never reported
+/// isn't counted at all.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attempt {
+    pub number: u32,
+    pub outcome: AttemptOutcome,
+    pub error: Known<ErrorRecord>,
+    pub finished_at: Known<Timestamp>,
+    /// For the last try of a pending step: when the runtime will try again.
+    pub retry_at: Known<Timestamp>,
+    pub source: Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AttemptOutcome {
+    Succeeded,
+    /// Failed, and a later try followed.
+    Failed,
+    /// Failed, and the runtime will try again at `retry_at`.
+    FailedWillRetry,
+    /// Failed for good: out of tries or fatal.
+    FailedFinal,
+}
+
+/// One line of a run's journal: a step, a sleep, a wait, or an inbox value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Entry {
+    pub id: String,
+    pub index: u32,
+    pub kind: EntryKind,
+    pub kind_raw: String,
+    pub name: String,
+    pub status: EntryStatus,
+    pub status_raw: String,
+    pub tries: u32,
+    /// When the run first reached the entry.
+    pub started_at: Timestamp,
+    pub finished_at: Known<Timestamp>,
+    /// Scheduled, not actual: when the sleep ends, the wait times out, or the step is tried again.
+    pub wake_at: Known<Timestamp>,
+    /// A wait or inbox read that timed out instead of being resumed.
+    pub timed_out: bool,
+    pub output: Payload,
+    pub error: Known<ErrorRecord>,
+    pub duration_ms: Known<i64>,
+    pub attempts: Vec<Attempt>,
+    pub provenance: Provenance,
+}
+
+/// A token a run owns or waits on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WaitCondition {
+    pub token: String,
+    pub kind: EntryKind,
+    pub entry_id: Known<String>,
+    pub state: WaitState,
+    pub since: Known<Timestamp>,
+    /// Scheduled timeout, if the wait has one.
+    pub timeout_at: Known<Timestamp>,
+    /// When a resume delivered the value. Kept by the store only while the run owns the token.
+    pub resumed_at: Known<Timestamp>,
+    pub provenance: Provenance,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitState {
+    Waiting,
+    Resumed,
+    TimedOut,
+    /// Claimed at start, not waited on yet.
+    Claimed,
+}
+
+/// A point on the run's timeline. Ordered by `at`, then by the order the runtime recorded entries.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimelineEvent {
+    pub seq: u32,
+    pub at: Timestamp,
+    pub kind: TimelineKind,
+    pub entry_id: Option<String>,
+    pub label: String,
+    pub detail: Option<String>,
+    /// `workflowStore` when the timestamp is a stored column, `derived` otherwise.
+    pub source: Source,
+    /// The column the time came from, such as `workflow_steps.finished_at`.
+    pub field: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TimelineKind {
+    RunCreated,
+    EntryReached,
+    EntryCompleted,
+    EntryFailed,
+    RetryScheduled,
+    SleepScheduled,
+    WaitResumed,
+    WaitTimedOut,
+    RunCompleted,
+    RunFailed,
+    RunCancelled,
+    /// A scheduled time still in the future: shown, never treated as having happened.
+    Scheduled,
+}
+
+/// The execution as observed: what ran, in what order, and what overlapped. It is not the
+/// workflow's declared control flow, which the runtime doesn't expose.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionGraph {
+    pub nodes: Vec<GraphNode>,
+    pub edges: Vec<GraphEdge>,
+    pub frontier: Frontier,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphNode {
+    /// An entry ID, or `run:start` / `run:end` / `run:frontier`.
+    pub id: String,
+    pub entry_index: Option<u32>,
+    pub kind: GraphNodeKind,
+    pub label: String,
+    pub status: Option<EntryStatus>,
+    /// Column in observed order; entries that overlapped in time share a column.
+    pub column: u32,
+    /// Row within the column.
+    pub lane: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphNodeKind {
+    Start,
+    Step,
+    Sleep,
+    Wait,
+    Inbox,
+    End,
+    /// Where an unfinished run stands. What comes next is unknown, and the graph doesn't guess.
+    Frontier,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphEdge {
+    pub from: String,
+    pub to: String,
+    pub kind: GraphEdgeKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphEdgeKind {
+    /// `to` was reached after `from` finished.
+    ObservedSequence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Frontier {
+    pub kind: FrontierKind,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FrontierKind {
+    Finished,
+    Suspended,
+    Running,
+    Queued,
+}
+
+/// Checks that tie what the dashboard shows to what the runtime holds.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EvidenceCheck {
+    pub id: String,
+    pub label: String,
+    pub outcome: CheckOutcome,
+    pub detail: String,
+    pub source: Source,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CheckOutcome {
+    Pass,
+    Fail,
+    Blocked,
+    NotRun,
+}
+
+/// Everything the run detail page shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunDetail {
+    pub run: RunSummary,
+    pub input: Payload,
+    pub output: Payload,
+    pub error: Known<ErrorRecord>,
+    /// Names of the context values the run started with. Values are never shown; hidden context
+    /// values aren't even named.
+    pub context_keys: Known<Vec<String>>,
+    pub entries: Vec<Entry>,
+    pub waits: Vec<WaitCondition>,
+    pub timeline: Vec<TimelineEvent>,
+    pub graph: ExecutionGraph,
+    pub evidence: Vec<EvidenceCheck>,
+}
+
+/// One page of a list, newest first. Run IDs are time-ordered, so the cursor is the last ID shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Paginated<T> {
+    pub items: Vec<T>,
+    pub per_page: u32,
+    pub next_cursor: Option<String>,
+    pub total: Known<u64>,
+}
+
+/// The filters of the runs explorer, as they appear in its URL.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RunFilters {
+    pub status: Option<String>,
+    pub workflow: Option<String>,
+    /// A run ID prefix, or text matched against attribute values.
+    pub search: Option<String>,
+    /// `name=value`.
+    pub attribute: Option<String>,
+    /// `1h`, `24h`, `7d`, `30d` or `all`.
+    pub range: Option<String>,
+    pub cursor: Option<String>,
+    pub per_page: Option<u32>,
+}
+
+/// The overview: counts and durations over a time range. `aggregation` states exactly what each
+/// number counts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    pub range: String,
+    pub since: Known<Timestamp>,
+    /// Runs created in the range, by status.
+    pub created_by_status: BTreeMap<String, u64>,
+    /// Unfinished runs right now, regardless of range, by activity.
+    pub active_by_activity: BTreeMap<String, u64>,
+    /// Steps in the range with more than one try.
+    pub retried_steps: u64,
+    /// Durations of runs that finished in the range, in milliseconds.
+    pub durations: DurationStats,
+    pub recent_failures: Vec<RunSummary>,
+    pub recent_runs: Vec<RunSummary>,
+    pub workflows: Vec<WorkflowTotals>,
+    pub aggregation: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DurationStats {
+    pub count: u64,
+    pub p50_ms: Known<i64>,
+    pub p95_ms: Known<i64>,
+    pub max_ms: Known<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowTotals {
+    pub workflow: String,
+    pub by_status: BTreeMap<String, u64>,
+}
+
+/// A workflow name, as observed in runs and, if the host registered it with Spinto, as declared.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowDefinition {
+    pub name: String,
+    pub registered: Known<RegisteredWorkflow>,
+    pub runs: u64,
+    pub first_seen: Known<Timestamp>,
+    pub last_seen: Known<Timestamp>,
+    pub by_status: BTreeMap<String, u64>,
+    /// Step names seen in this workflow's runs, in first-reached order. Observed, not declared.
+    pub observed_entries: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RegisteredWorkflow {
+    pub rust_type: String,
+    pub queue: Option<String>,
+}
+
+/// What this runtime and store let the dashboard see and do.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub contract_version: String,
+    pub store: StoreInfo,
+    /// Listing, counting and searching runs. Needs the database store.
+    pub listing: Known<bool>,
+    pub step_outputs: Known<bool>,
+    /// `tryCountAndLastError`: what the runtime records per step.
+    pub attempt_history: String,
+    /// Runtime events the dashboard can listen for.
+    pub runtime_events: Vec<String>,
+    /// Always `true` at launch: Spinto never writes to workflow tables.
+    pub read_only: bool,
+    pub schema: SchemaCheck,
+    pub payloads: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreInfo {
+    pub name: String,
+    pub driver: String,
+    pub connection: Option<String>,
+    pub tables: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaCheck {
+    pub outcome: CheckOutcome,
+    pub missing: Vec<String>,
+    pub detail: String,
+}

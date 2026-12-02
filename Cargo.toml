@@ -1,0 +1,35 @@
+[workspace]
+members = [".", "examples/onboarding"]
+default-members = [".", "examples/onboarding"]
+resolver = "3"
+
+[package]
+name = "spinto"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+license = "MIT"
+description = "A dashboard for Laravel for Rust durable workflows: runs, steps, waits, retries and recovery, read from the runtime's own records."
+repository = "https://github.com/sifrious/spinto"
+readme = "README.md"
+keywords = ["laravel", "workflow", "dashboard", "durable", "inertia"]
+categories = ["web-programming", "development-tools"]
+include = ["src/**", "resources/views/**", "dist/**", "Cargo.toml", "README.md", "LICENSE.md"]
+
+[dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database", "inertia"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+
+[dev-dependencies]
+laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite", "database-postgres", "inertia", "minijinja"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+# Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
