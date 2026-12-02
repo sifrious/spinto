@@ -13,7 +13,10 @@ fn main() {
     println!("cargo::rerun-if-changed=dist");
 
     let dist = Path::new(env!("CARGO_MANIFEST_DIR")).join("dist");
-    let missing: Vec<&str> = ["app.js", "app.css"].into_iter().filter(|file| !dist.join(file).is_file()).collect();
+    let missing: Vec<&str> = ["app.js", "app.css"]
+        .into_iter()
+        .filter(|file| !dist.join(file).is_file())
+        .collect();
 
     if !missing.is_empty() {
         println!(
