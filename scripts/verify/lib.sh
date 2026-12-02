@@ -27,8 +27,7 @@ build_binary() {
   if [ -n "${SPINTO_VERIFY_BIN:-}" ]; then
     BIN="$SPINTO_VERIFY_BIN"
   else
-    # Build from the repository root. The example's own cargo config shares its build directory
-    # with every other checkout, so a build started inside it can pick up another checkout's code.
+    # Build from the repository root, so the binary embeds this checkout's frontend build.
     local target
     target="$(cd "$REPO_DIR" && cargo metadata --format-version 1 --no-deps | python3 -I -c 'import json,sys;print(json.load(sys.stdin)["target_directory"])')"
     BIN="$target/debug/onboarding"
