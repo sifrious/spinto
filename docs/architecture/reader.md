@@ -144,6 +144,8 @@ The timeline has one event per stored time, and each event's `field` names the c
 
 Events are ordered by time, then by journal order. A time still in the future, such as a pending retry or a wait's timeout, is a `scheduled` event and is never shown as having happened.
 
+An event a later record changed carries `earlier`: the `kind`, `label` and `detail` it had `until` that record arrived. An abandoned entry's event read as pending, with its timeout or wake time, until the run ended, and an interrupted try was a started try until an observation showed its job attempt had ended. Only the run page's replay reads `earlier`, for frames before `until`; the live view shows the event itself.
+
 <a name="waits"></a>
 ### Waits
 
@@ -151,7 +153,7 @@ There is one `WaitCondition` per wait or inbox entry, and one per token the run 
 
 A completed wait without an output timed out. A purged run lost its outputs, so then only the times can tell: a wait that ended before its timeout was resumed, and otherwise the state is `unknown`.
 
-A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume. Every entry the store still has as `pending` is `abandoned` too, in the journal, the graph and the current entry: it has no finish time and no `wakeAt`, its duration runs to the run's end, and the timeline schedules nothing for it.
+A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume. Every entry the store still has as `pending` is `abandoned` too, in the journal, the graph and the current entry: it has no finish time and no `wakeAt`, its duration runs to the run's end, and the timeline schedules nothing for it. The stored wake or timeout time it held moves to `lapsedWakeAt`, which nothing shows as upcoming; a replay of the run before its end shows it as the entry's `wakeAt`.
 
 <a name="the-execution-graph"></a>
 ### The Execution Graph

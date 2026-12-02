@@ -129,6 +129,17 @@ fn a_try_whose_job_attempt_ended_without_it_was_interrupted() {
 }
 
 #[test]
+fn an_interrupted_try_is_known_from_the_first_observation_that_its_attempt_ended() {
+    let tries = derive::tries(RUN, &killed_worker(), false);
+
+    // The killed worker's try started at 09:00:00; nothing showed its job attempt had ended until
+    // the job's second attempt started the step again.
+    assert_eq!(tries[0].state, TryState::Interrupted);
+    assert_eq!(tries[0].ended_seen_at, Some(at("2026-12-02T09:01:05")));
+    assert_eq!(tries[1].ended_seen_at, None);
+}
+
+#[test]
 fn a_started_try_is_running_until_its_attempt_ends_or_the_lease_lapses() {
     let rows = vec![in_job(
         row(

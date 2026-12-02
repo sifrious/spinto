@@ -19,10 +19,10 @@ use laravel::time::Timestamp;
 use super::redaction::{Names, PayloadPolicy};
 use super::rows::{ResumeRow, RunPayloads, RunRecord, RunRow, Scope, StepRow, WaitRow};
 use crate::contracts::{
-    Activity, Attempt, AttemptOutcome, CheckOutcome, Entry, EntryKind, EntryRef, EntryStatus,
-    ErrorRecord, EvidenceCheck, ExecutionGraph, Frontier, FrontierKind, GraphEdge, GraphEdgeKind,
-    GraphNode, GraphNodeKind, Known, Payload, Provenance, RunDetail, RunStatus, RunSummary, Source,
-    TimelineEvent, TimelineKind, WaitCondition, WaitState,
+    Activity, Attempt, AttemptOutcome, CheckOutcome, EarlierEvent, Entry, EntryKind, EntryRef,
+    EntryStatus, ErrorRecord, EvidenceCheck, ExecutionGraph, Frontier, FrontierKind, GraphEdge,
+    GraphEdgeKind, GraphNode, GraphNodeKind, Known, Payload, Provenance, RunDetail, RunStatus,
+    RunSummary, Source, TimelineEvent, TimelineKind, WaitCondition, WaitState,
 };
 
 /// What the timeline says of an entry the run left pending when it ended.
@@ -585,6 +585,7 @@ pub fn entries(
                     EntryStatus::Abandoned => Known::None,
                     _ => Known::from_option(step.wake_at, Known::None),
                 },
+                lapsed_wake_at: step.wake_at.filter(|_| status == EntryStatus::Abandoned),
                 timed_out: timed_out(step, purged) == Some(true),
                 output: entry_output(run, step, policy),
                 duration_ms: match (step.finished_at, run.finished_at) {
@@ -751,6 +752,8 @@ pub fn timeline(
     let purged = is_purged(run);
     let tables = &scope.tables;
     let mut events: Vec<Pending> = Vec::new();
+    // Abandoned entries' events, with what they said while the entry was pending.
+    let mut lapsed: Vec<(String, Option<String>)> = Vec::new();
     let mut push = |at: Timestamp,
                     order: (i64, u8),
                     kind: TimelineKind,
@@ -770,6 +773,7 @@ pub fn timeline(
                 detail,
                 source: scope.source,
                 field,
+                earlier: None,
             },
         });
     };
@@ -799,11 +803,14 @@ pub fn timeline(
 
         match step.kind.as_str() {
             "sleep" => {
+                let scheduled = step
+                    .wake_at
+                    .map(|wake_at| format!("Scheduled to wake at {wake_at}."));
                 let detail = if abandoned {
+                    lapsed.push((entry_id(&step.kind, name), scheduled));
                     Some(ABANDONED.into())
                 } else {
-                    step.wake_at
-                        .map(|wake_at| format!("Scheduled to wake at {wake_at}."))
+                    scheduled
                 };
                 push(
                     step.started_at,
@@ -857,10 +864,15 @@ pub fn timeline(
                 } else {
                     format!("Waiting for {name}")
                 };
-                let detail = match step.wake_at {
-                    _ if abandoned => ABANDONED.into(),
+                let scheduled = match step.wake_at {
                     Some(timeout) => format!("Times out at {timeout}."),
                     None => "No timeout: only a resume moves it on.".into(),
+                };
+                let detail = if abandoned {
+                    lapsed.push((entry_id(&step.kind, name), Some(scheduled)));
+                    ABANDONED.into()
+                } else {
+                    scheduled
                 };
                 push(
                     step.started_at,
@@ -1039,6 +1051,23 @@ pub fn timeline(
             Some("Scheduled; it hasn't happened yet.".into()),
             field(scope, &tables.runs, "wake_at"),
         );
+    }
+
+    // Until the run ended, an abandoned entry was pending, and its scheduled time still applied.
+    let ended_at = run.finished_at.unwrap_or(now);
+    for (id, detail) in lapsed {
+        let reached = events.iter_mut().find(|pending| {
+            pending.event.entry_id.as_deref() == Some(id.as_str())
+                && pending.event.detail.as_deref() == Some(ABANDONED)
+        });
+        if let Some(pending) = reached {
+            pending.event.earlier = Some(EarlierEvent {
+                until: ended_at,
+                kind: pending.event.kind,
+                label: pending.event.label.clone(),
+                detail,
+            });
+        }
     }
 
     events.sort_by_key(|pending| (pending.at, pending.order));

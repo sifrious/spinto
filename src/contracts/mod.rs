@@ -339,6 +339,10 @@ pub struct Entry {
     /// Scheduled, not actual: when the sleep ends, the wait times out, or the step is tried again.
     /// `None` once the entry is abandoned.
     pub wake_at: Known<Timestamp>,
+    /// An abandoned entry's stored `wake_at`, which stopped applying when its run ended. Never
+    /// shown as upcoming; a replay of the run before its end shows it as the entry's `wake_at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapsed_wake_at: Option<Timestamp>,
     /// A wait or inbox read that timed out instead of being resumed.
     pub timed_out: bool,
     /// `NotYet` while the entry is pending, and `None` once it is abandoned.
@@ -396,6 +400,23 @@ pub struct TimelineEvent {
     pub source: Source,
     /// The column the time came from, such as `workflow_steps.finished_at`.
     pub field: String,
+    /// What the event said before `earlier.until`, for a replay of the run as it stood then. The
+    /// live view shows only the event itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<EarlierEvent>,
+}
+
+/// A timeline event as the records read before a later record changed it: an interrupted try was
+/// a started try until an observation showed its job attempt had ended, and an abandoned entry
+/// was pending, with its scheduled time, until its run ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EarlierEvent {
+    /// When the later record arrived.
+    pub until: Timestamp,
+    pub kind: TimelineKind,
+    pub label: String,
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
