@@ -387,11 +387,12 @@ static PAIR_NAME: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// The value of a [`PAIR_NAME`], matched at the start of the text after its separator: a quoted
-/// string up to its real closing quote, past backslash escapes, or else one word, after a
+/// string up to its real closing quote, past backslash escapes (or, for a single-quoted value that
+/// only closes without them, such as `'C:\dir\'`, up to its next quote), or else one word, after a
 /// capitalized scheme word such as `Token` when there is one.
 static PAIR_VALUE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r#"^(?:\\"(?:\\\\\\"|\\[^"]|[^"\\])*\\"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"#,
+        r#"^(?:\\"(?:\\\\\\"|\\[^"]|[^"\\])*\\"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|'[^'\n]*'"#,
         r#"|(?:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
     ))
     .expect("valid pattern")

@@ -187,6 +187,12 @@ fn credential_looking_values_are_redacted_under_any_key() {
         ),
         (r#"password="V13aq\"V13bq""#, r#"password="[redacted]""#),
         (r"password='V14aq\'V14bq'", "password='[redacted]'"),
+        // A single-quoted value ending in a backslash still closes at its last quote.
+        (r"password='V15aq V15bq\'", "password='[redacted]'"),
+        (
+            r"secret: 'C:\V16aq\V16bq\' next=1",
+            "secret: '[redacted]' next=1",
+        ),
         // A pair is secret when its name would be a secret JSON key, quoted or JSON-escaped, and
         // a quoted value is hidden whole.
         (
