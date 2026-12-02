@@ -140,7 +140,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
             <li
                 key={item.key}
                 className={`relative rounded-lg ps-8 pe-2 pt-1.5 pb-2.5 transition-[background-color,box-shadow] duration-500 motion-reduce:transition-none ${
-                    isSelected ? 'bg-zinc-900/[0.04] ring-1 ring-zinc-900/10 dark:bg-white/[0.06] dark:ring-white/10' : ''
+                    isSelected ? 'bg-zinc-50 ring-1 ring-zinc-900/10 dark:bg-white/[0.06] dark:ring-white/10' : ''
                 } ${isChanged ? 'motion-safe:starting:opacity-0 ring-1 ring-sky-400/60' : ''}`}
                 data-entry={entry.id}
                 data-selected={isSelected || undefined}
