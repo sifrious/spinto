@@ -3,6 +3,7 @@ import '../css/app.css';
 import { FluxProvider } from '@fluxui-dev/react/inertia';
 import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType } from 'react';
+import AppShell from './layouts/AppShell';
 
 const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx', { eager: true });
 
@@ -16,6 +17,9 @@ void createInertiaApp({
 
         return page.default;
     },
+    // Every page renders inside the shell, which Inertia keeps mounted between visits.
+    layout: () => AppShell,
+    title: (title) => title || 'Spinto',
     withApp: (app) => <FluxProvider>{app}</FluxProvider>,
-    progress: { color: '#0ea5e9', showSpinner: false },
+    progress: { color: '#4f46e5', showSpinner: false, delay: 250 },
 });
