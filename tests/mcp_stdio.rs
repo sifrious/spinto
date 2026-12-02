@@ -29,12 +29,12 @@ fn a_legacy_client_initializes_lists_the_tools_and_calls_one() {
         .filter_map(|tool| tool["name"].as_str())
         .collect();
     assert_eq!(names.len(), 9);
-    assert!(names.contains(&"spinto_get_run"));
-    assert!(names.contains(&"spinto_search"));
+    assert!(names.contains(&"inspect_workflow_run"));
+    assert!(names.contains(&"search_workflows"));
 
-    let result = server.call("spinto_capabilities", json!({}));
+    let result = server.call("get_runtime_capabilities", json!({}));
     assert_eq!(structured(&result)["contractVersion"], "spinto.v1");
-    assert_eq!(structured(&result)["tool"], "spinto_capabilities");
+    assert_eq!(structured(&result)["tool"], "get_runtime_capabilities");
 
     assert!(server.close().success());
 }
@@ -62,7 +62,7 @@ fn a_current_client_discovers_and_calls_without_a_handshake() {
 
     let reply = server.request(
         "tools/call",
-        json!({ "name": "spinto_search", "arguments": { "query": "a" }, "_meta": meta }),
+        json!({ "name": "search_workflows", "arguments": { "query": "a" }, "_meta": meta }),
     );
     assert_eq!(reply["result"]["isError"], true);
     assert_eq!(
@@ -84,7 +84,7 @@ fn every_line_on_stdout_is_a_protocol_message() {
     let mut server = Stdio::start(NO_DATABASE);
     server.initialize();
     server.request("tools/list", json!({}));
-    server.call("spinto_list_workflows", json!({}));
+    server.call("list_workflow_definitions", json!({}));
 
     // `request` already parsed each line as JSON-RPC; nothing else may appear in between.
     assert!(server.transcript.len() >= 3);

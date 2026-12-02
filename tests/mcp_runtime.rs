@@ -289,7 +289,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
 
     let everything = json!(["entries", "timeline", "graph", "payloads"]);
     let result = stdio.call(
-        "spinto_get_run",
+        "inspect_workflow_run",
         json!({ "run_id": approved, "include": everything }),
     );
     assert_eq!(result["isError"], false);
@@ -302,7 +302,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(
         normalized(got),
         normalized(serde_json::to_value(&expected_approved).expect("serializes")),
-        "spinto_get_run differs from Reader::run"
+        "inspect_workflow_run differs from Reader::run"
     );
 
     // The runtime agrees on the facts the tools report.
@@ -319,7 +319,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(provision["tries"], 2);
 
     let result = stdio.call(
-        "spinto_get_entry",
+        "inspect_workflow_step",
         json!({ "run_id": approved, "entry_id": "step:provision workspace" }),
     );
     assert_eq!(result["isError"], false);
@@ -337,14 +337,14 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert!(text(&result).contains("Earlier tries' errors and times aren't recorded"));
 
     let result = stdio.call(
-        "spinto_get_entry",
+        "inspect_workflow_step",
         json!({ "run_id": approved, "entry_id": "step:no such step" }),
     );
     assert_eq!(result["isError"], true);
     assert_eq!(structured(&result)["error"]["kind"], "notFound");
 
     // The default answer leaves payloads, the timeline and the graph out, and says so.
-    let result = stdio.call("spinto_get_run", json!({ "run_id": rejected }));
+    let result = stdio.call("inspect_workflow_run", json!({ "run_id": rejected }));
     let got = &structured(&result)["result"];
     assert_eq!(
         got["omitted"],
@@ -357,14 +357,14 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     );
 
     let result = stdio.call(
-        "spinto_get_run",
+        "inspect_workflow_run",
         json!({ "run_id": "01000000-0000-7000-8000-000000000000" }),
     );
     assert_eq!(result["isError"], true);
     assert_eq!(structured(&result)["error"]["kind"], "notFound");
 
     // Lists: the waiting run is on the Waiting page with its token; filters reach the reader.
-    let result = stdio.call("spinto_list_waiting", json!({ "limit": 100 }));
+    let result = stdio.call("list_waiting_workflows", json!({ "limit": 100 }));
     let items = structured(&result)["result"]["page"]["items"].clone();
     let listed = items
         .as_array()
@@ -376,7 +376,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     );
 
     let result = stdio.call(
-        "spinto_list_runs",
+        "list_workflow_runs",
         json!({ "attribute": format!("customer={approved_customer}"), "range": "all" }),
     );
     let ids: Vec<&str> = structured(&result)["result"]["page"]["items"]
@@ -388,30 +388,30 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(ids, [approved.as_str()]);
 
     // The reader's own refusals arrive as tool errors with a kind.
-    let result = stdio.call("spinto_list_runs", json!({ "attribute": "customer" }));
+    let result = stdio.call("list_workflow_runs", json!({ "attribute": "customer" }));
     assert_eq!(result["isError"], true);
     assert_eq!(structured(&result)["error"]["kind"], "invalidArgument");
 
-    let result = stdio.call("spinto_list_failures", json!({}));
+    let result = stdio.call("list_workflow_failures", json!({}));
     let failures = &structured(&result)["result"]["page"];
     assert_eq!(
         failures["items"].as_array().map(Vec::len),
         Some(expected_failures.items.len())
     );
 
-    let result = stdio.call("spinto_list_workflows", json!({}));
+    let result = stdio.call("list_workflow_definitions", json!({}));
     assert!(text(&result).contains("customers.onboard"));
 
-    let result = stdio.call("spinto_overview", json!({ "range": "all" }));
+    let result = stdio.call("get_workflow_overview", json!({ "range": "all" }));
     assert_eq!(result["isError"], false);
 
-    let result = stdio.call("spinto_capabilities", json!({}));
+    let result = stdio.call("get_runtime_capabilities", json!({}));
     assert_eq!(result["isError"], false);
     assert_eq!(structured(&result)["result"]["readOnly"], true);
 
     // Search finds the retried step's run by entry name, and the runs by attribute value.
     let result = stdio.call(
-        "spinto_search",
+        "search_workflows",
         json!({ "query": "provision workspace", "limit": 50 }),
     );
     assert!(
@@ -425,7 +425,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     );
 
     // Searching for a secret finds nothing: payloads are never searched.
-    let result = stdio.call("spinto_search", json!({ "query": "tok_live_demo" }));
+    let result = stdio.call("search_workflows", json!({ "query": "tok_live_demo" }));
     assert_eq!(structured(&result)["result"]["matches"], json!([]));
 
     // The resource is the same record.
@@ -464,7 +464,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
 
     let call = tool_call(
         1,
-        "spinto_get_run",
+        "inspect_workflow_run",
         json!({ "run_id": approved, "include": everything }),
     );
     let (status, body) = post(port, None, &call);
@@ -486,18 +486,18 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
 
     let mut bodies = vec![body];
     for (id, name, arguments) in [
-        (2, "spinto_list_runs", json!({ "limit": 100 })),
-        (3, "spinto_list_waiting", json!({})),
-        (4, "spinto_overview", json!({ "range": "all" })),
-        (5, "spinto_search", json!({ "query": "customers" })),
+        (2, "list_workflow_runs", json!({ "limit": 100 })),
+        (3, "list_waiting_workflows", json!({})),
+        (4, "get_workflow_overview", json!({ "range": "all" })),
+        (5, "search_workflows", json!({ "query": "customers" })),
         (
             6,
-            "spinto_get_entry",
+            "inspect_workflow_step",
             json!({ "run_id": approved, "entry_id": "step:create account" }),
         ),
         (
             7,
-            "spinto_get_run",
+            "inspect_workflow_run",
             json!({ "run_id": rejected, "include": everything }),
         ),
     ] {

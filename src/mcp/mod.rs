@@ -17,6 +17,8 @@ mod search;
 mod server;
 #[cfg(feature = "mcp")]
 mod text;
+#[cfg(feature = "mcp")]
+mod tools;
 
 #[cfg(feature = "mcp")]
 pub use self::command::serve_stdio;

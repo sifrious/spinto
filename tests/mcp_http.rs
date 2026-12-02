@@ -97,7 +97,7 @@ async fn a_request_without_the_bearer_token_is_refused_before_anything_is_read()
     let missing = post(&app, &body, &headers, None).await;
     missing.assert_status(401);
     assert_eq!(missing.header("www-authenticate"), Some("Bearer"));
-    assert!(!missing.text().contains("spinto_list_runs"));
+    assert!(!missing.text().contains("list_workflow_runs"));
 
     post(&app, &body, &headers, Some("not-the-token"))
         .await
@@ -137,19 +137,25 @@ async fn the_right_token_lists_the_read_only_tools() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
+    let mut sorted = names.clone();
+    sorted.sort_unstable();
     assert_eq!(
-        names,
+        sorted,
         [
-            "spinto_capabilities",
-            "spinto_get_entry",
-            "spinto_get_run",
-            "spinto_list_failures",
-            "spinto_list_runs",
-            "spinto_list_waiting",
-            "spinto_list_workflows",
-            "spinto_overview",
-            "spinto_search",
+            "get_runtime_capabilities",
+            "get_workflow_overview",
+            "inspect_workflow_run",
+            "inspect_workflow_step",
+            "list_waiting_workflows",
+            "list_workflow_definitions",
+            "list_workflow_failures",
+            "list_workflow_runs",
+            "search_workflows",
         ]
+    );
+    assert!(
+        names.iter().all(|name| !name.starts_with("spinto_")),
+        "clients namespace tools by server name"
     );
 
     for tool in tools {
@@ -177,13 +183,13 @@ async fn tool_descriptions_say_what_the_runtime_does_not_record() {
             .to_owned()
     };
 
-    assert!(description("spinto_get_run").contains("running right now has no journal row"));
-    assert!(description("spinto_get_run").contains("not a history of attempts"));
+    assert!(description("inspect_workflow_run").contains("running right now has no journal row"));
+    assert!(description("inspect_workflow_run").contains("not a history of attempts"));
     assert!(
-        description("spinto_get_entry")
+        description("inspect_workflow_step")
             .contains("earlier tries' errors and times aren't available")
     );
-    assert!(description("spinto_list_runs").contains("killed worker isn't counted"));
+    assert!(description("list_workflow_runs").contains("killed worker isn't counted"));
 }
 
 #[laravel::test]
@@ -246,7 +252,7 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
     let (body, headers) = modern(
         3,
         "tools/call",
-        json!({ "name": "spinto_list_runs", "arguments": {} }),
+        json!({ "name": "list_workflow_runs", "arguments": {} }),
     );
     let reply = post(&app, &body, &headers, Some(TOKEN)).await.json();
 
@@ -258,7 +264,7 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
     );
     assert_eq!(
         reply["result"]["structuredContent"]["tool"],
-        "spinto_list_runs"
+        "list_workflow_runs"
     );
     assert_eq!(reply["result"]["isError"], true);
 
@@ -268,7 +274,7 @@ async fn a_tool_call_answers_with_the_contract_version_even_when_the_store_canno
     assert!(
         error["message"]
             .as_str()
-            .is_some_and(|message| message.contains("spinto_get_run"))
+            .is_some_and(|message| message.contains("inspect_workflow_run"))
     );
 }
 
@@ -279,7 +285,7 @@ async fn unknown_tools_and_unknown_arguments_are_refused() {
     let (body, headers) = modern(
         4,
         "tools/call",
-        json!({ "name": "spinto_retry_run", "arguments": {} }),
+        json!({ "name": "retry_workflow_run", "arguments": {} }),
     );
     let reply = post(&app, &body, &headers, Some(TOKEN)).await.json();
     assert_eq!(reply["error"]["code"], -32602);
@@ -287,7 +293,7 @@ async fn unknown_tools_and_unknown_arguments_are_refused() {
     let (body, headers) = modern(
         5,
         "tools/call",
-        json!({ "name": "spinto_get_run", "arguments": { "run_id": "x", "cancel": true } }),
+        json!({ "name": "inspect_workflow_run", "arguments": { "run_id": "x", "cancel": true } }),
     );
     let reply = post(&app, &body, &headers, Some(TOKEN)).await.json();
     assert_eq!(reply["result"]["isError"], true);

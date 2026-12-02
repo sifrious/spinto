@@ -1,4 +1,4 @@
-//! `spinto_search`: a bounded keyword search over what the reader already returns. It matches only
+//! `search_workflows`: a bounded keyword search over what the reader already returns. It matches only
 //! records that passed the payload policy, never raw rows, so it can't find a redacted value.
 
 use std::collections::HashSet;

@@ -8,7 +8,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use super::search::SearchOutcome;
-use super::server::Include;
+use super::tools::Include;
 use crate::contracts::{
     Capabilities, Entry, ErrorRecord, Known, Overview, Paginated, Payload, RunDetail, RunSummary,
     WorkflowDefinition,

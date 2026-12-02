@@ -9,6 +9,7 @@
 - [Resources](#resources)
 - [What the records don't hold](#what-the-records-dont-hold)
 - [Security](#security)
+- [Using Spinto alongside the Laravel Cloud MCP server](#using-spinto-alongside-the-laravel-cloud-mcp-server)
 - [Configuration](#configuration)
 - [Protocol and implementation](#protocol-and-implementation)
 - [The `mcp` feature](#the-mcp-feature)
@@ -105,7 +106,7 @@ The [MCP Inspector](https://github.com/modelcontextprotocol/inspector) is the qu
 ```shell
 cd /path/to/your-app
 npx @modelcontextprotocol/inspector --cli target/debug/your-app spinto:mcp \
-    --method tools/call --tool-name spinto_list_waiting
+    --method tools/call --tool-name list_waiting_workflows
 
 npx @modelcontextprotocol/inspector --cli https://your-app.example.com/spinto/mcp \
     --header "Authorization: Bearer $SPINTO_MCP_TOKEN" --method tools/list
@@ -113,6 +114,20 @@ npx @modelcontextprotocol/inspector --cli https://your-app.example.com/spinto/mc
 
 <a name="tools"></a>
 ## Tools
+
+| Tool | Reads |
+| --- | --- |
+| [`get_runtime_capabilities`](#get-runtime-capabilities) | What this installation can read, and the store's schema check. |
+| [`get_workflow_overview`](#get-workflow-overview) | Counts and durations over a time range. |
+| [`list_workflow_runs`](#list-workflow-runs) | Runs, newest first, with the dashboard's filters. |
+| [`list_workflow_failures`](#list-workflow-failures) | Failed runs and the step each stopped at. |
+| [`list_waiting_workflows`](#list-waiting-workflows) | Runs that are sleeping, waiting for a resume, or waiting out a retry. |
+| [`list_workflow_definitions`](#list-workflow-definitions) | The workflows seen in the store and the steps their runs reached. |
+| [`inspect_workflow_run`](#inspect-workflow-run) | One run: its journal, waits, error, and optionally payloads, timeline and graph. |
+| [`inspect_workflow_step`](#inspect-workflow-step) | One step, sleep, wait or inbox value of a run. |
+| [`search_workflows`](#search-workflows) | Run IDs, workflow names, attribute values, wait tokens, step names and errors. |
+
+Tool names have no `spinto_` prefix, because clients already namespace tools by the server's name, such as `mcp__spinto__inspect_workflow_run` in Claude Code.
 
 Every tool returns two things:
 
@@ -124,7 +139,7 @@ Every tool returns two things:
 ```json
 {
     "contractVersion": "spinto.v1",
-    "tool": "spinto_get_run",
+    "tool": "inspect_workflow_run",
     "provenance": {
         "source": "workflowStore",
         "store": "database",
@@ -143,7 +158,7 @@ When a tool can't answer, the result has `isError: true` and an `error` with a `
 | --- | --- |
 | `invalidArgument` | An argument is out of range, such as a one-character search or an attribute filter without `=`. |
 | `notFound` | No run has that ID, or the run has no such entry. |
-| `unsupported` | The default store isn't the database store, so runs can't be listed, counted or searched. `spinto_get_run` and `spinto_get_entry` still read one run through the runtime. |
+| `unsupported` | The default store isn't the database store, so runs can't be listed, counted or searched. `inspect_workflow_run` and `inspect_workflow_step` still read one run through the runtime. |
 | `storeMissing` | `WORKFLOW_STORE` names a store `config.workflow` doesn't define. |
 | `schemaMismatch` | The workflow tables lack columns Spinto reads. The message lists them. |
 | `storeError` | Anything else, such as a lost database connection. The details stay in the application's log. |
@@ -152,8 +167,8 @@ An unknown tool or an argument a tool doesn't take is a protocol error (`-32602`
 
 Every example below is real output from the onboarding example application, read through the MCP Inspector.
 
-<a name="tool-spinto-capabilities"></a>
-### `spinto_capabilities`
+<a name="get-runtime-capabilities"></a>
+### `get_runtime_capabilities`
 
 What this installation can read: the store and its tables, whether runs can be listed, the attempt-history model, the payload policy, and a check that the tables have every column Spinto reads. Call it first when another tool's answer looks incomplete.
 
@@ -166,8 +181,8 @@ Payload policy: redacted. Read-only: true.
 Schema check: pass. Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3).
 ```
 
-<a name="tool-spinto-overview"></a>
-### `spinto_overview`
+<a name="get-workflow-overview"></a>
+### `get_workflow_overview`
 
 Counts and durations for runs created in a `range`: `1h`, `24h` (the default), `7d`, `30d` or `all`. It includes the unfinished runs and what each is doing right now, steps with more than one try, p50/p95/max durations of finished runs, recent failures and a breakdown by workflow.
 
@@ -180,8 +195,8 @@ By workflow:
 - customers.onboard: completed 6, waiting 3
 ```
 
-<a name="tool-spinto-list-runs"></a>
-### `spinto_list_runs`
+<a name="list-workflow-runs"></a>
+### `list_workflow_runs`
 
 Runs newest first, with the dashboard's filters. Every argument is optional:
 
@@ -203,10 +218,10 @@ Runs: 3 of 9 shown, newest first.
 More runs: pass cursor `01a234ea-2fec-7250-beb7-47d5acc45161`.
 ```
 
-<a name="tool-spinto-list-failures"></a>
-### `spinto_list_failures`
+<a name="list-workflow-failures"></a>
+### `list_workflow_failures`
 
-The Failures page: failed runs with each run's redacted error and the entry it stopped at. It takes the same arguments as `spinto_list_runs` except `status`. A step that failed and will be tried again belongs to a run that is still waiting, so it appears in `spinto_list_waiting` with the activity `retryScheduled`.
+The Failures page: failed runs with each run's redacted error and the entry it stopped at. It takes the same arguments as `list_workflow_runs` except `status`. A step that failed and will be tried again belongs to a run that is still waiting, so it appears in `list_waiting_workflows` with the activity `retryScheduled`.
 
 The onboarding example's provisioning step always succeeds on its last try, and a rejected customer completes the run, so its Failures page is empty:
 
@@ -215,10 +230,10 @@ Failed runs: 0 of 0 shown, newest first.
 No more runs.
 ```
 
-<a name="tool-spinto-list-waiting"></a>
-### `spinto_list_waiting`
+<a name="list-waiting-workflows"></a>
+### `list_waiting_workflows`
 
-The Waiting page: runs that are sleeping, waiting for a resume (with the tokens they wait for), or waiting out a retry backoff. Same arguments as `spinto_list_failures`. Spinto can't resume a run. Your application does that with `laravel::workflow::resume`.
+The Waiting page: runs that are sleeping, waiting for a resume (with the tokens they wait for), or waiting out a retry backoff. Same arguments as `list_workflow_failures`. Spinto can't resume a run. Your application does that with `laravel::workflow::resume`.
 
 ```text
 Waiting runs: 3 of 3 shown, newest first.
@@ -228,8 +243,8 @@ Waiting runs: 3 of 3 shown, newest first.
 No more runs.
 ```
 
-<a name="tool-spinto-list-workflows"></a>
-### `spinto_list_workflows`
+<a name="list-workflow-definitions"></a>
+### `list_workflow_definitions`
 
 The workflow names in the store, with run counts by status and the entries their runs reached, in the order runs first reached them. These are observed entries, not the workflow's declared steps: a branch no run has taken isn't listed.
 
@@ -238,8 +253,8 @@ The workflow names in the store, with run counts by status and the entries their
 - customers.onboard: 9 runs (completed 6, waiting 3), last seen 2026-12-02T04:01:32Z. Observed entries: validate customer → create account → create billing profile → reserve subdomain → provision workspace → notify rejection → build welcome pack → cooling-off period → send welcome email.
 ```
 
-<a name="tool-spinto-get-run"></a>
-### `spinto_get_run`
+<a name="inspect-workflow-run"></a>
+### `inspect_workflow_run`
 
 One run as the run page shows it: the summary, error, names of logged context values (never their values), waits, evidence checks, and the journal. `include` chooses what else to add:
 
@@ -294,8 +309,8 @@ Payloads (values in the structured result): input shown with /billing_token reda
 }
 ```
 
-<a name="tool-spinto-get-entry"></a>
-### `spinto_get_entry`
+<a name="inspect-workflow-step"></a>
+### `inspect_workflow_step`
 
 One journal entry, by its ID (`kind:name`, such as `step:provision workspace`) or its index, with its last error, the wait it belongs to and its timeline events.
 
@@ -305,8 +320,8 @@ First reached 2026-12-02T04:01:38Z, finished 2026-12-02T04:01:44Z.
 Tries recorded: 2. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.
 ```
 
-<a name="tool-spinto-search"></a>
-### `spinto_search`
+<a name="search-workflows"></a>
+### `search_workflows`
 
 Case-insensitive keyword search across run IDs (by prefix), workflow names, attribute values, wait tokens, journal entry names and redacted error text. `query` is 2 to 200 characters, and `limit` is 1 to 50 matches (20 by default).
 
@@ -332,7 +347,7 @@ Search reads a bounded amount, and `result.scanned` says how much:
 <a name="resources"></a>
 ## Resources
 
-Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` lists the 20 newest. Reading one returns the same envelope as `spinto_get_run` with every part included, as `application/json`. Clients that attach resources to a conversation can use them in place of the tool.
+Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` lists the 20 newest. Reading one returns the same envelope as `inspect_workflow_run` with every part included, as `application/json`. Clients that attach resources to a conversation can use them in place of the tool.
 
 <a name="what-the-records-dont-hold"></a>
 ## What the records don't hold
@@ -352,6 +367,8 @@ The workflow runtime writes a journal row when a try ends. Spinto reports only w
 
 **Payloads.** Tool results go through the same payload policy as the dashboard: `SPINTO_PAYLOADS`, `SPINTO_REDACT_KEYS` and `SPINTO_PAYLOAD_LIMIT`. Hidden context values are never returned, and the text part of a result never contains a payload value. When the reader fails for a reason it doesn't put in words for a page, such as a database driver error, the agent gets `storeError` and the error goes to the application's log.
 
+**Run data is untrusted text.** Error messages, attribute values, wait tokens and payloads come from your application and its users. A string in a run can contain words written to steer an agent. Spinto returns those strings as data and redacts them by policy, but it doesn't filter what they say.
+
 **stdio.** `spinto:mcp` reads the store with the application's own database credentials and needs no token. Whoever can start the command can already read `.env`. Use it on your own machine, or on a server where you have a shell.
 
 **HTTP.** The endpoint exists only when `SPINTO_MCP_TOKEN` is set. Without the token, `{SPINTO_PATH}/mcp` is a 404. With it:
@@ -368,6 +385,25 @@ HTTP/1.1 401 Unauthorized
 www-authenticate: Bearer
 {"error":"unauthorized","message":"Send the token in SPINTO_MCP_TOKEN as `Authorization: Bearer <token>`."}
 ```
+
+<a name="using-spinto-alongside-the-laravel-cloud-mcp-server"></a>
+## Using Spinto alongside the Laravel Cloud MCP server
+
+The [Laravel Cloud MCP server](https://laravel.com/cloud/docs/mcp-server) manages the infrastructure your application runs on: deployments and their build logs, environment logs and metrics, queues, compute and scaling. Spinto shows the application's view: which workflow run failed, at which step, after how many tries, with what error, and when. With both connected, an agent can work out whether a failure came from the application or from what it runs on.
+
+```shell
+claude mcp add --transport http laravel-cloud https://cloud.laravel.com/mcp
+claude mcp add --transport http spinto https://your-app.example.com/spinto/mcp \
+    --header "Authorization: Bearer $SPINTO_MCP_TOKEN"
+```
+
+An investigation usually goes in three steps:
+
+1. **Inspect the failed run in Spinto.** `list_workflow_failures` finds the run. `inspect_workflow_run` shows the step it stopped at and its last error, and `inspect_workflow_step` gives that step's try count and when it was first reached and when it finished.
+2. **Take those times to Cloud.** Ask the Cloud MCP server for the environment's logs and metrics around the step's finish time, and for the deployments near it. A deployment that landed between two tries, a worker that was restarted, or a database that stopped answering shows up in Cloud's logs, metrics and deployment history, not in the workflow's records.
+3. **Decide where the cause is.** An error raised by your own code, such as a validation failure or an outside API answering `422`, that repeats across deployments points at the application. A refused connection, a timeout, a process that was killed, or failures that started with a deployment point at the infrastructure or the release.
+
+Spinto never changes a run. Cloud's tools can, and the access level you grant Cloud when you authorize it decides whether your agent may deploy, scale or touch queues. **Read only** access is enough to investigate.
 
 <a name="configuration"></a>
 ## Configuration
