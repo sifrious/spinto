@@ -43,6 +43,9 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
             return { segments, caption: `Try ${entry.tries + 1} scheduled ${scheduledPhrase(wake, now)}` };
         }
 
+        // Only a replay has this: a try had failed, and the next hadn't started at a time nobody recorded.
+        if (entry.wakeAt.state === 'unknown') return { segments, caption: `Try ${entry.tries + 1} hasn’t started; when it’s due isn’t recorded` };
+
         return { segments, caption: `${elapsed} so far` };
     }
 

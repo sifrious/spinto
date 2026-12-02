@@ -865,6 +865,13 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
         assert_eq!(wait.status_raw, "pending", "{status}");
         assert_eq!(wait.finished_at, Known::None, "{status}");
         assert_eq!(wait.wake_at, Known::None, "{status}");
+        // The stored timeout stopped applying, but a replay of the run before its end still shows it.
+        assert_eq!(
+            wait.lapsed_wake_at,
+            steps.last().unwrap().wake_at,
+            "{status}"
+        );
+        assert!(wait.lapsed_wake_at.is_some(), "{status}");
         // Its output will never come, so it is none rather than not yet.
         assert_eq!(wait.output, Known::None, "{status}");
         assert_eq!(
@@ -908,6 +915,20 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
                 |detail| detail.starts_with("Abandoned") && !detail.contains("Times out")
             ),
             "{status}: {reached:?}"
+        );
+        // Until the run ended, the event read as a wait with its timeout.
+        let earlier = reached
+            .earlier
+            .as_ref()
+            .expect("the wait read as pending earlier");
+        assert_eq!(earlier.until, run.finished_at.unwrap(), "{status}");
+        assert_eq!(earlier.kind, TimelineKind::EntryReached, "{status}");
+        assert!(
+            earlier
+                .detail
+                .as_deref()
+                .is_some_and(|detail| detail.starts_with("Times out at")),
+            "{status}: {earlier:?}"
         );
     }
 

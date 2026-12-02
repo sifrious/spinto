@@ -140,7 +140,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
             <li
                 key={item.key}
                 className={`relative rounded-lg ps-8 pe-2 pt-1.5 pb-2.5 transition-[background-color,box-shadow] duration-500 motion-reduce:transition-none ${
-                    isSelected ? 'bg-zinc-900/[0.04] ring-1 ring-zinc-900/10 dark:bg-white/[0.06] dark:ring-white/10' : ''
+                    isSelected ? 'bg-zinc-50 ring-1 ring-zinc-900/10 dark:bg-white/[0.06] dark:ring-white/10' : ''
                 } ${isChanged ? 'motion-safe:starting:opacity-0 ring-1 ring-sky-400/60' : ''}`}
                 data-entry={entry.id}
                 data-selected={isSelected || undefined}
@@ -159,7 +159,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     onClick={() => onSelect(entry.id)}
                     onFocus={() => setFocused(entry.id)}
                     onKeyDown={onKeyDown}
-                    className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-zinc-900/[0.03] dark:hover:bg-white/5"
+                    className={`-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left ${isSelected ? '' : 'hover:bg-zinc-900/[0.03] dark:hover:bg-white/5'}`}
                 >
                     <KindIcon kind={entry.kind} className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
                     <span className="min-w-0 truncate text-sm font-medium text-zinc-900 dark:text-white">{entry.name}</span>

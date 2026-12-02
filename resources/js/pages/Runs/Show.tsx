@@ -1,7 +1,7 @@
 import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
+import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, PlayCircleIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
 import { Head, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AttemptTree, RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type Outcome, type ReadError } from '../../components/admin';
 import { ExportControl } from '../../components/export/ExportControl';
@@ -13,9 +13,11 @@ import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
 import { attemptTreeImage, graphImage, timelineImage } from '../../components/visualization/export/images';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
+import { AsRead, ReplayControls } from '../../components/workflows/ReplayControls';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
+import { runAt, replaySpan } from '../../components/workflows/replay';
 import { hasEnded } from '../../components/workflows/status';
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
 import { useLiveRun, type LiveRun } from '../../hooks/useLiveRun';
@@ -36,6 +38,9 @@ export interface RunsShowProps {
     attempts?: Outcome<AttemptTree | null>;
     pollMs: number;
 }
+
+// A replay draws no change flashes: every moment it moves to is already recorded.
+const unchanged: ReadonlySet<string> = new Set();
 
 export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, attempts, pollMs }: RunsShowProps) {
     const shared = usePage<SharedProps>().props;
@@ -99,7 +104,11 @@ function RunPage({
     const unfinished = !hasEnded(fresh.run.status);
     const now = useNow();
     const [view, setView] = useState<'graph' | 'list'>('graph');
-    const runTone = toneFor(detail.run.status);
+    // The moment a replay shows, or `null` for the run as read. The graph and timeline draw the run as it stood then.
+    const [replayAt, setReplayAt] = useState<number | null>(null);
+    const replayed = useMemo(() => (replayAt === null ? null : runAt(detail, replayAt)), [detail, replayAt]);
+    const drawn = replayed ?? detail;
+    const runTone = toneFor(drawn.run.status);
 
     // Escape clears the selection from anywhere on the page, as it does inside the graph and timeline.
     useEffect(() => {
@@ -125,6 +134,7 @@ function RunPage({
                 runsHref={runsHref}
                 connection={
                     <div className="flex flex-wrap items-center gap-3">
+                        {replayed && <AsRead />}
                         <ExportControl kind="run" runId={detail.run.id} noun="this run" />
                         <RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />
                     </div>
@@ -155,6 +165,15 @@ function RunPage({
                             </div>
                             <div className="flex items-center gap-3">
                                 <ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} down={() => graphImage(detail, 'down')} />
+                                <Button
+                                    size="xs"
+                                    variant={replayed ? 'filled' : 'ghost'}
+                                    icon={PlayCircleIcon}
+                                    aria-pressed={replayed !== null}
+                                    onClick={() => setReplayAt(replayed ? null : replaySpan(detail).start)}
+                                >
+                                    Replay
+                                </Button>
                                 <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
                                     <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
                                         Graph
@@ -165,18 +184,19 @@ function RunPage({
                                 </div>
                             </div>
                         </div>
+                        {replayAt !== null && <ReplayControls detail={detail} at={replayAt} onMove={setReplayAt} reducedMotion={reducedMotion} />}
                         {view === 'graph' ? (
                             <WorkflowGraph
-                                graph={detail.graph}
-                                entries={detail.entries}
+                                graph={drawn.graph}
+                                entries={drawn.entries}
                                 runTone={runTone}
                                 selected={selected}
-                                changed={live.transitions.entries}
+                                changed={replayed ? unchanged : live.transitions.entries}
                                 onSelect={select}
                                 reducedMotion={reducedMotion}
                             />
                         ) : (
-                            <GraphList graph={detail.graph} entries={detail.entries} selected={selected} onSelect={select} />
+                            <GraphList graph={drawn.graph} entries={drawn.entries} selected={selected} onSelect={select} />
                         )}
                     </section>
 
@@ -187,12 +207,18 @@ function RunPage({
                                     Timeline
                                 </Heading>
                                 <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
-                                    Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
+                                    {replayed
+                                        ? 'Every time the store recorded up to the replayed moment, oldest first.'
+                                        : "Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened."}
                                 </Text>
                             </div>
                             <ImageMenu what="timeline" label="timeline" image={() => timelineImage(fresh, Date.now())} />
                         </div>
-                        <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
+                        {replayed ? (
+                            <ExecutionTimeline detail={replayed} selected={selected} changed={unchanged} onSelect={select} now={Date.parse(replayed.run.provenance.readAt)} />
+                        ) : (
+                            <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
+                        )}
                     </section>
 
                     {attempts && (
@@ -206,6 +232,11 @@ function RunPage({
                                         The queue jobs that advanced this run, as Spinto’s observer saw them: each attempt, the advance it ran, and the step tries
                                         inside it. Select a step try to inspect its entry, or a job to see its history.
                                     </Text>
+                                    {replayed && (
+                                        <div className="mt-2">
+                                            <AsRead />
+                                        </div>
+                                    )}
                                 </div>
                                 {attempts.state === 'ok' && attempts.value && (
                                     <ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(attempts.value!, fresh.run)} />
@@ -232,6 +263,7 @@ function RunPage({
                             <Heading id="run-details-heading" size="lg" level={2}>
                                 Run details
                             </Heading>
+                            {replayed && <AsRead />}
                             <RunInspector detail={fresh} now={now} />
                         </section>
                     )}
@@ -240,6 +272,11 @@ function RunPage({
                 {wide && (
                     <aside aria-label="Inspector" className="min-w-0">
                         <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
+                            {replayed && (
+                                <div className="mb-3">
+                                    <AsRead />
+                                </div>
+                            )}
                             <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} />
                         </div>
                     </aside>
@@ -258,6 +295,7 @@ function RunPage({
                 >
                     {selected !== null && (
                         <div className="space-y-6 pt-2">
+                            {replayed && <AsRead />}
                             <InspectorHeading detail={fresh} selected={selected} />
                             <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} bare />
                         </div>

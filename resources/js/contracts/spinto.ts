@@ -99,6 +99,8 @@ export interface Attempt {
     number: number;
     outcome: AttemptOutcome;
     error: Known<ErrorRecord>;
+    /** When Spinto's observer saw the try start; absent when it didn't. */
+    startedAt?: Timestamp;
     finishedAt: Known<Timestamp>;
     retryAt: Known<Timestamp>;
     source: Source;
@@ -116,6 +118,8 @@ export interface Entry {
     startedAt: Timestamp;
     finishedAt: Known<Timestamp>;
     wakeAt: Known<Timestamp>;
+    /** An abandoned entry's stored wake or timeout time, which stopped applying when its run ended. Never shown as upcoming. */
+    lapsedWakeAt?: Timestamp;
     timedOut: boolean;
     output: Payload;
     error: Known<ErrorRecord>;
@@ -166,6 +170,19 @@ export interface TimelineEvent {
     detail: string | null;
     source: Source;
     field: string;
+    /** What the event said before `earlier.until`, for a replay of the run as it stood then. The live view shows only the event. */
+    earlier?: EarlierEvent;
+}
+
+/**
+ * A timeline event as the records read before a later record changed it: an interrupted try was a started try until an
+ * observation showed its job attempt had ended, and an abandoned entry was pending until its run ended.
+ */
+export interface EarlierEvent {
+    until: Timestamp;
+    kind: TimelineKind;
+    label: string;
+    detail: string | null;
 }
 
 export type GraphNodeKind = 'start' | 'step' | 'sleep' | 'wait' | 'inbox' | 'end' | 'frontier';

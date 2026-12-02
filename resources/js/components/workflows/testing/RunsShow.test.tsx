@@ -275,6 +275,89 @@ describe('selecting an entry', () => {
     });
 });
 
+describe('replaying a run (SPEC R90)', () => {
+    const replay = () => fireEvent.click(screen.getByRole('button', { name: 'Replay' }));
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Next recorded moment' }));
+    const timelineEntries = () => [...document.querySelectorAll<HTMLElement>('[data-timeline] [data-entry]')].map((entry) => entry.dataset.entry);
+
+    it('draws the graph and timeline as they stood at each recorded moment, then the run as read', () => {
+        render(<RunsShow {...props(completedRun())} />);
+        replay();
+
+        expect(screen.getByRole('button', { name: 'Replay' }).getAttribute('aria-pressed')).toBe('true');
+        expect(node('run:frontier')).toBeTruthy();
+        expect(node('step:validate customer')).toBeNull();
+        expect(timelineEntries()).toEqual([]);
+        expect(document.body.textContent).toContain('+0.000s: Run created.');
+        expect(document.body.textContent).toContain('at ×4 speed');
+        // What the replay doesn't move says so: the header and the inspector.
+        expect(document.querySelectorAll('[data-as-read]')).toHaveLength(2);
+        expect(document.body.textContent).toContain('The run’s header, the inspector and Job attempts, each marked “As read”, show the run as Spinto read it.');
+
+        next();
+
+        expect(node('step:validate customer')).toBeTruthy();
+        expect(node('step:create account')).toBeNull();
+        expect(timelineEntries()).toEqual(['step:validate customer']);
+        expect(document.body.textContent).toContain('Reached validate customer.');
+
+        const slider = screen.getByRole('slider', { name: 'Recorded moment' });
+
+        fireEvent.change(slider, { target: { value: slider.getAttribute('max') } });
+
+        expect(node('run:end')).toBeTruthy();
+        expect(document.body.textContent).toContain('the run as read.');
+
+        replay();
+
+        expect(screen.queryByRole('group', { name: 'Replay controls' })).toBeNull();
+        expect(document.querySelector('[data-as-read]')).toBeNull();
+    });
+
+    it('plays at the speed on screen, waiting the real time between moments divided by it', () => {
+        vi.useFakeTimers();
+        render(<RunsShow {...props(completedRun())} />);
+        replay();
+        fireEvent.click(screen.getByRole('button', { name: 'Speed ×1' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+
+        // Run created at 25.476s, validate customer reached at 25.661s: 185 ms apart at ×1.
+        act(() => vi.advanceTimersByTime(180));
+        expect(node('step:validate customer')).toBeNull();
+        act(() => vi.advanceTimersByTime(10));
+        expect(node('step:validate customer')).toBeTruthy();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        act(() => vi.advanceTimersByTime(60_000));
+        expect(node('step:create account')).toBeNull();
+    });
+
+    it('keeps one selection across the replayed graph, the timeline and the inspector', () => {
+        render(<RunsShow {...props(completedRun())} />);
+        replay();
+        next();
+        fireEvent.click(node('step:validate customer')!);
+
+        expect(node('step:validate customer')!.getAttribute('aria-pressed')).toBe('true');
+        expect(document.querySelector('[data-timeline] [data-entry="step:validate customer"]')?.getAttribute('data-selected')).toBe('true');
+        expect(document.querySelector('[data-inspector="entry"] h2')?.textContent).toBe('validate customer');
+    });
+
+    it('doesn’t play under reduced motion; the reader steps instead (R91)', () => {
+        window.matchMedia = ((query: string) => ({
+            matches: query === '(prefers-reduced-motion: reduce)',
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        })) as unknown as typeof window.matchMedia;
+        render(<RunsShow {...props(completedRun())} />);
+        replay();
+
+        expect((screen.getByRole('button', { name: 'Play' }) as HTMLButtonElement).disabled).toBe(true);
+        expect(document.body.textContent).toContain('Playback is off because your system asks for reduced motion');
+    });
+});
+
 describe('a waiting run', () => {
     it('ends the graph at the frontier, which never guesses the next step', () => {
         render(<RunsShow {...props(waitingRun())} />);

@@ -15,8 +15,8 @@ use crate::contracts::observations::{
     TreeAdvance, TreeJobAttempt, TreeStepTry, Worker, WorkerLiveness,
 };
 use crate::contracts::{
-    Activity, Attempt, AttemptOutcome, CheckOutcome, EntryKind, EntryStatus, ErrorRecord,
-    EvidenceCheck, Known, Provenance, RunDetail, Source, TimelineEvent, TimelineKind,
+    Activity, Attempt, AttemptOutcome, CheckOutcome, EarlierEvent, EntryKind, EntryStatus,
+    ErrorRecord, EvidenceCheck, Known, Provenance, RunDetail, Source, TimelineEvent, TimelineKind,
 };
 use crate::workflows::derive::duration_ms;
 use crate::workflows::reader::duration_stats;
@@ -130,6 +130,8 @@ pub struct ObservedTry {
     pub job_attempt: Option<i64>,
     pub started_at: Option<Timestamp>,
     pub finished_at: Option<Timestamp>,
+    /// For an unfinished try: the first observation that showed its job attempt had ended.
+    pub ended_seen_at: Option<Timestamp>,
     pub duration_ms: Option<i64>,
     pub state: TryState,
     pub error_line: Option<String>,
@@ -182,22 +184,30 @@ fn same_try(start: &ObservationRow, end: &ObservationRow) -> bool {
         && start.job_attempt == end.job_attempt
 }
 
-/// Whether the job attempt a try started in has ended: the queue settled it or a later attempt of
-/// the job, its advance ended, or something else advanced or ended the run after the try started.
-fn attempt_ended(start: &ObservationRow, run_id: &str, rows: &[ObservationRow]) -> bool {
+/// When the observations first showed that the job attempt a try started in had ended: the queue
+/// settled it or a later attempt of the job, its advance ended, or something else advanced or
+/// ended the run after the try started. `None` while none has.
+fn attempt_ended(
+    start: &ObservationRow,
+    run_id: &str,
+    rows: &[ObservationRow],
+) -> Option<Timestamp> {
     let job = start.job.as_deref();
     let job_attempt = start.job_attempt.unwrap_or(0);
     let this_job = |other: Option<&str>| job.is_some() && other == job;
 
-    rows.iter().any(|row| match row.kind.as_str() {
-        JOB_ATTEMPT | JOB_FAILED => this_job(Some(&row.subject)) && row.attempt >= job_attempt,
-        _ if row.subject != run_id => false,
-        _ if this_job(row.job.as_deref()) => {
-            row.job_attempt.unwrap_or(0) > job_attempt
-                || (row.kind == ADVANCE && row.job_attempt == start.job_attempt)
-        }
-        _ => row.at > start.at,
-    })
+    rows.iter()
+        .filter(|row| match row.kind.as_str() {
+            JOB_ATTEMPT | JOB_FAILED => this_job(Some(&row.subject)) && row.attempt >= job_attempt,
+            _ if row.subject != run_id => false,
+            _ if this_job(row.job.as_deref()) => {
+                row.job_attempt.unwrap_or(0) > job_attempt
+                    || (row.kind == ADVANCE && row.job_attempt == start.job_attempt)
+            }
+            _ => row.at > start.at,
+        })
+        .map(|row| row.at)
+        .min()
 }
 
 /// The step tries of one run, from its observations, in the order they started.
@@ -241,6 +251,7 @@ pub fn tries(run_id: &str, rows: &[ObservationRow], lease_lapsed: bool) -> Vec<O
             job_attempt: end.job_attempt,
             started_at,
             finished_at: Some(end.at),
+            ended_seen_at: None,
             duration_ms: end.duration_ms,
             state: match end.outcome.as_deref() {
                 Some("succeeded") => TryState::Succeeded,
@@ -256,7 +267,8 @@ pub fn tries(run_id: &str, rows: &[ObservationRow], lease_lapsed: bool) -> Vec<O
         if paired[index] {
             continue;
         }
-        let ended = lease_lapsed || attempt_ended(start, run_id, rows);
+        let ended_seen_at = attempt_ended(start, run_id, rows);
+        let ended = lease_lapsed || ended_seen_at.is_some();
         tries.push(ObservedTry {
             entry_id: start.part.clone(),
             number: number(start.attempt),
@@ -265,6 +277,7 @@ pub fn tries(run_id: &str, rows: &[ObservationRow], lease_lapsed: bool) -> Vec<O
             job_attempt: start.job_attempt,
             started_at: Some(start.at),
             finished_at: None,
+            ended_seen_at,
             duration_ms: None,
             state: if ended {
                 TryState::Interrupted
@@ -800,6 +813,7 @@ fn interrupted_attempt(observed: &ObservedTry) -> Attempt {
         number: observed.number,
         outcome: AttemptOutcome::Interrupted,
         error: Known::None,
+        started_at: observed.started_at,
         finished_at: Known::unknown("the worker stopped before the try ended"),
         retry_at: Known::None,
         source: Source::Observation,
@@ -844,6 +858,7 @@ pub fn merge_attempts(
                     },
                     Known::value,
                 ),
+                started_at: observed.started_at,
                 finished_at: Known::from_option(observed.finished_at, Known::None),
                 retry_at: Known::unsupported(
                     "Spinto observes when a try ends, not when the runtime scheduled the next one",
@@ -851,6 +866,7 @@ pub fn merge_attempts(
                 source: Source::Observation,
             },
             Some(observed) => Attempt {
+                started_at: observed.started_at,
                 finished_at: match &attempt.finished_at {
                     Known::Value { .. } => attempt.finished_at.clone(),
                     _ => Known::from_option(observed.finished_at, attempt.finished_at.clone()),
@@ -902,6 +918,7 @@ fn event(
         detail,
         source,
         field,
+        earlier: None,
     }
 }
 
@@ -943,22 +960,34 @@ fn observed_events(
             .map(|ms| format!(" It took {ms} ms."))
             .unwrap_or_default();
         let entry_id = Some(observed.entry_id.clone());
+        let started = (
+            TimelineKind::TryStarted,
+            format!("Started {name} (try {number})"),
+            format!("Started{}. The try hasn't ended.", in_job(observed)),
+        );
+        let mut earlier = None;
         let (at, kind, label, text) = match observed.state {
-            TryState::Running => (
-                observed.at(),
-                TimelineKind::TryStarted,
-                format!("Started {name} (try {number})"),
-                format!("Started{}. The try hasn't ended.", in_job(observed)),
-            ),
-            TryState::Interrupted => (
-                observed.at(),
-                TimelineKind::TryInterrupted,
-                format!("{name} (try {number}) was cut short"),
-                format!(
-                    "Started{}, and its worker stopped before the try ended. The runtime doesn't count this try.",
-                    in_job(observed)
-                ),
-            ),
+            TryState::Running => (observed.at(), started.0, started.1, started.2),
+            TryState::Interrupted => {
+                // Until an observation showed the job attempt had ended, the try was only started.
+                earlier = Some(EarlierEvent {
+                    until: observed
+                        .ended_seen_at
+                        .unwrap_or(detail.run.provenance.read_at),
+                    kind: started.0,
+                    label: started.1,
+                    detail: Some(started.2),
+                });
+                (
+                    observed.at(),
+                    TimelineKind::TryInterrupted,
+                    format!("{name} (try {number}) was cut short"),
+                    format!(
+                        "Started{}, and its worker stopped before the try ended. The runtime doesn't count this try.",
+                        in_job(observed)
+                    ),
+                )
+            }
             TryState::Succeeded => (
                 observed.finished_at.unwrap_or(observed.at()),
                 TimelineKind::TrySucceeded,
@@ -977,15 +1006,18 @@ fn observed_events(
                 )
             }
         };
-        events.push(event(
-            at,
-            kind,
-            entry_id,
-            label,
-            Some(text),
-            Source::Observation,
-            OBSERVED_AT.into(),
-        ));
+        events.push(TimelineEvent {
+            earlier,
+            ..event(
+                at,
+                kind,
+                entry_id,
+                label,
+                Some(text),
+                Source::Observation,
+                OBSERVED_AT.into(),
+            )
+        });
     }
 
     for row in rows

@@ -132,7 +132,7 @@ function Row({ row, span, selected, onSelect, jobHref }: { row: WaterfallRow; sp
 
     return (
         <div
-            className={cn(grid, 'items-center gap-y-1.5 py-2', isSelected && '-mx-2 rounded-md bg-zinc-100 px-2 dark:bg-white/10')}
+            className={cn(grid, 'items-center gap-y-1.5 py-2', isSelected && '-mx-2 rounded-md bg-zinc-50 px-2 ring-1 ring-zinc-900/10 dark:bg-white/10 dark:ring-white/10')}
             data-row={row.kind}
             data-status={row.status}
             data-selected={isSelected || undefined}

@@ -13,7 +13,7 @@ export type VerificationPageProps = {
 };
 
 /**
- * Every expected behavior the application declares, on the newest finished runs of its workflow (SPEC R40, R41). The
+ * Every expected behavior the application declares, on the newest finished runs of its workflow (SPEC R40, R41, R42). The
  * results are worked out when the page is read, by the same function the run page uses, and never stored. The page
  * doesn't poll: reload it to check again.
  */

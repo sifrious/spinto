@@ -255,6 +255,11 @@ One run as the run page shows it: the summary, error, names of logged context va
 
 `result.omitted` lists what the answer left out, so an agent never mistakes a missing field for an empty one.
 
+Two fields keep what applied before the run moved on, and both are absent when there is nothing to keep:
+
+- An abandoned entry's `lapsedWakeAt` is the time the store had scheduled for it: when a sleep would wake, a wait would time out, or a failed step would retry. It no longer applies, because the run ended first, so the entry's `wakeAt` is empty and nothing waits for that time.
+- A timeline event's `earlier` is what the event said until `earlier.until`: its `kind`, `label` and `detail` before a later record changed it. A try a stopped worker cut short reads as started until Spinto saw its job attempt end, and an abandoned wait reads as waiting until the run ended.
+
 ```text
 01a234ea-2fec-7250-beb7-47d5acc45161 customers.onboard completed (finished), 25.1s, at step:send welcome email (completed), 1 try
 Created 2026-12-02T04:01:32Z, finished 2026-12-02T04:01:57Z, last activity 2026-12-02T04:01:57Z.
@@ -311,6 +316,8 @@ Tries recorded: 2. With Spinto's observations, including tries a stopped worker 
 ```
 
 Without Spinto's observations of the entry, from before its observer ran or past their retention, the last line reads "Spinto has no observation of this entry's tries, so only the store's count and latest error are known".
+
+Each attempt Spinto observed has `startedAt`, when its observer saw the try start. The store keeps no start time for a try, so an attempt Spinto didn't observe has none. The entry's `lapsedWakeAt` and its events' `earlier` mean what they mean in [`inspect_workflow_run`](#inspect-workflow-run).
 
 <a name="search-workflows"></a>
 ### `search_workflows`
