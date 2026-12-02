@@ -1,6 +1,5 @@
 import { CopyButton } from '../CopyButton';
-import { KnownValue } from '../KnownValue';
-import { StatusWord, Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
+import { KnownValue, StatusWord, Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
 import { Fact, Facts, Section } from './Section';
 import type { ResolvedWait } from './waits';
 
@@ -30,7 +29,7 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     <StatusWord status={wait.state} label={wait.state === 'unknown' ? 'Ended, how is unknown' : undefined} />
                 </Fact>
                 <Fact label="Since">
-                    <KnownValue known={wait.since}>
+                    <KnownValue value={wait.since} reason="below">
                         {(at) => (
                             <>
                                 <Time value={at} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(at, now)})</span>
@@ -39,7 +38,7 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     </KnownValue>
                 </Fact>
                 <Fact label="Timeout">
-                    <KnownValue known={wait.timeoutAt} labels={{ none: 'no timeout' }}>
+                    <KnownValue value={wait.timeoutAt} labels={{ none: 'no timeout' }} reason="below">
                         {(at) => (
                             <>
                                 <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
@@ -50,7 +49,7 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     </KnownValue>
                 </Fact>
                 <Fact label="Resumed" note={comparison}>
-                    <KnownValue known={wait.resumedAt} labels={{ notYet: 'not yet', none: wait.state === 'timedOut' ? 'never: it timed out' : 'none' }}>
+                    <KnownValue value={wait.resumedAt} labels={{ none: wait.state === 'timedOut' ? 'never: it timed out' : undefined }} reason="below">
                         {(at) => <Time value={at} format="date" />}
                     </KnownValue>
                 </Fact>

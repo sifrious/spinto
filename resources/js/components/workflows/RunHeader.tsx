@@ -5,9 +5,8 @@ import type { RunDetail } from '../../contracts/spinto';
 import type { Connection } from '../../hooks/useLiveRun';
 import { ConnectionStatus } from './ConnectionStatus';
 import { Identifier } from './Identifier';
-import { KnownValue } from './KnownValue';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { Duration, ScheduledTime, StatusBadge, Time } from '../ui';
+import { Duration, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
@@ -53,7 +52,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                     <Time value={run.createdAt} format="date" field="workflow_runs.created_at" />
                 </Meta>
                 <Meta label="Finished">
-                    <KnownValue known={run.finishedAt} labels={{ notYet: 'not yet' }} inlineReason>
+                    <KnownValue value={run.finishedAt} reason="inline">
                         {(at) => <Time value={at} format="date" field="workflow_runs.finished_at" />}
                     </KnownValue>
                 </Meta>

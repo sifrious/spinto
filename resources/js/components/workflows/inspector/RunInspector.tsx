@@ -1,7 +1,6 @@
 import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
-import { KnownValue } from '../KnownValue';
-import { Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
+import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
 import { entryState, upcomingWake } from '../status';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
@@ -31,7 +30,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
             )}
             <Separator variant="subtle" />
             <Section title="Context">
-                <KnownValue known={detail.contextKeys}>
+                <KnownValue value={detail.contextKeys} reason="below">
                     {(keys) =>
                         keys.length === 0 ? (
                             <p className="text-sm text-zinc-500 dark:text-zinc-400">The run started with no logged context.</p>

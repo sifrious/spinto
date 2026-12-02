@@ -1,7 +1,6 @@
 import { Separator } from '@fluxui-dev/react';
 import type { Entry, RunDetail } from '../../../contracts/spinto';
-import { KnownValue } from '../KnownValue';
-import { Time, between, formatDuration, formatOffset, scheduledPhrase } from '../../ui';
+import { Duration, KnownValue, Time, between, formatOffset, scheduledPhrase } from '../../ui';
 import { formatTries } from '../status';
 import { AttemptStack } from './AttemptStack';
 import { ErrorInspector } from './ErrorInspector';
@@ -19,7 +18,6 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
     const isStep = entry.kind === 'step';
     const isWait = entry.kind === 'wait' || entry.kind === 'inbox';
     const pending = entry.status === 'pending';
-    const soFar = pending ? formatDuration(between(entry.startedAt, detail.run.provenance.readAt)) : null;
 
     return (
         <div className="space-y-6">
@@ -30,7 +28,7 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                         <span className="font-mono text-xs text-zinc-500 dark:text-zinc-400">{formatOffset(between(origin, entry.startedAt))}</span>
                     </Fact>
                     <Fact label="Finished">
-                        <KnownValue known={entry.finishedAt} labels={{ notYet: 'not yet' }}>
+                        <KnownValue value={entry.finishedAt} reason="below">
                             {(at) => (
                                 <>
                                     <Time value={at} format="clock" field="workflow_steps.finished_at" />{' '}
@@ -56,9 +54,13 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                                 : undefined
                         }
                     >
-                        <KnownValue known={entry.durationMs} labels={{ notYet: soFar ? `${soFar} so far` : 'not yet' }}>
-                            {(ms) => <span className="font-mono">{formatDuration(ms)}</span>}
-                        </KnownValue>
+                        {pending && entry.durationMs.state === 'notYet' ? (
+                            <Duration ms={between(entry.startedAt, detail.run.provenance.readAt)} final={false} />
+                        ) : (
+                            <KnownValue value={entry.durationMs} reason="below">
+                                {(ms) => <Duration ms={ms} />}
+                            </KnownValue>
+                        )}
                     </Fact>
                     {isStep && <Fact label="Tries">{formatTries(entry.tries)}</Fact>}
                     <Fact label="Journal">

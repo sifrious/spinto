@@ -1,8 +1,7 @@
 import { Callout } from '@fluxui-dev/react';
 import { InformationCircleIcon } from '@fluxui-dev/react/icons';
 import type { Attempt, Entry } from '../../../contracts/spinto';
-import { KnownValue } from '../KnownValue';
-import { StatusWord, Time, scheduledPhrase } from '../../ui';
+import { KnownValue, StatusWord, Time, scheduledPhrase } from '../../ui';
 import { formatTries } from '../status';
 import { Section } from './Section';
 
@@ -42,13 +41,13 @@ function AttemptRow({ attempt, now }: { attempt: Attempt; now: number }) {
                 <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
                     <dt className="text-zinc-500 dark:text-zinc-400">Ended</dt>
                     <dd>
-                        <KnownValue known={attempt.finishedAt}>{(at) => <Time value={at} format="clock" />}</KnownValue>
+                        <KnownValue value={attempt.finishedAt} reason="below">{(at) => <Time value={at} format="clock" />}</KnownValue>
                     </dd>
                     {attempt.error.state !== 'none' && (
                         <>
                             <dt className="text-zinc-500 dark:text-zinc-400">Error</dt>
                             <dd className="break-words">
-                                <KnownValue known={attempt.error}>{(error) => <span className="font-mono text-red-700 dark:text-red-400">{error.firstLine}</span>}</KnownValue>
+                                <KnownValue value={attempt.error} reason="below">{(error) => <span className="font-mono text-red-700 dark:text-red-400">{error.firstLine}</span>}</KnownValue>
                             </dd>
                         </>
                     )}

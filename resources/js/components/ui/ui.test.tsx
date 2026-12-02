@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { describeStatus, KnownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
+import { describeKnown, describeStatus, KnownValue, knownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
 
 describe('shorten', () => {
     it('keeps the start and the end of a UUID, which differ between runs started together', () => {
@@ -93,5 +93,67 @@ describe('KnownValue', () => {
         expect(screen.getByText('redacted')).toBeTruthy();
         expect(screen.getByText('not recorded by the runtime')).toBeTruthy();
         expect(screen.getByText('unknown')).toBeTruthy();
+    });
+});
+
+describe('describeKnown', () => {
+    it('keeps each kind of absence distinct', () => {
+        const labels = [
+            describeKnown({ state: 'none' }).label,
+            describeKnown({ state: 'notYet' }).label,
+            describeKnown({ state: 'unavailable', reason: 'purged' }).label,
+            describeKnown({ state: 'redacted', reason: 'policy' }).label,
+            describeKnown({ state: 'unsupported', reason: 'runtime' }).label,
+            describeKnown({ state: 'unknown', reason: 'raw value' }).label,
+        ];
+
+        expect(new Set(labels).size).toBe(labels.length);
+    });
+
+    it('says what the runtime does not record, and why', () => {
+        const description = describeKnown({ state: 'unsupported', reason: "The runtime keeps only the last failed try's error." });
+
+        expect(description.label).toBe('not recorded by the runtime');
+        expect(description.reason).toBe("The runtime keeps only the last failed try's error.");
+    });
+
+    it('carries the reason of a redacted value', () => {
+        expect(describeKnown({ state: 'redacted', reason: 'SPINTO_PAYLOADS=hidden' })).toEqual({
+            state: 'redacted',
+            label: 'redacted',
+            reason: 'SPINTO_PAYLOADS=hidden',
+        });
+    });
+
+    it('lets a caller word an absence for its context', () => {
+        expect(describeKnown({ state: 'notYet' }, { notYet: 'still running' }).label).toBe('still running');
+        expect(describeKnown({ state: 'none' }, { none: 'no error' }).label).toBe('no error');
+    });
+
+    it('has nothing to say about a value', () => {
+        expect(describeKnown({ state: 'value', value: null }).label).toBeNull();
+    });
+});
+
+describe('knownValue', () => {
+    it('returns a value, including null, and null for any absence', () => {
+        expect(knownValue({ state: 'value', value: null })).toBeNull();
+        expect(knownValue({ state: 'value', value: 3 })).toBe(3);
+        expect(knownValue({ state: 'none' })).toBeNull();
+    });
+});
+
+describe('KnownValue with its reason written out', () => {
+    it('shows the reason under the absence, in the words given for the place', () => {
+        const { container } = render(
+            <>
+                <KnownValue value={{ state: 'unsupported', reason: 'the runtime keeps one error per step' }} reason="below" />
+                <KnownValue value={{ state: 'none' }} labels={{ none: 'no timeout' }} reason="below" />
+            </>,
+        );
+
+        expect(container.querySelector('[data-known="unsupported"]')?.textContent).toBe('not recorded by the runtimethe runtime keeps one error per step');
+        expect(container.querySelector('[data-known="none"]')?.textContent).toBe('no timeout');
+        expect(container.querySelector('button')).toBeNull();
     });
 });
