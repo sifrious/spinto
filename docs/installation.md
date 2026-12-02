@@ -11,25 +11,18 @@
 
 - A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.1.4 or later.
 - The `database` workflow store. Spinto lists runs by reading its tables; with the `memory` store it can still open one run by its ID.
-- Node.js 22 to build Spinto's frontend, once.
+- Node.js 22 only if you build Spinto from a clone. The published crate already includes the frontend.
 
 <a name="adding-spinto"></a>
 ## Adding Spinto to an application
 
-Spinto isn't on crates.io yet. Until it is, add it from a local clone with its frontend built, because the crate embeds the built `dist/` folder when it compiles:
+Spinto 0.1.0 is on [crates.io](https://crates.io/crates/spinto). Add it to your application:
 
 ```shell
-git clone https://github.com/sifrious/spinto.git ../spinto
-cd ../spinto && npm ci && npm run build
+cargo add spinto
 ```
 
-Then depend on that clone:
-
-```toml
-# Cargo.toml
-[dependencies]
-spinto = { path = "../spinto" }
-```
+The published crate already includes the built frontend. If you're working on Spinto itself, you can still depend on a local clone: build the frontend with `npm ci && npm run build`, then set `spinto = { path = "../spinto" }`.
 
 And register the provider in your application's builder:
 
