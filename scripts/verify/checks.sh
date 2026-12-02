@@ -1,5 +1,6 @@
 # shellcheck shell=bash
-# Records what each check did. Source it after setting OUT to the evidence directory.
+# Records what each check did. Set OUT to the evidence folder, REPO to the checkout and REQUIRED to the names
+# of every check there is, then source it, before anything else runs.
 #
 #   check <name> <evidence> <command...>      runs the command; its output goes to logs/<name>.log
 #   skipped <name> <evidence> blocked <why>   something it needs is missing or failed
@@ -11,60 +12,144 @@
 # folder holds one run. To try again, name a new folder. Until the run ends, summary.json says `unfinished`.
 #
 # <evidence> says what a pass proves: `static` reads the source, `fixture` uses recorded or synthetic
-# props, `live` uses a real database, worker or host. A check is never left out of the summary: with ONLY
-# set to some names, the others are recorded as notRun.
+# props, `live` uses a real database, worker or host. A check is never left out of the summary: one in
+# REQUIRED without a row fails, and with ONLY set to some names, the others are recorded as notRun.
 
-if [ -e "$OUT/checks.jsonl" ] || [ -e "$OUT/summary.json" ]; then
-  echo "$OUT holds an earlier run. Its rows stay as they are: name a new folder." >&2
+# Nothing a developer has set decides a check. What stays says where things are, how to reach the network and
+# the database server, and how much a build writes, and the last line is what the scripts themselves ask for.
+KEPT=" PWD OLDPWD SHLVL HOME PATH USER LOGNAME SHELL TMPDIR LANG LC_ALL TERM RUSTUP_HOME CARGO_HOME PLAYWRIGHT_BROWSERS_PATH \
+HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR \
+PGHOST PGPORT PGUSER PGPASSWORD PGPASSFILE PGSSLMODE PGSSLROOTCERT \
+CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG CARGO_BUILD_JOBS CARGO_TARGET_DIR \
+POSTGRES ONLY LARAVEL_CLI FROM APPLICATION "
+for name in $(compgen -e); do
+  case "$KEPT" in *" $name "*) ;; *) unset "$name" ;; esac
+done
+for name in $(declare -Fx | cut -d' ' -f3); do unset -f "$name"; done
+
+REPO="$(cd "$REPO" && pwd -P)" || exit 1
+mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd -P)" || exit 1
+if [[ "$OUT/" = "$REPO/"* ]]; then
+  rmdir "$OUT" 2>/dev/null
+  echo "$OUT is inside the repository, and the evidence would change what it's about. Name a folder outside it." >&2
   exit 1
 fi
-mkdir -p "$OUT/logs"
-OUT="$(cd "$OUT" && pwd)"
-: > "$OUT/checks.jsonl"
-printf '{"verdict":"unfinished","commit":"%s"}\n' "${SHA:-}" > "$OUT/summary.json"
+if [ -n "$(ls -A "$OUT")" ]; then
+  echo "$OUT isn't empty. A run keeps what it finds, so name a new folder." >&2
+  exit 1
+fi
+
+SHA="$(git -C "$REPO" rev-parse HEAD)" || exit 1
+if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+  echo "Commit or remove these first: the evidence names one commit." >&2
+  git -C "$REPO" status --short >&2
+  exit 1
+fi
+
+# How a run ends is recorded whatever ONLY says.
+ENDING=" same-commit clean-evidence "
+# shellcheck disable=SC2086
+REQUIRED=" $(echo $REQUIRED $ENDING) "
+for name in ${ONLY:-}; do
+  [[ "$REQUIRED" = *" $name "* ]] || { echo "ONLY names $name, which isn't a check" >&2; exit 1; }
+done
+
+mkdir "$OUT/logs" && : > "$OUT/checks.jsonl" || exit 1
+printf '{"verdict":"unfinished","commit":"%s"}\n' "$SHA" > "$OUT/summary.json" || exit 1
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-# A JSON string on one line.
-json() { printf '%s' "$1" | python3 -I -c 'import json,sys; sys.stdout.write(json.dumps(sys.stdin.read()))'; }
-
+# Adds a row: name, evidence, status, seconds, command, log, note. Without its row a check would be missing from
+# the verdict, so a row that can't be written ends the run, which then stays unfinished. A password in a URL is
+# left out.
 record() {
-  local name="$1" evidence="$2" status="$3" seconds="$4" command="$5" log="$6" note="$7"
-  printf '{"check":%s,"evidence":"%s","status":"%s","seconds":%s,"command":%s,"log":%s,"note":%s}\n' \
-    "$(json "$name")" "$evidence" "$status" "$seconds" "$(json "$command")" "$(json "$log")" "$(json "$note")" >> "$OUT/checks.jsonl"
-  printf '%-8s %-24s %4ss  %s\n' "$status" "$name" "$seconds" "$note" >&2
+  python3 -I - "$OUT/checks.jsonl" "$@" <<'PY' || { echo "couldn't write the row of $1" >&2; exit 1; }
+import json, os, re, sys
+fields = [re.sub(r"(://[^:/@\s]*:)[^@\s]+@", r"\1[password]@", os.fsencode(field).decode("utf-8", "replace")) for field in sys.argv[2:]]
+row = dict(zip(("check", "evidence", "status", "seconds", "command", "log", "note"), fields))
+row["seconds"] = int(row["seconds"])
+with open(sys.argv[1], "a") as rows:
+    rows.write(json.dumps(row, separators=(",", ":")) + "\n")
+PY
+  printf '%-8s %-24s %4ss  %s\n' "$3" "$1" "$4" "$7" >&2
 }
 
+left_out_by_only() { [ -n "${ONLY:-}" ] && [[ " $ONLY $ENDING" != *" $1 "* ]]; }
+
 # Runs a check. A command that exits 77 found something it needs missing: that's blocked, not a failure,
-# and one that exits 78 left something out. The last line it printed says what.
+# and one that exits 78 left something out. The last line it printed says what. One that passes may end with
+# a line that starts with `note: `, for something to know about the pass.
 check() {
-  local name="$1" evidence="$2" started=$SECONDS code=0 status=pass note=""
+  local name="$1" evidence="$2" started=$SECONDS code=0 status=pass note="" log="$OUT/logs/$1.log"
   shift 2
-  if [ -n "${ONLY:-}" ] && [[ " $ONLY " != *" $name "* ]]; then
-    skipped "$name" "$evidence" notRun "not in ONLY"
+  if left_out_by_only "$name"; then
+    skipped "$name" "$evidence" notRun ""
     return 1
   fi
-  "$@" > "$OUT/logs/$name.log" 2>&1 || code=$?
+  if ! : > "$log"; then
+    record "$name" "$evidence" fail 0 "$(printf '%q ' "$@")" "" "its log can't be written"
+    return 1
+  fi
+  "$@" >> "$log" 2>&1 || code=$?
+  perl -pi -e 's{(://[^:/\@\s]*:)[^\@\s]+\@}{$1\[password\]\@}g' "$log" || code=1
+  note="$(tail -1 "$log")"
   case $code in
-    0) ;;
-    77) status=blocked note="$(tail -1 "$OUT/logs/$name.log")" ;;
-    78) status=notRun note="$(tail -1 "$OUT/logs/$name.log")" ;;
+    0) case "$note" in "note: "*) note="${note#note: }" ;; *) note="" ;; esac ;;
+    77) status=blocked ;;
+    78) status=notRun ;;
     *) status=fail note="exit $code" ;;
   esac
   record "$name" "$evidence" "$status" $((SECONDS - started)) "$(printf '%q ' "$@")" "logs/$name.log" "$note"
   return "$code"
 }
 
-skipped() { record "$1" "$2" "$3" 0 "" "" "$4"; }
+skipped() {
+  if left_out_by_only "$1"; then
+    record "$1" "$2" notRun 0 "" "" "not in ONLY"
+  else
+    record "$1" "$2" "$3" 0 "" "" "$4"
+  fi
+}
 
-rows_of() { grep -F "{\"check\":$(json "$1")," "$OUT/checks.jsonl"; }
+rows_of() { grep -F "{\"check\":\"$1\"," "$OUT/checks.jsonl"; }
 # yes when the check has rows and every one of them passed; `ran` when each one passed or failed.
 passed() { local rows; rows="$(rows_of "$1")" && ! grep -vq '"status":"pass"' <<< "$rows"; }
 ran() { local rows; rows="$(rows_of "$1")" && ! grep -vqE '"status":"(pass|fail)"' <<< "$rows"; }
 
+# The commit, the tree and the program the checks used are the ones they were when the run started.
+same_commit() {
+  local head changed
+  head="$(git -C "$REPO" rev-parse HEAD)" && changed="$(git -C "$REPO" status --porcelain)" || return 1
+  echo "started at $SHA, ended at $head"
+  [ "$head" = "$SHA" ] || return 1
+  [ -z "$changed" ] || { echo "$changed"; return 1; }
+  [ ! -e "$OUT/under-test.sha256" ] || shasum -a 256 -c "$OUT/under-test.sha256"
+}
+
+# No file of the evidence holds the password in POSTGRES.
+clean_evidence() {
+  python3 -I - "$OUT" <<'PY'
+import os, pathlib, re, sys
+url = re.match(r"\w+://([^/@]*:[^@]+@)", os.environ.get("POSTGRES", ""))
+found = [path for path in pathlib.Path(sys.argv[1]).rglob("*") if url and path.is_file() and os.fsencode(url[1]) in path.read_bytes()]
+print("\n".join(f"{path} holds the password in POSTGRES" for path in found) or "none does")
+sys.exit(bool(found))
+PY
+}
+
 # summary.json: the commit, the toolchain, every row and a verdict. Exits 1 when a check failed, 2 when none
 # failed but some were blocked or didn't run. A check counts once, by its worst row.
 finish_checks() {
-  python3 -I - "$OUT" "$STARTED_AT" "${SHA:-}" "${APPLICATION:-}" <<'PY'
+  local name
+  check same-commit static same_commit
+  check clean-evidence static clean_evidence
+  for name in $REQUIRED; do
+    rows_of "$name" > /dev/null || record "$name" static fail 0 "" "" "it has no result"
+  done
+  for name in $(grep -oE '^\{"check":"[^"]+"' "$OUT/checks.jsonl" | cut -d'"' -f4 | sort -u); do
+    [[ "$REQUIRED" = *" ${name%-left-out} "* ]] || record "$name" static fail 0 "" "" "it isn't in the script's list of checks"
+  done
+
+  python3 -I - "$OUT" "$STARTED_AT" "$SHA" "${APPLICATION:-}" <<'PY'
 import collections, json, os, pathlib, sys
 
 out, started, sha = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
@@ -93,25 +178,40 @@ sys.exit({"pass": 0, "fail": 1, "incomplete": 2}[verdict])
 PY
 }
 
-# The result of a check that is a run of its own, from that run's folder: 0 when it passed, 1 when something in
-# it failed or it didn't finish, 77 when something was blocked, 78 when something wasn't run. The names after
-# the folder are the only checks that may be notRun. The last line says what decided it.
+# nested <exit code> <folder> [names...]: the result of a check that is a run of its own. 0 when it passed, 1 when
+# something in it failed, 77 when something was blocked, 78 when something wasn't run. The names are the only checks
+# that may be notRun. A run that didn't finish, was about another commit, or whose exit code isn't its verdict's
+# failed. The last line says what decided it.
 nested() {
-  python3 -I - "$@" <<'PY'
+  python3 -I - "$SHA" "$@" <<'PY'
 import json, pathlib, sys
 
-folder, allowed = pathlib.Path(sys.argv[1]), set(sys.argv[2:])
+sha, code, folder, allowed = sys.argv[1], int(sys.argv[2]), pathlib.Path(sys.argv[3]), set(sys.argv[4:])
+codes = {"pass": 0, "fail": 1, "incomplete": 2}
+
+
+def end(code, why):
+    print(why)
+    sys.exit(code)
+
+
 try:
     summary = json.loads((folder / "summary.json").read_text())
 except (OSError, ValueError):
     summary = {}
-rows = [row for row in summary.get("checks", []) if row["status"] != "pass" and not (row["status"] == "notRun" and row["check"] in allowed)]
-if not summary.get("checks"):
-    print(f"{folder.name} didn't finish, so it isn't known what it would say")
-    sys.exit(1)
-for status, code in (("fail", 1), ("blocked", 77), ("notRun", 78)):
+said, rows = summary.get("verdict"), summary.get("checks")
+if said not in codes or not rows:
+    end(1, f"{folder.name} didn't finish, so it isn't known what it would say")
+if summary.get("commit") != sha:
+    end(1, f"{folder.name} is about commit {summary.get('commit')}")
+if codes[said] != code:
+    end(1, f"{folder.name} says {said}, and its script exited {code}")
+rows = [row for row in rows if row["status"] != "pass" and not (row["status"] == "notRun" and row["check"] in allowed)]
+statuses = {"fail": 1, "blocked": 77, "notRun": 78}
+for status in ["fail", *{row["status"] for row in rows} - set(statuses), "blocked", "notRun"]:
     if found := [row for row in rows if row["status"] == status]:
-        print("; ".join(f"{row['check']}: {row['note']}" if row["note"] else row["check"] for row in found))
-        sys.exit(code)
+        end(statuses.get(status, 1), "; ".join(f"{row['check']}: {row['note']}" if row["note"] else row["check"] for row in found))
+if said == "fail":
+    end(1, f"{folder.name} says fail and no row does")
 PY
 }

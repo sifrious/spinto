@@ -6,9 +6,11 @@ One command runs every check a release of Spinto needs, on your machine, and wri
 scripts/verify/release.sh ~/spinto-evidence
 ```
 
-Name a new folder each time. The script refuses one that already holds a run, because a later run in it could hide an earlier failure.
+Name a new folder each time, outside the repository. The script refuses one that isn't empty, because what an earlier run left could pass for this one's.
 
-It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. It never publishes, tags, pushes or deploys.
+It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. When it ends, it looks again: a commit, a file or an example application that isn't the one the checks used is a failure, `same-commit`. It never publishes, tags, pushes or deploys.
+
+What you have set doesn't decide a check. The script keeps `PATH`, where your tools are, proxy settings, PostgreSQL's `PG*` variables and how much Cargo writes (`CARGO_INCREMENTAL`, `CARGO_PROFILE_DEV_DEBUG`), and drops every other variable, such as `RUSTFLAGS`, `FORCE_COLOR` and `SPINTO_*`. A `config.toml` in your Cargo home still counts.
 
 - [What it needs](#requirements)
 - [Reading the summary](#summary)
@@ -19,14 +21,14 @@ It works on the commit that's checked out, and refuses to start with uncommitted
 <a name="requirements"></a>
 ## What it needs
 
-Rust, Node.js 22, Python 3, PostgreSQL's command-line tools, and a PostgreSQL server whose role can create databases. The server is `postgres://127.0.0.1` unless `POSTGRES` names another. The script creates each database it uses, and drops only those.
+Rust, Node.js 22, Python 3, PostgreSQL's command-line tools, and a PostgreSQL server whose role can create databases. The server is `postgres://127.0.0.1` unless `POSTGRES` names another. The script creates each database it uses, and drops only those. A password in `POSTGRES` is left out of `summary.json`, `checks.jsonl` and the logs, where it reads `[password]`, and `clean-evidence` fails when any other file of the evidence holds it.
 
-Playwright's browser comes from `npx playwright install chromium`, and the `laravel-new` check needs the [Laravel CLI](https://laravel.com/rust/docs/installation).
+Playwright's browser comes from `npx playwright install chromium`, the `laravel-new` check needs the [Laravel CLI](https://laravel.com/rust/docs/installation), and the `audit-*` checks need `cargo install cargo-audit --locked` and a network. They fetch public advisory lists, and npm is told the names and versions in `package-lock.json`. Without one of these its check is `blocked`, so the verdict isn't `pass`.
 
 <a name="summary"></a>
 ## Reading the summary
 
-`summary.json` holds the commit, the toolchain, the hashes of both lockfiles, and one entry for each check, with the exact command, how long it took and the log it wrote. `status` is one of four words:
+`summary.json` holds the commit, the toolchain, the hashes of both lockfiles, and one entry for each check, with the command, how long it took and the log it wrote. The command is a program with its arguments, or one of the functions in `release.sh` with the same name. `status` is one of four words:
 
 | `status` | What it means |
 | --- | --- |
@@ -37,7 +39,7 @@ Playwright's browser comes from `npx playwright install chromium`, and the `lara
 
 `summary.json` has one `verdict`: `pass`, `fail` or `incomplete` (nothing failed, but something was blocked or left out). Until the run ends it says `unfinished`, so a run that was killed halfway never says `pass`. A check that has more than one row counts by its worst one: nothing recorded later undoes a failure, a block or a check that wasn't run. To try again, start again in a new folder.
 
-A check that couldn't run is never left out of the summary, and never counts as a pass. A browser test that finds nothing to look at gets a `blocked` row of its own, such as `app-left-out`. The script exits 0 when every check passed, 1 when one failed, and 2 when none failed but some didn't run.
+A check that couldn't run is never left out of the summary, and never counts as a pass. The script has a list of the checks there are, and one without a result fails. A browser test that finds nothing to look at gets a `blocked` row of its own, such as `app-left-out`, read from Playwright's own report. One that passed on its second try counts as a pass, and `note` names it. The script exits 0 when every check passed, 1 when one failed, and 2 when none failed but some didn't run.
 
 Every check also says what its evidence is worth:
 
@@ -60,15 +62,17 @@ ONLY="npm-ci frontend clippy" scripts/verify/release.sh ~/spinto-evidence
 
 | Check | What it does |
 | --- | --- |
-| `gate` | The recorder's own test, `scripts/verify/checks_test.sh`: a pass can't follow a failure, and a killed run leaves no verdict |
+| `gate` | The gate's own test, `scripts/verify/checks_test.sh`: what the recorder makes of every exit code and order of rows, what the recovery scripts make of the reader's answers, and what `release.sh` and `fresh-host.sh` say when a program fails, is blocked or leaves something out, with stand-ins for every program they call |
 | `toolchain` | Records the toolchain and lockfiles, and fails when the [compatibility table](../compatibility/laravel-rust.md#supported-versions) doesn't list the locked `laravel-rust` |
 | `npm-ci`, `frontend`, `types`, `vitest` | Installs the locked packages, builds the frontend, checks its types and runs its tests |
 | `fmt`, `clippy`, `build`, `test` | Formatting, lints as errors, the workspace, and `cargo test --workspace` |
 | `features` | Compiles and lints Spinto with the default features (`mcp` and `sqlite`), `sqlite` alone, `postgres` alone, and `mcp` with `postgres` |
-| `package` | `cargo package`: the package compiles on its own, and holds the built frontend and the third-party notices and nothing else of the repository. Nothing is published |
+| `package` | `cargo package`: the package compiles on its own, and holds the source, the migrations, the built frontend, the third-party notices and nothing else. Nothing is published |
+| `audit-crate`, `audit-workspace`, `audit-example` | No known advisory applies, from RustSec and npm's registry, to three sets of dependencies: what a host gets with the crate, everything in the two lockfiles, and the example application's. Crates that are unmaintained or yanked are listed and don't fail it |
+| `since-release` | Writes `since-release.txt`: every file and every test that differs from the release in `FROM`, by name. It fails when a migration that release shipped has changed. Everything else is for you to read |
 | `postgres` | There's a server, and its role can create databases |
-| `real-*` | Every test marked `#[ignore]`, each with a real worker and a database of its own |
-| `recovery` | The [recovery suite](recovery.md): workers killed and stopped around real runs |
+| `real-*` | Every test marked `#[ignore]`, each file with a real worker and a database of its own. A file whose tests didn't all run fails |
+| `recovery` | The [recovery suite](recovery.md): workers killed and stopped around real runs, and Spinto's reader compared with the rows at every snapshot |
 | `sqlite` | One real run and one real batch on SQLite, compared on the page, in MCP and in the rows, and every MCP tool |
 | `browser` | Playwright's browser is installed |
 | `preview`, `preview-axe` | The preview's screenshots from fixtures, at three widths, light and dark, with no accessibility violation |
@@ -77,6 +81,7 @@ ONLY="npm-ci frontend clippy" scripts/verify/release.sh ~/spinto-evidence
 | `mcp` | Every MCP tool over stdio and over HTTP, with the same answer from both |
 | `read-only` | Every row of the runtime's nine tables hashes the same after `app`, `exports` and `mcp` as before, with no worker running |
 | `laravel-new`, `minimal-host` | [A new application](#new-application) |
+| `same-commit`, `clean-evidence` | The commit, the tree and the example application are the ones the run started with, and no file holds the password in `POSTGRES` |
 
 <a name="new-application"></a>
 ## A new application
@@ -89,11 +94,13 @@ scripts/verify/fresh-host.sh ~/spinto-evidence/fresh-host
 
 It makes an application with `laravel new <name> --rust`, adds Spinto the way [Installation](../installation.md) says, and starts a workflow with a retried step and a batch with a failing job. A real worker runs both. Then it opens every page and compares the run and the batch on the page, in MCP and in the rows.
 
-On a second database it installs the last release, runs the same work, [upgrades](../installation.md#upgrading) to this commit, runs it again, [rolls back](../installation.md#rolling-back) and runs it once more. Every record stays the same on all three surfaces, each version's worker keeps recording observations, and the application proves which version it serves by the hash of its JavaScript. `FROM` names another release to start from.
+On a second database it installs the last release, runs the same work, [upgrades](../installation.md#upgrading) to this commit, runs it again, [rolls back](../installation.md#rolling-back) and runs it once more. Every record stays the same on all three surfaces, each version's worker keeps recording observations, and the application proves which version it serves by the hash of its JavaScript. `FROM` names another release to start from, and the note of `prerequisites` says which commit it was. The commit under test is refused: upgrading from it to itself proves nothing.
 
 With `APPLICATION=minimal`, the script writes a small application itself. Use it on a machine without the Laravel CLI. It isn't what a newcomer has, so it never counts as `laravel-new`: `release.sh` records the two apart, and `laravel-new` stays `blocked` until the CLI is there.
 
 <a name="limits"></a>
 ## What it doesn't prove
+
+No check has a time limit: one that hangs leaves the run `unfinished`, never a verdict.
 
 It runs on one machine with one operating system. It opens no connection to Laravel Cloud, Amazon SQS or a Redis server, and measures nothing. The [compatibility page](../compatibility/laravel-rust.md#what-was-run) lists what was run and what wasn't.

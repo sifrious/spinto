@@ -11,6 +11,9 @@
 # Needs the example app's database migrated (`laravel migrate` in examples/onboarding) and cargo.
 #
 #   scripts/verify/recovery-suite.sh <evidence-dir> [scenario...]
+#
+# It exits 0 when every scenario passed, 1 when one failed, and 77 when none failed but Spinto's reader
+# couldn't be compared in one of them.
 set -uo pipefail
 
 OUT="${1:?usage: recovery-suite.sh <evidence-dir> [scenario...]}"
@@ -166,11 +169,4 @@ for scenario in "${SCENARIOS[@]}"; do
   run_scenario "$scenario" "${scenario//-/_}"
 done
 
-passed="$(grep -c ' PASS ' "$OUT/verdicts.txt" || true)"
-total="$(wc -l < "$OUT/verdicts.txt" | tr -d ' ')"
-if [ "$passed" -eq "$total" ]; then
-  echo "SUITE PASS $passed/$total" | tee -a "$OUT/verdicts.txt"
-else
-  echo "SUITE FAIL $passed/$total" | tee -a "$OUT/verdicts.txt"
-  exit 1
-fi
+finish_suite "${#SCENARIOS[@]}"

@@ -15,18 +15,25 @@
 #   POSTGRES      the server to make scratch databases on (default: postgres://127.0.0.1)
 #
 # It works on clones in a temporary directory, makes its own databases, and removes all of them when it
-# ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked.
+# ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked. checks.sh, the
+# recorder, drops every other environment variable and refuses uncommitted changes.
 set -uo pipefail
 
 OUT="${1:?usage: fresh-host.sh <evidence-dir>}"
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-VERIFY="$REPO/scripts/verify"
-SHA="$(git -C "$REPO" rev-parse HEAD)"
+REPO="$(dirname "$0")/../.."
 APPLICATION="${APPLICATION:-laravel-new}"
+case "$APPLICATION" in
+  laravel-new | minimal) ;;
+  *) echo "APPLICATION is laravel-new or minimal, not $APPLICATION" >&2; exit 1 ;;
+esac
+STEPS=(prerequisites "$APPLICATION" clone add-spinto install install-run install-browse
+  upgrade-from upgrade-from-run upgrade upgrade-run upgrade-browse rollback rollback-run rollback-browse)
+REQUIRED="laravel-new ${STEPS[*]}"
+# shellcheck source=scripts/verify/checks.sh
+source "$(dirname "$0")/checks.sh"
+VERIFY="$REPO/scripts/verify"
 FROM="${FROM:-v0.1.0}"
 PG="${POSTGRES:-postgres://127.0.0.1}"
-# shellcheck source=scripts/verify/checks.sh
-source "$VERIFY/checks.sh"
 
 WORK="$(mktemp -d -t spinto-fresh-host)"
 HOST_DIR="$WORK/host"
@@ -51,13 +58,15 @@ clean_up() {
   rm -rf "$WORK"
 }
 trap clean_up EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
 missing() { echo "$1"; exit 77; }
 
 prerequisites() (
   psql "$PG/postgres" -tAc 'select version()' || missing "no PostgreSQL server at $PG"
-  git -C "$REPO" rev-parse "$FROM^{commit}" || missing "no release $FROM in this clone; fetch its tags"
+  from="$(git -C "$REPO" rev-parse "$FROM^{commit}")" || missing "no release $FROM in this clone; fetch its tags"
+  [ "$from" != "$SHA" ] || missing "$FROM is this commit, and upgrading from it to itself proves nothing"
+  echo "note: upgrades from $FROM, commit $from"
 )
 
 # `laravel new <name> --rust`, the way a newcomer starts.
@@ -70,6 +79,7 @@ laravel_new() (
   cd "$WORK"
   "$cli" new spinto-host --rust --no-interaction
   mv spinto-host "$HOST_DIR"
+  echo "note: $version, at $(command -v "$cli")"
 )
 
 # The clone the application depends on, as docs/installation.md has it.
@@ -230,8 +240,7 @@ PY
 }
 
 # One step after another: the first that doesn't pass blocks the rest.
-later=(prerequisites "$APPLICATION" clone add-spinto install install-run install-browse
-  upgrade-from upgrade-from-run upgrade upgrade-run upgrade-browse rollback rollback-run rollback-browse)
+later=("${STEPS[@]}")
 step() {
   local name="$1" rest
   shift
@@ -242,14 +251,11 @@ step() {
   exit $?
 }
 
+[ "$APPLICATION" = laravel-new ] || skipped laravel-new live notRun "APPLICATION=minimal: the application is one this script writes"
 step prerequisites prerequisites
 case "$APPLICATION" in
   laravel-new) step laravel-new laravel_new ;;
-  minimal)
-    skipped laravel-new live notRun "APPLICATION=minimal: the application is one this script writes"
-    step minimal minimal_host
-    ;;
-  *) echo "APPLICATION is laravel-new or minimal, not $APPLICATION" >&2; exit 1 ;;
+  minimal) step minimal minimal_host ;;
 esac
 step clone clone
 step add-spinto add_spinto

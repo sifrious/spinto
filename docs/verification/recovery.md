@@ -51,20 +51,20 @@ Each scenario writes a directory named after it:
 | `NN-<stage>.jsonl` | The run's row, its steps, its queued jobs and its side effects, as JSON lines, taken at that stage |
 | `reader/NN-<stage>.*` | At the same moment: what Spinto's reader returned (`.json`), the rows and `workflow:show --json` it was compared with, and the result (`.compare.txt`) |
 | `checks.txt` | Each expectation, `ok` or `FAIL`, and the side-effect and `tries` counts |
-| `verdict.txt` | One line: `VERDICT <scenario> PASS|FAIL run=<id> reader=<match|mismatch|blocked>` |
+| `verdict.txt` | One line: `VERDICT <scenario> PASS|BLOCKED|FAIL run=<id> reader=<match|blocked|mismatch|not run>` |
 | `workflow-show.txt`, `workflow-show.json` | The runtime's own view of the finished run |
 | `side-effects.txt` | Every execution of every step's external work, with its attempt number |
 | `worker-*.log`, `commands.log` | The workers' and commands' output |
 
-The evidence directory also gets `timeline.log`, every event with a UTC timestamp, and `verdicts.txt`, every verdict line followed by `SUITE PASS n/n` or `SUITE FAIL n/n`. The script exits non-zero when any scenario fails.
+The evidence directory also gets `timeline.log`, every event with a UTC timestamp, and `verdicts.txt`, every verdict line followed by `SUITE PASS n/n`, `SUITE BLOCKED m/n` or `SUITE FAIL m/n`, where m counts the scenarios that passed. The script exits 0 when every scenario passed, 1 when one failed or left no verdict, and 77 when none failed and one was blocked.
 
 At every snapshot, the scripts also run `demo:reader <run>`, which prints `Reader::run` as `spinto.v1` JSON, the way the reader's own PostgreSQL test drives it. The comparison, `scripts/verify/compare_reader.py`, checks:
 
 - the run's status against its row and against `workflow:show --json`
 - every entry's status, tries and timeout against the rows and `workflow:show`
-- that none of the reader's own evidence checks failed
+- that none of the reader's own evidence checks failed or was blocked
 
-It also records what Spinto would show at that moment: the run's activity, the graph's frontier and the current entry. A worker keeps running between the reads, so a disagreement is read again twice before it counts. A mismatch at any stage fails the scenario. While the reader can't read, the comparison is recorded as `blocked` and doesn't fail it.
+It also records what Spinto would show at that moment: the run's activity, the graph's frontier and the current entry. A worker keeps running between the reads, so a disagreement is read again twice before it counts. `reader` is the worst of the scenario's snapshots, and a later one never makes it better. A mismatch at any stage fails the scenario. When the reader couldn't read at a stage, when one of its own checks was blocked, or when nothing was compared at all, the scenario is `BLOCKED`: what the worker did held, and nothing is known about what Spinto showed of it.
 
 <a name="results"></a>
 ## What the runs showed
@@ -73,7 +73,7 @@ All runs were on Postgres with the database queue:
 
 | Run | Result |
 | --- | --- |
-| Before the reader existed: the suite and `worker-interruption.sh` | `SUITE PASS 5/5` and `PASS`. Reader comparison `blocked` |
+| Before the reader existed: the suite and `worker-interruption.sh` | `SUITE PASS 5/5` and `PASS`. Reader comparison `blocked`, so the scripts would say `BLOCKED` now |
 | With the reader: `worker-interruption.sh` | `PASS`, reader `match` at all 6 stages |
 | With the reader: the suite | `SUITE FAIL 4/5`. `stranded-recovered` stopped early; the other four passed with the reader matching at every stage |
 | `stranded-recovered` alone, twice | Once `FAIL`, once `PASS` with the reader matching |

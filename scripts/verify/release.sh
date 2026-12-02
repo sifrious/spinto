@@ -3,13 +3,17 @@
 # writes what each one did to <evidence-dir>/summary.json: `pass`, `fail`, `blocked` (something it needs is
 # missing) or `notRun` (you left it out). It never publishes, tags, pushes or deploys.
 #
-#   scripts/verify/release.sh <evidence-dir>      a new folder each time: one that holds a run is refused
+#   scripts/verify/release.sh <evidence-dir>      a new folder each time, outside the repository
 #   ONLY="npm-ci frontend clippy" scripts/verify/release.sh <evidence-dir>
 #              runs the checks you name, so name what they need too; the others are `notRun`
 #
 #   POSTGRES   the server to make scratch databases on (default: postgres://127.0.0.1). The role needs
 #              CREATEDB. The script makes its own databases and drops only those.
-#   LARAVEL_CLI, FROM   passed on to fresh-host.sh
+#   FROM       the release to compare with and to upgrade from (default: v0.1.0)
+#   LARAVEL_CLI   passed on to fresh-host.sh
+#
+# checks.sh, the recorder, drops every other environment variable, such as RUSTFLAGS and FORCE_COLOR, and it
+# ends the run as a failure when the commit or the tree moved while it ran.
 #
 # Evidence is kept apart: fixture/ holds pages drawn from recorded or synthetic props, live/ what a real
 # worker, database and host did. It exits 0 when every check passed, 1 when one failed, and 2 when none
@@ -17,27 +21,23 @@
 set -uo pipefail
 
 OUT="${1:?usage: release.sh <evidence-dir>}"
-REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-PG="${POSTGRES:-postgres://127.0.0.1}"
-cd "$REPO" || exit 1
-
-if [ -n "$(git status --porcelain)" ]; then
-  echo "Commit or remove these first: the evidence names one commit." >&2
-  git status --short >&2
-  exit 1
-fi
-SHA="$(git rev-parse HEAD)"
-
-# Nothing a developer has set decides a check.
-while read -r name; do unset "$name"; done < <(env | grep -oE '^(SPINTO_[A-Z_]+|DATABASE_URL|DB_[A-Z_]+)' )
-
+REPO="$(dirname "$0")/../.."
+# Every check there is. One that's missing from the run is a failure, so a new one goes in this list too.
+REQUIRED="gate toolchain npm-ci frontend types vitest fmt clippy build test features package
+  audit-crate audit-workspace audit-example since-release
+  postgres real-mcp_runtime real-observations_postgres real-pagination real-queues_postgres real-reader_postgres recovery sqlite
+  browser preview preview-axe demo lapsed-run app exports app-axe mcp read-only laravel-new minimal-host"
 # shellcheck source=scripts/verify/checks.sh
-source scripts/verify/checks.sh
-mkdir -p "$OUT/live" "$OUT/fixture"
+source "$(dirname "$0")/checks.sh"
+cd "$REPO" || exit 1
+PG="${POSTGRES:-postgres://127.0.0.1}"
+export FROM="${FROM:-v0.1.0}"
+mkdir "$OUT/live" "$OUT/fixture" || exit 1
 
 APP="$REPO/examples/onboarding"
-TARGET="$(cargo metadata --format-version 1 --no-deps | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')"
-BIN="$TARGET/debug/onboarding"
+# This checkout's own, so no other one puts its build where a check looks.
+export CARGO_TARGET_DIR="$REPO/target"
+BIN="$CARGO_TARGET_DIR/debug/onboarding"
 DATABASES=() PIDS=()
 
 clean_up() {
@@ -48,7 +48,7 @@ clean_up() {
   done
 }
 trap clean_up EXIT
-trap 'exit 130' INT TERM
+trap 'exit 130' INT TERM HUP
 
 # For a function with its body in (…): the check is blocked, and this is why.
 missing() { echo "$1"; exit 77; }
@@ -157,18 +157,37 @@ features() {
   done
 }
 
-# The package a host would download: what it holds, and that it compiles on its own. Git ignores the built
-# dist/, which is why Cargo needs --allow-dirty.
+# The example application the live checks run, and its hash, which is compared again when the run ends.
+build() {
+  cargo build --locked --workspace || return 1
+  shasum -a 256 "$BIN" > "$OUT/under-test.sha256" || return 1
+  echo "note: $(cut -c1-64 "$OUT/under-test.sha256") is the example application"
+}
+
+# The package a host would download: that it compiles on its own, and that it holds these files and nothing else.
+# Git ignores the built dist/, which is why Cargo needs --allow-dirty.
 package() {
   cargo package --locked --allow-dirty -p spinto || return 1
-  local list
+  local list other
   list="$(cargo package --locked --allow-dirty -p spinto --list)"
   echo "$list"
   for file in dist/app.js dist/app.css dist/THIRD-PARTY-NOTICES.md LICENSE.md README.md build.rs src/lib.rs; do
     grep -qx "$file" <<< "$list" || { echo "the package lacks $file"; return 1; }
   done
-  ! grep -E '^(examples|tests|scripts|docs|node_modules|resources/js)/' <<< "$list"
+  other="$(grep -vxE 'src/[a-z_/]+\.rs|database/migrations/[a-z0-9_]+\.rs|dist/(app\.js|app\.css|THIRD-PARTY-NOTICES\.md)|build\.rs|Cargo\.(toml|toml\.orig|lock)|\.cargo_vcs_info\.json|README\.md|LICENSE\.md' <<< "$list")"
+  [ -z "$other" ] || { echo "the package shouldn't hold $other"; return 1; }
 }
+
+# Known advisories for what a host gets with the crate, for everything the workspace builds and tests with, and
+# for the example application. The advisory lists are fetched; nothing of this repository is sent but the names
+# and versions npm asks about.
+audit() { python3 -I scripts/verify/audit.py "$1"; }
+
+# What changed since the release: every file and every test, by name. It's there to be read.
+since_release() (
+  git rev-parse --verify --quiet "$FROM^{commit}" || missing "no release $FROM in this clone; fetch its tags"
+  python3 -I scripts/verify/since_release.py "$FROM" "$SHA" "$OUT/since-release.txt"
+)
 
 check gate static scripts/verify/checks_test.sh
 check toolchain static toolchain
@@ -178,10 +197,14 @@ needing npm-ci types static npx tsc --noEmit
 needing npm-ci vitest fixture npx vitest run
 check fmt static cargo fmt --check
 needing frontend clippy static cargo clippy --locked --workspace --all-targets -- -D warnings
-needing frontend build static cargo build --locked --workspace
+needing frontend build static build
 needing build test fixture cargo test --locked --workspace --no-fail-fast
 needing frontend features static features
 needing frontend package static package
+check audit-crate static audit crate
+needing npm-ci audit-workspace static audit workspace
+check audit-example static audit example
+check since-release static since_release
 
 # --- Real workers and databases
 
@@ -192,14 +215,24 @@ postgres() (
 )
 check postgres live postgres
 
+# The ignored tests of one file, on the database in DATABASE. All of them have to run: a filter that finds none
+# passes too.
+real() (
+  export "$2=$DATABASE"
+  cargo test --locked --test "$1" -- --ignored --test-threads=1 || exit 1
+  wanted="$(grep -c '#\[ignore' "tests/$1.rs")"
+  ran="$(grep -oE '^test result: ok\. [0-9]+ passed' "$OUT/logs/real-$1.log" | grep -oE '[0-9]+')"
+  [ "$ran" = "$wanted" ] || { echo "tests/$1.rs has $wanted ignored tests, and ${ran:-none} ran"; exit 1; }
+)
+
 # Every test file with an ignored test names the variable its database goes in: SPINTO_<…>_DATABASE_URL.
 for file in $(grep -l '#\[ignore' tests/*.rs); do
   name="$(basename "$file" .rs)"
   variable="$(grep -oE 'SPINTO_[A-Z]+_DATABASE_URL' "$file" | head -1)"
   if [ -z "$variable" ]; then
     skipped "real-$name" live blocked "$file doesn't say which variable its database goes in"
-  elif passed postgres && new_database url; then
-    needing "build" "real-$name" live env "$variable=$url" cargo test --locked --test "$name" -- --ignored --test-threads=1
+  elif passed postgres && new_database DATABASE; then
+    needing "build" "real-$name" live real "$name" "$variable"
   else
     skipped "real-$name" live blocked "needs postgres"
   fi
@@ -285,9 +318,12 @@ browser() (
   node -e 'const {chromium} = require("@playwright/test"); if (!require("fs").existsSync(chromium.executablePath())) process.exit(1)' \
     || missing "Playwright's browser isn't installed: npx playwright install chromium"
 )
+# One project's browser tests. Playwright's own report says how many ran and how, so its text decides nothing.
 playwright() {
   local project="$1" evidence="$2"
-  SPINTO_PREVIEW_PORT="$PREVIEW_PORT" SPINTO_APP_URL="${APP_URL:-}" SPINTO_EVIDENCE="$evidence" npx playwright test --project "$project"
+  SPINTO_PREVIEW_PORT="$PREVIEW_PORT" SPINTO_APP_URL="${APP_URL:-}" SPINTO_EVIDENCE="$evidence" \
+    PLAYWRIGHT_JSON_OUTPUT_FILE="$OUT/logs/$project.json" npx playwright test --project "$project" --reporter=list,json || return 1
+  python3 -I scripts/verify/browser_tests.py "$OUT/logs/$project.json"
 }
 # Every page axe looked at, and that it found nothing on any of them.
 axe() {
@@ -305,10 +341,10 @@ PREVIEW_PORT="$(free_port)"
 
 # A browser test that found nothing to look at skips itself. That's recorded, so it can't pass for a pass.
 left_out() {
-  local log="$OUT/logs/$1.log" count
+  local why
   passed "$1" || return
-  count="$(grep -oE '^ +[0-9]+ skipped' "$log" | grep -oE '[0-9]+')" || return
-  skipped "$1-left-out" "$2" blocked "$count tests had nothing to look at: $(grep -E '^ +- ' "$log" | sed -E 's/.*› //; s/ at [0-9]+px.*//' | sort -u | paste -sd, -)"
+  why="$(python3 -I scripts/verify/browser_tests.py "$OUT/logs/$1.json" skipped)" || why="its report can't be read"
+  [ -z "$why" ] || skipped "$1-left-out" "$2" blocked "$why"
 }
 
 needing "npm-ci" browser static browser
@@ -351,9 +387,9 @@ fi
 # What the run inside says. The minimal application leaves `laravel-new` out on purpose, and that's the only row it
 # may leave out. Any other one that's blocked or wasn't run stays that way here.
 fresh_host() (
-  out="$OUT/live/$1"
-  ONLY="" APPLICATION="$1" CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$TARGET}" POSTGRES="$PG" scripts/verify/fresh-host.sh "$out"
-  if [ "$1" = minimal ]; then nested "$out" laravel-new; else nested "$out"; fi
+  out="$OUT/live/$1" code=0
+  ONLY="" APPLICATION="$1" POSTGRES="$PG" scripts/verify/fresh-host.sh "$out" || code=$?
+  if [ "$1" = minimal ]; then nested "$code" "$out" laravel-new; else nested "$code" "$out"; fi
 )
 needing "postgres frontend" laravel-new live fresh_host laravel-new
 needing "postgres frontend" minimal-host live fresh_host minimal

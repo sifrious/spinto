@@ -58,4 +58,4 @@ interrupted_step() {
 provisioning_tried() { [ "$(step_tries "$1" "provision workspace")" -ge 1 ]; }
 
 run_scenario worker-interruption interrupted_step
-grep -q ' PASS ' "$OUT/verdicts.txt"
+finish_suite 1

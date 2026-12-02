@@ -40,6 +40,7 @@ One Mac, 2 December 2026. The names are the checks of `scripts/verify/release.sh
 | A new application from `laravel new <name> --rust` | | `laravel-new` | Blocked: the Laravel CLI for Rust wasn't installed on that Mac |
 | A small application the script writes | | `minimal-host` | Run. It doesn't stand in for the row above |
 | An upgrade from 0.1.0, and back | | `minimal-host` | Run, in that small application and on PostgreSQL |
+| Known advisories | npm's and RustSec's lists | `audit-*` | Blocked: `cargo audit` wasn't installed on that Mac. npm's list had nothing for what the crate bundles, the workspace or the example |
 | Linux, Windows, Laravel Cloud | | | Not run |
 
 <a name="the-columns-spinto-reads"></a>

@@ -156,10 +156,18 @@ record_views() {
   "$BIN" demo:effects "$RUN" > "$DIR/side-effects.txt" 2>&1 || true
 }
 
+# The reader's result for the scenario is its worst snapshot: a later one never makes it better.
+reader_was() {
+  case "$READER $1" in
+    "mismatch "* | "blocked blocked" | "blocked match") ;;
+    *) READER="$1" ;;
+  esac
+}
+
 # Compares the reader's spinto.v1 detail with the rows and with `workflow:show --json`, the way the
-# reader's own PostgreSQL test does, and fails on any of the reader's evidence checks that failed.
+# reader's own PostgreSQL test does, and with what the reader's evidence checks say themselves.
 # The worker keeps going while this runs, so a disagreement is read again twice before it counts.
-# Updates READER: blocked, match, or mismatch (which sticks for the rest of the scenario).
+# Updates READER: match, blocked (the reader couldn't read, or one of its checks was blocked) or mismatch.
 compare_reader() {
   local stage="$1" code attempt
   local prefix="$DIR/reader/$stage"
@@ -171,7 +179,7 @@ compare_reader() {
     if [ "$code" -ne 0 ]; then
       echo "READER BLOCKED: demo:reader exited $code: $(tr '\n' ' ' < "$prefix.stderr")" > "$prefix.compare.txt"
       log "reader at $stage: blocked (exit $code)"
-      [ "$READER" = mismatch ] || READER="blocked"
+      reader_was blocked
       return 0
     fi
     "$BIN" workflow:show "$RUN" --json > "$prefix.cli.json" 2>/dev/null || true
@@ -180,16 +188,17 @@ compare_reader() {
       q "select row_to_json(s) from (select kind, name, status, tries from workflow_steps where run_id = '$RUN' order by id) s"
     } > "$prefix.rows.jsonl"
 
-    if python3 -I "$REPO_DIR/scripts/verify/compare_reader.py" "$prefix.json" "$prefix.rows.jsonl" "$prefix.cli.json" > "$prefix.compare.txt"; then
+    python3 -I "$REPO_DIR/scripts/verify/compare_reader.py" "$prefix.json" "$prefix.rows.jsonl" "$prefix.cli.json" > "$prefix.compare.txt" || code=$?
+    if [ "$code" -eq 0 ]; then
       log "reader at $stage: $(head -1 "$prefix.compare.txt")"
-      [ "$READER" = mismatch ] || READER="match"
+      reader_was match
       return 0
     fi
     sleep 0.5
   done
 
   log "reader at $stage: $(tr '\n' ' ' < "$prefix.compare.txt")"
-  READER="mismatch"
+  if [ "$code" -eq 77 ]; then reader_was blocked; else reader_was mismatch; fi
 }
 
 # Checks one expectation of the current scenario and records it.
@@ -204,7 +213,9 @@ expect() {
   fi
 }
 
-# Runs one scenario function in its own evidence directory and writes its verdict line.
+# Runs one scenario function in its own evidence directory and writes its verdict line: FAIL when an
+# expectation didn't hold or the reader disagreed, BLOCKED when it all held and the reader couldn't be
+# compared at every snapshot, or at none, and PASS otherwise.
 run_scenario() {
   local name="$1" fn="$2"
   DIR="$OUT/$name"
@@ -222,11 +233,29 @@ run_scenario() {
   [ "$READER" = mismatch ] && FAILURES+=("the reader disagrees with the rows or workflow:show")
 
   local verdict
-  if [ "${#FAILURES[@]}" -eq 0 ]; then
-    verdict="VERDICT $name PASS run=$RUN reader=$READER"
-  else
+  if [ "${#FAILURES[@]}" -gt 0 ]; then
     verdict="VERDICT $name FAIL run=$RUN reader=$READER: $(IFS=';'; echo "${FAILURES[*]}")"
+  elif [ "$READER" = match ]; then
+    verdict="VERDICT $name PASS run=$RUN reader=match"
+  else
+    verdict="VERDICT $name BLOCKED run=$RUN reader=$READER"
   fi
   echo "$verdict" | tee "$DIR/verdict.txt" >> "$OUT/verdicts.txt"
   log "$verdict"
+}
+
+# Adds the suite's line to verdicts.txt and returns its exit code: 0 when every one of the scenarios
+# passed, 1 when one failed or has no verdict, and 77 when none did and one was blocked.
+# finish_suite <how many scenarios there are>
+finish_suite() {
+  local passed blocked verdict=FAIL code=1
+  passed="$(grep -c '^VERDICT [^ ]* PASS ' "$OUT/verdicts.txt")"
+  blocked="$(grep -c '^VERDICT [^ ]* BLOCKED ' "$OUT/verdicts.txt")"
+  if [ "$1" -gt 0 ] && [ "$passed" -eq "$1" ]; then
+    verdict=PASS code=0
+  elif [ "$1" -gt 0 ] && [ $((passed + blocked)) -eq "$1" ]; then
+    verdict=BLOCKED code=77
+  fi
+  echo "SUITE $verdict $passed/$1" | tee -a "$OUT/verdicts.txt"
+  return $code
 }

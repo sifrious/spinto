@@ -2,7 +2,8 @@
 
     python3 -I compare_reader.py <reader.json> <rows.jsonl> <cli.json>
 
-Prints MATCH or MISMATCH on the first line, then what Spinto shows, and exits 1 on a mismatch.
+Prints MATCH, BLOCKED or MISMATCH on the first line, then what Spinto shows. Exits 1 on a mismatch, and 77 when
+nothing disagrees but one of the reader's own evidence checks is blocked.
 """
 
 import json
@@ -46,9 +47,12 @@ else:
             if entry[field] != step[shown]:
                 problems.append(f"{step['name']!r} {shown}: reader {entry[field]!r}, workflow:show {step[shown]!r}")
 
+blocked = []
 for check in detail.get("evidence", []):
     if check["outcome"] == "fail":
         problems.append(f"the reader's own check {check['id']!r} failed: {check['detail']}")
+    elif check["outcome"] == "blocked":
+        blocked.append(f"the reader's own check {check['id']!r} is blocked: {check['detail']}")
 
 current = detail["run"]["currentEntry"]
 summary = (
@@ -63,5 +67,11 @@ if problems:
     print("\n".join(problems))
     print(summary)
     sys.exit(1)
+
+if blocked:
+    print("BLOCKED")
+    print("\n".join(blocked))
+    print(summary)
+    sys.exit(77)
 
 print(f"MATCH: {summary}")
