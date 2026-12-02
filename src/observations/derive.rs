@@ -20,7 +20,7 @@ use crate::contracts::{
 };
 use crate::workflows::derive::duration_ms;
 use crate::workflows::reader::duration_stats;
-use crate::workflows::redaction::PayloadPolicy;
+use crate::workflows::redaction::{Names, PayloadPolicy};
 
 /// Why a record has no trace link: the host exported no trace.
 pub const NO_TRACE: &str =
@@ -153,6 +153,16 @@ impl ObservedTry {
             self.state,
             TryState::Succeeded | TryState::Retrying | TryState::Failed
         )
+    }
+}
+
+/// The step names in a run's observations as its journal shows them: `names`, the run's own,
+/// replaces the ones that look like credentials with the same `[redacted N]` (C10).
+pub fn show_steps(rows: &mut [ObservationRow], names: &mut Names) {
+    for row in rows {
+        if let Some(step) = row.part.strip_prefix("step:") {
+            row.part = format!("step:{}", names.show(step));
+        }
     }
 }
 

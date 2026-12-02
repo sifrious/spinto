@@ -24,6 +24,7 @@ use laravel::Application;
 use mcp_support::{Stdio, example, example_dir, structured, text};
 use serde_json::{Value, json};
 use spinto::contracts::checks::EXPECTATION_PREFIX;
+use spinto::contracts::{RunDetail, TimelineKind};
 use spinto::workflows::Reader;
 
 /// The demo puts these in a run's input and in a step's output. No tool may ever show them.
@@ -98,6 +99,32 @@ fn wait_until(what: &str, timeout: Duration, mut done: impl FnMut() -> bool) {
             "timed out after {timeout:?} waiting for {what}"
         );
         thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// A finished run, once Spinto has observed the advance that finished it. The worker records that
+/// advance just after the store marks the run finished, so a read in between would differ from
+/// every later one.
+async fn observed_to_the_end(reader: &Reader, run: &str) -> RunDetail {
+    let started = Instant::now();
+    loop {
+        let detail = reader
+            .run(run)
+            .await
+            .expect("the reader reads")
+            .expect("the run exists");
+        let finished = detail.run.finished_at.as_value().copied();
+        let ended = detail.timeline.iter().any(|event| {
+            event.kind == TimelineKind::Advanced && finished.is_some_and(|at| event.at >= at)
+        });
+        if ended {
+            return detail;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "timed out waiting for Spinto to observe the advance that finished {run}"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 }
 
@@ -274,21 +301,13 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         .scope(async || {
             let reader = Reader::new();
             (
-                reader
-                    .run(&approved)
-                    .await
-                    .expect("the reader reads")
-                    .expect("the run exists"),
+                observed_to_the_end(&reader, &approved).await,
                 reader
                     .run(&waiting)
                     .await
                     .expect("the reader reads")
                     .expect("the run exists"),
-                reader
-                    .run(&rejected)
-                    .await
-                    .expect("the reader reads")
-                    .expect("the run exists"),
+                observed_to_the_end(&reader, &rejected).await,
                 reader
                     .failures(&Default::default())
                     .await
@@ -352,7 +371,17 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         normalized(entry.clone()),
         normalized(serde_json::to_value(expected_entry).expect("serializes"))
     );
-    assert!(text(&result).contains("Earlier tries' errors and times aren't recorded"));
+    // The example's worker runs Spinto's observer, so both tries are observed and listed.
+    let answer = text(&result);
+    assert!(
+        answer.contains("Tries recorded: 2. With Spinto's observations"),
+        "{answer}"
+    );
+    assert!(answer.contains("- try 1 failed (observation)"), "{answer}");
+    assert!(
+        answer.contains("- try 2 succeeded (observation)"),
+        "{answer}"
+    );
 
     let result = stdio.call(
         "inspect_workflow_step",

@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use laravel::db::{self, Builder, col};
 use laravel::time::Timestamp;
 
+use super::derive;
+use super::redaction::Names;
 use super::rows::{ResumeRow, RunPayloads, RunRecord, RunRow, StepRow, Tables, WaitRow};
 use crate::contracts::{CheckOutcome, SchemaCheck};
 
@@ -261,6 +263,9 @@ impl DatabaseStore {
                 });
             }
         }
+        for steps in steps.values_mut() {
+            derive::show_names(&mut Names::default(), steps, &mut [], &mut []);
+        }
 
         Ok(steps)
     }
@@ -340,7 +345,7 @@ impl DatabaseStore {
             .limit(MAX_ENTRIES)
             .get()
             .await?;
-        let steps = rows
+        let mut steps: Vec<StepRow> = rows
             .into_iter()
             .map(|row| StepRow {
                 id: row.id,
@@ -362,7 +367,7 @@ impl DatabaseStore {
             .await?
             .remove(id)
             .unwrap_or_default();
-        let waits: Option<Vec<WaitRow>> = self
+        let mut waits: Option<Vec<WaitRow>> = self
             .waits()
             .filter(col("run_id").eq(id))
             .select(["token", "number", "resumed_at"])
@@ -371,7 +376,7 @@ impl DatabaseStore {
             .get()
             .await
             .ok();
-        let resumes: Option<Vec<ResumeRow>> = self
+        let mut resumes: Option<Vec<ResumeRow>> = self
             .resumes()
             .filter(col("run_id").eq(id))
             .select(["token", "number", "created_at"])
@@ -387,6 +392,13 @@ impl DatabaseStore {
                 .iter()
                 .any(|wait| wait.number.is_some() && wait.resumed_at.is_some())
         });
+        let mut names = Names::default();
+        derive::show_names(
+            &mut names,
+            &mut steps,
+            waits.as_deref_mut().unwrap_or_default(),
+            resumes.as_deref_mut().unwrap_or_default(),
+        );
 
         Ok(Some(RunRecord {
             run,
@@ -399,6 +411,7 @@ impl DatabaseStore {
             attributes,
             waits,
             resumes,
+            names,
         }))
     }
 

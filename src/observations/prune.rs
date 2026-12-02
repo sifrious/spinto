@@ -4,7 +4,7 @@ use laravel::db::{self, col};
 use super::rows::{OBSERVATIONS, SIGHTINGS};
 use crate::SpintoConfig;
 
-/// Delete Spinto's observations and worker check-ins older than `SPINTO_RETENTION_DAYS` (C7).
+/// Delete Spinto's observations and worker check-ins older than `SPINTO_RETENTION_DAYS`.
 ///
 /// Spinto schedules this hourly, so it runs wherever the application runs its scheduler.
 #[command("spinto:prune")]

@@ -810,7 +810,7 @@
       "kind": "entryCompleted",
       "entryId": "step:provision workspace",
       "label": "Finished provision workspace",
-      "detail": "Succeeded on try 3. The runtime doesn't record when the earlier tries ran.",
+      "detail": "Succeeded on try 3.",
       "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },

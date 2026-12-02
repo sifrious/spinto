@@ -293,7 +293,8 @@ pub fn batch_summary(row: &BatchRow, provenance: Provenance) -> BatchSummary {
         name: Known::from_option(row.name.clone(), Known::None),
         state: batch_state(row.cancelled_at, row.finished_at),
         total_jobs: count(row.total_jobs),
-        pending_jobs: count(row.pending_jobs),
+        // The runtime counts a failed job as pending until a retry succeeds.
+        pending_jobs: count(row.pending_jobs).saturating_sub(count(row.failed_jobs)),
         failed_jobs: count(row.failed_jobs),
         processed_jobs: count(row.total_jobs).saturating_sub(count(row.pending_jobs)),
         allow_failures,
@@ -432,9 +433,10 @@ pub fn batch_agreement(
         batch.total_jobs.to_string(),
         found.total_jobs().to_string(),
     );
+    // The runtime's pending count includes the failed jobs.
     differ(
-        "pending jobs",
-        batch.pending_jobs.to_string(),
+        "pending jobs, failed included",
+        (batch.pending_jobs + batch.failed_jobs).to_string(),
         found.pending_jobs().to_string(),
     );
     differ(
@@ -483,12 +485,12 @@ pub fn batch_agreement(
 }
 
 /// Whether the batch's counts match its member rows, the way the runtime keeps them together:
-/// one member row per job, a failed job still counted as pending, and the failed count equal to
-/// the failed members.
+/// one member row per job, and the pending and failed counts equal to the pending and failed
+/// members.
 pub fn members_agreement(batch: &BatchSummary, by_status: &BTreeMap<String, u64>) -> EvidenceCheck {
     let members = |status: &str| by_status.get(status).copied().unwrap_or(0);
     let rows: u64 = by_status.values().sum();
-    let unfinished = members("pending") + members("failed");
+    let unfinished = members("pending");
     let mut differences = Vec::new();
     if rows != batch.total_jobs {
         differences.push(format!(
@@ -498,7 +500,7 @@ pub fn members_agreement(batch: &BatchSummary, by_status: &BTreeMap<String, u64>
     }
     if unfinished != batch.pending_jobs {
         differences.push(format!(
-            "{unfinished} members pending or failed, {} pending jobs",
+            "{unfinished} members pending, {} pending jobs",
             batch.pending_jobs
         ));
     }
@@ -514,7 +516,7 @@ pub fn members_agreement(batch: &BatchSummary, by_status: &BTreeMap<String, u64>
         (
             CheckOutcome::Pass,
             format!(
-                "`job_batch_jobs` agrees with the counts: {rows} member rows, {unfinished} of them pending or failed, {} failed.",
+                "`job_batch_jobs` agrees with the counts: {rows} member rows, {unfinished} of them pending, {} failed.",
                 members("failed")
             ),
         )

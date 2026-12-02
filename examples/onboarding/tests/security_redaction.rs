@@ -530,6 +530,267 @@ async fn mcp_never_returns_a_secret(app: Application) -> laravel::Result<()> {
     Ok(())
 }
 
+/// A wait token that looks like a provider key. The run also has a step named after it, so two
+/// different names need replacing in one run.
+const SECRET_WAIT: &str = "sk_live_waitname_000042";
+
+#[derive(Queueable)]
+pub struct SecretWait {
+    pub token: String,
+}
+
+#[workflow(name = "security.secret-wait")]
+impl SecretWait {
+    async fn handle(self, run: &Run) -> laravel::Result<()> {
+        run.step(format!("charge {}", self.token), async {
+            Ok(json!({ "charged": true }))
+        })
+        .await?;
+        run.wait_for::<bool>(self.token.as_str()).await?;
+
+        Ok(())
+    }
+}
+
+/// Starts the run on the sync queue, so it waits for `SECRET_WAIT` by the time this returns.
+async fn secret_wait_run() -> laravel::Result<String> {
+    let run = SecretWait {
+        token: SECRET_WAIT.to_owned(),
+    }
+    .start()
+    .await?;
+    let info = workflow::find(run).await?.expect("the run is in the store");
+    assert!(
+        info.steps().iter().any(|step| step.name() == SECRET_WAIT),
+        "the fixture didn't store the wait token, so the surface tests would prove nothing"
+    );
+
+    Ok(run.to_string())
+}
+
+/// A list page's rows, which load in a partial reload after the page itself.
+async fn rows(app: &Application, operator: &User, url: &str) -> String {
+    let visit = app
+        .get(url)
+        .acting_as(operator)
+        .header("x-inertia", "true")
+        .header("x-requested-with", "XMLHttpRequest")
+        .await;
+    visit.assert_ok();
+    let reload = visit.assert_inertia().reload_only(&["rows"]).await;
+
+    serde_json::to_string(reload.page()).expect("the page serializes")
+}
+
+fn assert_no_secret_wait(surface: &str, body: &str) {
+    assert!(!body.contains("sk_live_waitname"), "{surface} shows the wait token");
+    assert!(
+        body.contains("[redacted 1]") && body.contains("[redacted 2]"),
+        "{surface} doesn't show the replaced names, so it proves nothing: {body}"
+    );
+}
+
+/// C10, R2: a wait token or entry name that looks like a credential is replaced wherever a page or
+/// tool shows it, entry IDs included, and the run says which names were replaced and why.
+#[laravel::test(app = with_the_database_store_and_mcp)]
+async fn a_credential_wait_name_never_leaves_the_server(app: Application) -> laravel::Result<()> {
+    let operator = User::factory().operator().create().await?;
+    let run = secret_wait_run().await?;
+
+    let detail = Reader::new().run(&run).await?.expect("the reader finds the run");
+    let ids: Vec<&str> = detail.entries.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        ["step:[redacted 1]", "wait:[redacted 2]"],
+        "each replaced name keeps its own ID"
+    );
+    assert_eq!(detail.run.waiting_for, ["[redacted 2]"]);
+    let replaced = detail
+        .evidence
+        .iter()
+        .find(|check| check.id == "redacted-names")
+        .expect("the run says which names were replaced");
+    assert!(
+        replaced.detail.contains("workflow_steps.name") && replaced.detail.contains("workflow_waits.token"),
+        "the check names the replaced paths: {}",
+        replaced.detail
+    );
+    assert_no_secret_wait("Reader::run", &serde_json::to_string(&detail).expect("serializes"));
+
+    let page = app
+        .get(format!("/spinto/runs/{run}"))
+        .acting_as(&operator)
+        .header("x-inertia", "true")
+        .header("x-requested-with", "XMLHttpRequest")
+        .await;
+    page.assert_ok();
+    assert_no_secret_wait("the run page's props", &page.text());
+
+    for list in ["/spinto/waiting", "/spinto/runs"] {
+        let body = rows(&app, &operator, list).await;
+        assert!(body.contains(&run), "{list} doesn't list the run");
+        assert!(!body.contains("sk_live_waitname"), "{list} shows the wait token");
+        assert!(
+            body.contains("[redacted 2]"),
+            "{list} doesn't show what the run waits for"
+        );
+    }
+
+    let (status, body) = call_tool(&app, "list_waiting_workflows", json!({}), Some(MCP_TOKEN)).await;
+    assert_eq!(status, 200, "{body}");
+    assert!(body.contains(&run), "list_waiting_workflows lists the run: {body}");
+    assert!(
+        !body.contains("sk_live_waitname"),
+        "list_waiting_workflows shows the wait token"
+    );
+
+    let (status, body) = call_tool(
+        &app,
+        "inspect_workflow_run",
+        json!({ "run_id": run, "include": ["entries", "timeline", "graph", "payloads"] }),
+        Some(MCP_TOKEN),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    assert_no_secret_wait("inspect_workflow_run", &body);
+
+    let (status, body) = call_tool(
+        &app,
+        "inspect_workflow_step",
+        json!({ "run_id": run, "entry_id": format!("wait:{SECRET_WAIT}") }),
+        Some(MCP_TOKEN),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let reply: Value = serde_json::from_str(&body).expect("the MCP reply is JSON");
+    let answer = &reply["result"]["structuredContent"];
+    assert_eq!(
+        answer["error"]["kind"], "notFound",
+        "the token can't be confirmed by asking for its entry, whose ID is replaced too: {body}"
+    );
+    assert_eq!(
+        answer["result"]["entries"],
+        json!(["step:[redacted 1]", "wait:[redacted 2]"])
+    );
+
+    Ok(())
+}
+
+/// Attribute values the run page shows replaced: one under a secret name, one that looks like a
+/// credential under a plain name.
+const SECRET_ATTRIBUTE: &str = "plain-looking-9911";
+const CREDENTIAL_ATTRIBUTE: &str = "tok_live_oracle_7731";
+
+async fn attributed_run(marker: &str) -> laravel::Result<String> {
+    let run = SecretWait {
+        token: format!("approval-{marker}"),
+    }
+    .start()
+    .attribute("api_token", SECRET_ATTRIBUTE)
+    .attribute("reference", CREDENTIAL_ATTRIBUTE)
+    .attribute("customer", marker)
+    .await?;
+
+    Ok(run.to_string())
+}
+
+fn found(page: &spinto::contracts::Paginated<spinto::contracts::RunSummary>) -> Vec<String> {
+    page.items.iter().map(|run| run.id.clone()).collect()
+}
+
+/// R2: search and the attribute filter match only values as the pages show them. A value under a
+/// secret name, or one the redaction replaces, is never matched, so a guess can't be confirmed
+/// one character at a time, and the total doesn't give it away either.
+#[laravel::test(app = with_the_database_store_and_mcp)]
+async fn search_never_confirms_a_redacted_value(app: Application) -> laravel::Result<()> {
+    let operator = User::factory().operator().create().await?;
+    let first = attributed_run("cust-visible-0001").await?;
+    let second = attributed_run("cust-visible-0002").await?;
+    let reader = Reader::new();
+    let runs = |search: Option<&str>, attribute: Option<&str>| RunFilters {
+        search: search.map(str::to_owned),
+        attribute: attribute.map(str::to_owned),
+        range: Some("all".into()),
+        ..RunFilters::default()
+    };
+
+    for guess in [
+        "tok_live_oracle_77",
+        "oracle_77",
+        CREDENTIAL_ATTRIBUTE,
+        "plain-looking",
+        SECRET_ATTRIBUTE,
+    ] {
+        let page = reader.runs(&runs(Some(guess), None)).await?;
+        assert!(
+            page.items.is_empty(),
+            "searching `{guess}` finds a run: {:?}",
+            found(&page)
+        );
+        assert_eq!(page.total, Known::value(0), "the total for `{guess}` gives it away");
+    }
+    for filter in [
+        format!("api_token={SECRET_ATTRIBUTE}"),
+        format!("reference={CREDENTIAL_ATTRIBUTE}"),
+    ] {
+        match reader.runs(&runs(None, Some(&filter))).await {
+            Ok(page) => assert!(page.items.is_empty(), "filtering `{filter}` finds a run"),
+            Err(error) => assert!(!error.to_string().contains("oracle_7731"), "{error}"),
+        }
+    }
+
+    // What the pages show is still found, and pages through.
+    let page = reader.runs(&runs(Some("cust-visible"), None)).await?;
+    assert_eq!(found(&page), [second.clone(), first.clone()]);
+    assert_eq!(page.total, Known::value(2));
+    let one = reader
+        .runs(&RunFilters {
+            per_page: Some(1),
+            ..runs(Some("cust-visible"), None)
+        })
+        .await?;
+    assert_eq!(found(&one), std::slice::from_ref(&second));
+    let rest = reader
+        .runs(&RunFilters {
+            per_page: Some(1),
+            cursor: one.next_cursor.clone(),
+            ..runs(Some("cust-visible"), None)
+        })
+        .await?;
+    assert_eq!(found(&rest), std::slice::from_ref(&first));
+    assert_eq!(rest.next_cursor, None);
+    let filtered = reader.runs(&runs(None, Some("customer=cust-visible-0001"))).await?;
+    assert_eq!(found(&filtered), std::slice::from_ref(&first));
+
+    for url in [
+        "/spinto/runs?range=all&search=tok_live_oracle_77",
+        "/spinto/runs?range=all&search=plain-looking",
+        "/spinto/runs?range=all&attribute=api_token=plain-looking-9911",
+    ] {
+        let body = rows(&app, &operator, url).await;
+        assert!(
+            !body.contains(&first) && !body.contains(&second),
+            "{url} confirms the guess: {body}"
+        );
+    }
+    let body = rows(&app, &operator, "/spinto/runs?range=all&search=cust-visible").await;
+    assert!(
+        body.contains(&first) && body.contains(&second),
+        "the page search finds what it shows"
+    );
+
+    for query in ["tok_live_oracle_77", "oracle_77", "plain-looking"] {
+        let (status, body) = call_tool(&app, "search_workflows", json!({ "query": query }), Some(MCP_TOKEN)).await;
+        assert_eq!(status, 200, "{body}");
+        assert!(
+            !body.contains(&first) && !body.contains(&second),
+            "search_workflows confirms `{query}`: {body}"
+        );
+    }
+
+    Ok(())
+}
+
 /// Whether a string equal to `needle` is anywhere in the JSON value.
 fn holds_string(value: &Value, needle: &str) -> bool {
     match value {

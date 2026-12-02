@@ -16,13 +16,13 @@ use std::collections::BTreeMap;
 
 use laravel::time::Timestamp;
 
-use super::redaction::PayloadPolicy;
+use super::redaction::{Names, PayloadPolicy};
 use super::rows::{ResumeRow, RunPayloads, RunRecord, RunRow, Scope, StepRow, WaitRow};
 use crate::contracts::{
-    Activity, Attempt, AttemptOutcome, Entry, EntryKind, EntryRef, EntryStatus, ErrorRecord,
-    ExecutionGraph, Frontier, FrontierKind, GraphEdge, GraphEdgeKind, GraphNode, GraphNodeKind,
-    Known, Payload, Provenance, RunDetail, RunStatus, RunSummary, Source, TimelineEvent,
-    TimelineKind, WaitCondition, WaitState,
+    Activity, Attempt, AttemptOutcome, CheckOutcome, Entry, EntryKind, EntryRef, EntryStatus,
+    ErrorRecord, EvidenceCheck, ExecutionGraph, Frontier, FrontierKind, GraphEdge, GraphEdgeKind,
+    GraphNode, GraphNodeKind, Known, Payload, Provenance, RunDetail, RunStatus, RunSummary, Source,
+    TimelineEvent, TimelineKind, WaitCondition, WaitState,
 };
 
 /// Why a purged run's data is gone.
@@ -45,6 +45,86 @@ pub fn entry_id(kind: &str, name: &str) -> String {
 /// The token of an inbox entry, whose name is `token #N`.
 pub fn inbox_token(name: &str) -> &str {
     name.rsplit_once(" #").map_or(name, |(token, _)| token)
+}
+
+/// One run's entry names and wait tokens as Spinto shows them, replaced in place in the order the
+/// run reached them. This is the one place names leave the store's rows, so every record built from
+/// the rows, and every page and tool built from the records, shows the same replacement. An inbox
+/// entry keeps its value number, so `token #2` becomes `[redacted 1] #2`.
+pub fn show_names(
+    names: &mut Names,
+    steps: &mut [StepRow],
+    waits: &mut [WaitRow],
+    resumes: &mut [ResumeRow],
+) {
+    for step in steps {
+        step.name = match step.name.rsplit_once(" #") {
+            Some((token, number)) if step.kind == "inbox" => {
+                format!("{} #{number}", names.show(token))
+            }
+            _ => names.show(&step.name),
+        };
+    }
+    for wait in waits {
+        wait.token = names.show(&wait.token);
+    }
+    for resume in resumes {
+        resume.token = names.show(&resume.token);
+    }
+}
+
+/// Which stored names the record shows replaced, and why (R2). `None` when it shows them all.
+pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
+    let tables = &scope.tables;
+    let entries: Vec<String> = record
+        .steps
+        .iter()
+        .filter(|step| Names::is_replaced(&step.name))
+        .map(|step| format!("`{}`", entry_id(&step.kind, &step.name)))
+        .collect();
+    let mut paths = Vec::new();
+    if !entries.is_empty() {
+        paths.push(format!(
+            "{} of {}",
+            field(scope, &tables.steps, "name"),
+            entries.join(", ")
+        ));
+    }
+    let waits = record.waits.iter().flatten().map(|row| &row.token);
+    let resumes = record.resumes.iter().flatten().map(|row| &row.token);
+    for (table, rows) in [
+        (
+            &tables.waits,
+            waits.filter(|token| Names::is_replaced(token)).count(),
+        ),
+        (
+            &tables.resumes,
+            resumes.filter(|token| Names::is_replaced(token)).count(),
+        ),
+    ] {
+        if rows > 0 {
+            let rows = if rows == 1 {
+                "1 row".to_owned()
+            } else {
+                format!("{rows} rows")
+            };
+            paths.push(format!("{table}.token of {rows}"));
+        }
+    }
+    if paths.is_empty() {
+        return None;
+    }
+
+    Some(EvidenceCheck {
+        id: "redacted-names".into(),
+        label: "Redacted names".into(),
+        outcome: CheckOutcome::Pass,
+        detail: format!(
+            "Spinto replaced names that look like credentials, so they never leave the server: {}. Each distinct name is shown as `[redacted N]`, numbered in the order the run reached it, so its entries stay apart. Spinto shows no part of the name and no hash of it.",
+            paths.join("; ")
+        ),
+        source: Source::Derived,
+    })
 }
 
 /// The value number an entry reads: 1 for a wait, `N` for an inbox entry named `token #N`.
@@ -804,9 +884,8 @@ pub fn timeline(
                                     .into(),
                             ),
                             1 => None,
-                            count => Some(format!(
-                                "Succeeded on try {count}. The runtime doesn't record when the earlier tries ran."
-                            )),
+                            // The earlier tries' own events come from Spinto's observations.
+                            count => Some(format!("Succeeded on try {count}.")),
                         };
                         push(
                             finished_at,
@@ -1154,7 +1233,8 @@ pub fn context_keys(run: &RunRow, payloads: &RunPayloads) -> Known<Vec<String>> 
     }
 }
 
-/// Everything the run detail shows, without its evidence checks, which need the runtime.
+/// Everything the run detail shows. Its only evidence check is which names were replaced; the
+/// others need the runtime.
 pub fn detail(record: &RunRecord, scope: &Scope, policy: &PayloadPolicy) -> RunDetail {
     let run = &record.run;
     let steps = &record.steps;
@@ -1194,6 +1274,6 @@ pub fn detail(record: &RunRecord, scope: &Scope, policy: &PayloadPolicy) -> RunD
         ),
         timeline: timeline(run, steps, record.resumes.as_deref(), scope, policy),
         graph: graph(run, steps, scope.read_at),
-        evidence: Vec::new(),
+        evidence: names_check(record, scope).into_iter().collect(),
     }
 }

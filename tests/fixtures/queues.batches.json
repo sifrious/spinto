@@ -8,7 +8,7 @@
       },
       "state": "finished",
       "totalJobs": 4,
-      "pendingJobs": 1,
+      "pendingJobs": 0,
       "failedJobs": 1,
       "processedJobs": 3,
       "allowFailures": {

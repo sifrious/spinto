@@ -119,6 +119,41 @@ async fn a_request_without_the_bearer_token_is_refused_before_anything_is_read()
         .assert_status(401);
 }
 
+/// The answers name runs, entries and errors, so they get the pages' private headers: an answer,
+/// a refusal before the token check and a browser origin's `403` alike.
+#[laravel::test]
+async fn every_answer_carries_the_pages_private_headers() {
+    let app = with_token();
+    let (body, headers) = modern(3, "tools/list", json!({}));
+    let mut foreign = headers.clone();
+    foreign.push(("origin", "https://elsewhere.example".to_owned()));
+
+    for (what, response) in [
+        ("an answer", post(&app, &body, &headers, Some(TOKEN)).await),
+        ("a refusal", post(&app, &body, &headers, None).await),
+        (
+            "a foreign origin",
+            post(&app, &body, &foreign, Some(TOKEN)).await,
+        ),
+    ] {
+        for (name, value) in [
+            ("cache-control", "no-store, private"),
+            ("referrer-policy", "same-origin"),
+            ("x-robots-tag", "noindex, nofollow"),
+            ("x-content-type-options", "nosniff"),
+            ("x-frame-options", "DENY"),
+        ] {
+            assert_eq!(response.header(name), Some(value), "{what}: {name}");
+        }
+        assert!(
+            response
+                .header("content-security-policy")
+                .is_some_and(|policy| policy.contains("frame-ancestors 'none'")),
+            "{what}: content-security-policy"
+        );
+    }
+}
+
 #[laravel::test]
 async fn the_right_token_lists_the_read_only_tools() {
     let app = with_token();
@@ -191,10 +226,10 @@ async fn tool_descriptions_say_what_the_runtime_does_not_record() {
     };
 
     assert!(description("inspect_workflow_run").contains("running right now has no journal row"));
-    assert!(description("inspect_workflow_run").contains("not a history of attempts"));
+    assert!(description("inspect_workflow_run").contains("add the tries Spinto observed"));
     assert!(
         description("inspect_workflow_step")
-            .contains("earlier tries' errors and times aren't available")
+            .contains("earlier tries' errors and times come from Spinto's observations")
     );
     assert!(description("list_workflow_runs").contains("killed worker isn't counted"));
 }
@@ -224,7 +259,7 @@ async fn a_legacy_client_can_initialize_without_a_session() {
     assert!(
         reply["result"]["instructions"]
             .as_str()
-            .is_some_and(|text| text.contains("no per-attempt history"))
+            .is_some_and(|text| text.contains("keeps a step's try count and its last error only"))
     );
 
     let list = json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {} });

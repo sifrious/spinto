@@ -11,7 +11,7 @@ use spinto::contracts::{
     TimelineKind, WaitState,
 };
 use spinto::workflows::derive;
-use spinto::workflows::redaction::PayloadPolicy;
+use spinto::workflows::redaction::{Names, PayloadPolicy};
 use spinto::workflows::rows::{
     ResumeRow, RunPayloads, RunRecord, RunRow, Scope, StepRow, Tables, WaitRow,
 };
@@ -101,6 +101,7 @@ fn record(run: RunRow, steps: Vec<StepRow>) -> RunRecord {
         attributes: BTreeMap::from([("customer".into(), "3".into())]),
         waits: Some(Vec::new()),
         resumes: Some(Vec::new()),
+        names: Names::default(),
     }
 }
 
@@ -706,5 +707,118 @@ fn observed_entry_names_merge_by_position() {
             "provision",
             "welcome"
         ]
+    );
+}
+
+/// C10, R2: a real waiting run whose wait token, an inbox value of it and a step name look like
+/// credentials. Every name is replaced whole and numbered by when the run reached it, the same
+/// token gets the same number in its wait, inbox and table rows, and the run says what it replaced.
+#[test]
+fn credential_names_are_replaced_and_numbered_per_run() {
+    let (run, mut steps) = snapshot("01-waiting-for-approval.jsonl");
+    let secret = "sk_live_approval_000042";
+    steps[1].name = format!("charge {secret}");
+    let wait = steps.len() - 1;
+    steps[wait].name = secret.into();
+    let mut inbox = steps[wait].clone();
+    inbox.id += 1;
+    inbox.kind = "inbox".into();
+    inbox.name = format!("{secret} #2");
+    steps.push(inbox);
+    let mut record = record(run, steps);
+    record.waits = Some(vec![
+        WaitRow {
+            token: secret.into(),
+            number: Some(1),
+            resumed_at: None,
+        },
+        WaitRow {
+            token: "pk_test_claimed_only_0001".into(),
+            number: None,
+            resumed_at: None,
+        },
+    ]);
+    record.resumes = Some(vec![ResumeRow {
+        token: secret.into(),
+        number: 2,
+        created_at: at("2026-12-02T03:23:36.000"),
+    }]);
+
+    let mut names = Names::default();
+    derive::show_names(
+        &mut names,
+        &mut record.steps,
+        record.waits.as_deref_mut().unwrap(),
+        record.resumes.as_deref_mut().unwrap(),
+    );
+    let shown: Vec<&str> = record.steps.iter().map(|step| step.name.as_str()).collect();
+    assert_eq!(shown[0], "validate customer", "plain names stay");
+    assert_eq!(shown[1], "[redacted 1]");
+    assert_eq!(&shown[wait..], ["[redacted 2]", "[redacted 2] #2"]);
+    let tokens: Vec<&str> = record
+        .waits
+        .iter()
+        .flatten()
+        .map(|row| row.token.as_str())
+        .collect();
+    assert_eq!(tokens, ["[redacted 2]", "[redacted 3]"]);
+    assert_eq!(record.resumes.as_ref().unwrap()[0].token, "[redacted 2]");
+    assert_eq!(
+        names.show(secret),
+        "[redacted 2]",
+        "a later reader of the run gets the same number"
+    );
+    assert_eq!(
+        names.show("[redacted 2]"),
+        "[redacted 4]",
+        "a stored name never poses as a replacement"
+    );
+    assert!(
+        !format!("{names:?}").contains("sk_live"),
+        "Debug never prints a name"
+    );
+
+    let scope = scope("2026-12-02T03:23:36.243");
+    let detail = derive::detail(&record, &scope, &PayloadPolicy::default());
+    let json = serde_json::to_string(&detail).expect("serializes");
+    assert!(
+        !json.contains("sk_live") && !json.contains("pk_test"),
+        "{json}"
+    );
+    let ids: Vec<&str> = detail
+        .entries
+        .iter()
+        .map(|entry| entry.id.as_str())
+        .collect();
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "entry IDs stay unique: {ids:?}");
+    assert_eq!(detail.run.waiting_for, ["[redacted 2]"]);
+    assert!(
+        detail
+            .waits
+            .iter()
+            .any(|wait| wait.token == "[redacted 3]" && wait.state == WaitState::Claimed),
+        "a token the run only claimed is replaced too"
+    );
+
+    let check = derive::names_check(&record, &scope).expect("the run says what it replaced");
+    assert_eq!(check.id, "redacted-names");
+    for path in [
+        "workflow_steps.name of `step:[redacted 1]`, `wait:[redacted 2]`, `inbox:[redacted 2] #2`",
+        "workflow_waits.token of 2 rows",
+        "workflow_resumes.token of 1 row",
+    ] {
+        assert!(check.detail.contains(path), "`{path}` in: {}", check.detail);
+    }
+    assert_eq!(detail.evidence, [check]);
+
+    let (run, steps) = snapshot("01-waiting-for-approval.jsonl");
+    let plain = self::record(run, steps);
+    assert_eq!(
+        derive::names_check(&plain, &scope),
+        None,
+        "nothing to say when nothing was replaced"
     );
 }

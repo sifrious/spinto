@@ -55,6 +55,8 @@ cargo test --workspace
 npx vitest run
 ```
 
+`cargo test --workspace` needs no database: without a `DATABASE_URL` in the environment or in `examples/onboarding/.env`, the example's tests use an in-memory SQLite database. The tests marked `#[ignore]` need the example's `.env` pointing at Postgres; run them with `cargo test --test <name> -- --ignored`.
+
 [Installation](docs/installation.md#example-application) walks through running the example application.
 
 ## License

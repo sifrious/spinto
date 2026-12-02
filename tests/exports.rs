@@ -330,6 +330,97 @@ async fn a_credential_attribute_exports_as_redacted() {
     );
 }
 
+/// A run waiting for a token named like a credential (C10). The run's export and the waiting
+/// runs' show the token as `[redacted N]`, as the pages do, and the token never leaves.
+#[laravel::test]
+async fn a_credential_wait_name_exports_as_redacted() {
+    let database = Database::new("wait-name");
+    let app = host(&database, "redacted").await;
+    let waiting = "019ae0b2-5c41-7d3a-9e11-3f7c2a8b6d11";
+    let token = "sk_live_fixture_wait_77";
+    app.scope(async || {
+        let now = laravel::now().timestamp();
+        db::table("workflow_runs")
+            .insert(values! {
+                id: waiting,
+                workflow: "tests.sign-up",
+                input: "{}",
+                context: "{}",
+                connection: "database",
+                queue: "default",
+                status: "waiting",
+                created_at: ago(now, 50),
+            })
+            .await?;
+        db::table("workflow_steps")
+            .insert(values! {
+                run_id: waiting,
+                kind: "wait",
+                name: token,
+                status: "pending",
+                tries: 0_i64,
+                started_at: ago(now, 40),
+            })
+            .await?;
+        db::table("workflow_waits")
+            .insert(values! { run_id: waiting, token: token, number: 1_i64 })
+            .await?;
+
+        Ok::<(), laravel::Error>(())
+    })
+    .await
+    .unwrap();
+
+    let report = export(&app, &format!("/spinto/reports/run/{waiting}?format=json")).await;
+    assert_eq!(
+        report["records"]["run"]["waitingFor"],
+        json!(["[redacted 1]"])
+    );
+    let page = app
+        .get(format!("/spinto/reports/run/{waiting}"))
+        .header(ACCESS_HEADER, "allow")
+        .await;
+    page.assert_ok();
+    let report = export(&app, "/spinto/reports/waiting?format=json&sections=runs").await;
+    assert_eq!(report["records"]["runs"]["items"][0]["id"], waiting);
+    for body in [page.text(), report.to_string()] {
+        assert!(
+            !body.contains(token),
+            "an export shows the wait token: {body}"
+        );
+        assert!(body.contains("[redacted 1]"), "{body}");
+    }
+
+    // The runs export filters through the page's read, so a guess at the fixture's redacted
+    // `api_token` value finds nothing there either (R2).
+    for guess in [
+        "search=tok_live_fixture_sec",
+        "attribute=api_token=tok_live_fixture_sec",
+    ] {
+        let report = export(
+            &app,
+            &format!("/spinto/reports/runs?format=json&sections=runs&{guess}"),
+        )
+        .await;
+        assert_eq!(report["records"]["runs"]["items"], json!([]), "{guess}");
+        assert_eq!(
+            report["records"]["runs"]["total"],
+            json!({ "state": "value", "value": 0 }),
+            "{guess}"
+        );
+    }
+    let report = export(
+        &app,
+        "/spinto/reports/runs?format=json&sections=runs&search=fixture_wait",
+    )
+    .await;
+    assert_eq!(
+        report["records"]["runs"]["items"],
+        json!([]),
+        "a wait token isn't searchable"
+    );
+}
+
 #[laravel::test]
 async fn a_queues_export_drops_hidden_context_and_payloads_unless_asked() {
     let database = Database::new("queues");

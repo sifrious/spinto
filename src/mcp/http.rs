@@ -49,8 +49,13 @@ pub fn register(app: &mut Registrar, settings: &SpintoConfig) {
 
     app.routing().routes(move |route| {
         // Every method reaches the token check first; the transport then answers anything but
-        // `POST` with `405`, as the specification asks of a server without sessions.
-        route.any(&path, handle).middleware(require_token);
+        // `POST` with `405`, as the specification asks of a server without sessions. Every answer,
+        // a refusal included, carries the pages' private headers: never cached, indexed, framed
+        // or sniffed, and no referrer beyond the origin.
+        route
+            .any(&path, handle)
+            .middleware(crate::dashboard::security_headers)
+            .middleware(require_token);
     });
 }
 

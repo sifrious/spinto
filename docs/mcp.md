@@ -321,8 +321,12 @@ One journal entry, by its ID (`kind:name`, such as `step:provision workspace`) o
 ```text
 Run 01a234ea-2fec-7250-beb7-47d5acc45161 (customers.onboard), entry #5 step:provision workspace completed, 2 tries, took 6.0s
 First reached 2026-12-02T04:01:38Z, finished 2026-12-02T04:01:44Z.
-Tries recorded: 2. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.
+Tries recorded: 2. With Spinto's observations, including tries a stopped worker cut short:
+- try 1 failed (observation), finished 2026-12-02T04:01:39Z: the provisioning API answered 503 (controlled failure 1 of 1)
+- try 2 succeeded (observation), finished 2026-12-02T04:01:44Z
 ```
+
+Without Spinto's observations of the entry, from before its observer ran or past their retention, the last line reads "Spinto has no observation of this entry's tries, so only the store's count and latest error are known".
 
 <a name="search-workflows"></a>
 ### `search_workflows`
@@ -359,7 +363,7 @@ Each run is also a resource at `spinto://runs/{run_id}`, and `resources/list` li
 The workflow runtime writes a journal row when a try ends. Spinto reports only what those rows hold, and the server's instructions and the tool descriptions tell agents the same:
 
 - A step that is running right now has no row until its try finishes, so the newest entry may not be the one executing.
-- There is no per-attempt history. A step keeps its try count and its last error. Earlier tries' errors and times are gone, and a try cut short by a killed worker isn't counted.
+- The store keeps a step's try count and its last error only, and doesn't count a try cut short by a stopped worker. Spinto's [observations](observations.md) add each try, a cut-short one included, for runs its observer saw; each attempt's `source` says which record it came from, and the run's `observations` evidence check says what was merged.
 - Purged runs have no input, output or entry outputs.
 - Wait tokens and resume values are deleted when a run ends.
 - The graph is the order runs reached entries in, not the workflow's declared control flow.
@@ -382,6 +386,7 @@ The workflow runtime writes a journal row when a try ends. Spinto reports only w
 - The route is registered outside the `web` middleware group, so no session or CSRF middleware runs on it, and no CSRF exclusion is needed. CSRF protection exists for requests that a browser authenticates with cookies. This endpoint never reads a cookie or a session, and a browser can't attach the bearer token to a cross-site request on its own.
 - To stop DNS rebinding, the `Host` header must be `localhost`, `127.0.0.1`, `::1`, the host in `APP_URL`, or one in `SPINTO_MCP_ALLOWED_HOSTS`. A request with an `Origin` header must come from `APP_URL`'s origin or one in `SPINTO_MCP_ALLOWED_ORIGINS`. Anything else gets `403`.
 - Only `POST` is served. `GET` and `DELETE` get `405`, because there are no sessions to resume or end and no server-initiated streams.
+- Every response, a `401` or `403` included, carries the dashboard pages' headers: `Cache-Control: no-store, private`, `Referrer-Policy: same-origin`, `X-Robots-Tag: noindex, nofollow`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and a Content Security Policy with `frame-ancestors 'none'`.
 
 ```text
 $ curl -i -X POST https://your-app.example.com/spinto/mcp ...

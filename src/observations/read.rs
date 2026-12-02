@@ -15,6 +15,7 @@ use crate::contracts::{
     RunDetail, Source,
 };
 use crate::workflows::reader::{DEFAULT_PER_PAGE, DURATION_SAMPLE, MAX_PER_PAGE, since};
+use crate::workflows::redaction::Names;
 use crate::workflows::{Reader, ReaderError};
 
 /// The filters of the job history, as an agent or a page passes them.
@@ -203,14 +204,18 @@ impl Reader {
     /// One run's observed job attempts, advances and step tries, nested. `None` when neither the
     /// store nor Spinto's observations know the run.
     pub async fn attempt_tree(&self, run_id: &str) -> laravel::Result<Option<AttemptTree>> {
-        let detail = self.run(run_id).await?;
+        let (detail, mut names) = match self.run_and_names(run_id).await? {
+            Some((detail, names)) => (Some(detail), names),
+            None => (None, Names::default()),
+        };
         let id = detail
             .as_ref()
             .map_or_else(|| run_id.trim().to_owned(), |detail| detail.run.id.clone());
-        let rows = store::for_run(&id).await.map_err(unreadable)?;
+        let mut rows = store::for_run(&id).await.map_err(unreadable)?;
         if detail.is_none() && rows.is_empty() {
             return Ok(None);
         }
+        derive::show_steps(&mut rows, &mut names);
         let now = self.now();
         let lease_lapsed = detail
             .as_ref()
@@ -254,10 +259,13 @@ impl Reader {
 /// Merge what Spinto observed of a run into its detail, and say what was merged. A run detail never
 /// fails over Spinto's own tables: when they can't be read, the check says so and the detail shows
 /// what the store keeps.
-pub(crate) async fn observe(detail: &mut RunDetail) -> EvidenceCheck {
+pub(crate) async fn observe(detail: &mut RunDetail, names: &mut Names) -> EvidenceCheck {
     let (_, retention_days) = settings();
     match store::for_run(&detail.run.id).await {
-        Ok(rows) => derive::observe(detail, &rows, retention_days, &Reader::policy()),
+        Ok(mut rows) => {
+            derive::show_steps(&mut rows, names);
+            derive::observe(detail, &rows, retention_days, &Reader::policy())
+        }
         Err(error) => {
             tracing::warn!(error = %error, "Spinto couldn't read its observation tables");
 
