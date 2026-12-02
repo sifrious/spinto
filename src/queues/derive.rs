@@ -7,7 +7,7 @@ use laravel::queue::{Batch, QueueSizes};
 use laravel::time::Timestamp;
 use serde_json::Value;
 
-use super::probes::{Asked, SIZES_TIMEOUT_SECONDS};
+use super::probes::{Asked, MAX_REMEMBERED, SIZES_TIMEOUT_SECONDS};
 use super::rows::{BatchRow, FailedRow, QueueTarget};
 use crate::contracts::admin::Action;
 use crate::contracts::observations::Worker;
@@ -125,6 +125,7 @@ pub fn depth(
 /// with when it came, and whether it's still the driver's answer.
 pub fn asked_depth(target: &QueueTarget, asked: &Asked, read_at: Timestamp) -> QueueDepth {
     let (answer, answered_at) = match (&asked.success, asked.failure) {
+        (Some((_, None)), Some(failure)) => (Err(failure), asked.asked_at.unwrap_or(read_at)),
         (Some((at, sizes)), _) => (Ok(*sizes), *at),
         (None, failure) => (
             Err(failure.unwrap_or(ProbeReason::OutOfTime)),
@@ -148,17 +149,22 @@ pub fn probe(driver: &str, asked: &Asked) -> QueueProbe {
             (ProbeState::Unsupported, Some(ProbeReason::NotCompiled))
         }
         (Some((_, None)), None) => (ProbeState::Unsupported, Some(ProbeReason::DoesNotCount)),
+        (Some((_, None)), failure) => (ProbeState::Unavailable, failure),
         (Some(_), None) if asked.fresh => (ProbeState::Fresh, None),
         (Some(_), failure) => (ProbeState::Stale, failure),
-        (None, failure) if asked.asked_at.is_none() => (ProbeState::NotAsked, failure),
-        (None, failure) => (ProbeState::Unavailable, failure),
+        (None, Some(ProbeReason::TimedOut | ProbeReason::Failed)) => {
+            (ProbeState::Unavailable, asked.failure)
+        }
+        (None, failure) => (ProbeState::NotAsked, failure),
     };
 
     QueueProbe {
         state,
         asked_at: asked.asked_at,
         answered_at: asked.answered_at,
-        last_success_at: asked.success.as_ref().map(|(at, _)| *at),
+        last_success_at: asked
+            .success
+            .and_then(|(at, sizes)| sizes.is_some().then_some(at)),
         reason,
         detail: reason.map(|reason| probe_detail(driver, reason)),
     }
@@ -175,8 +181,14 @@ pub fn probe_detail(driver: &str, reason: ProbeReason) -> String {
             "Spinto couldn't ask the `{driver}` driver; the application's log has the cause"
         ),
         ProbeReason::OutOfTime => {
-            format!("Spinto ran out of time before it could ask the `{driver}` driver")
+            format!("Spinto ran out of time before the `{driver}` driver could answer")
         }
+        ProbeReason::Paused => format!(
+            "the `{driver}` driver just failed for another queue on this connection, so Spinto isn't asking it for more queues yet"
+        ),
+        ProbeReason::NoRoom => format!(
+            "Spinto remembers at most {MAX_REMEMBERED} named queues, and all of them are being asked or hold the last counts of a driver that's down"
+        ),
         ProbeReason::NotCompiled => format!(
             "the `{driver}` driver isn't compiled into the application: `laravel-rust` needs its `{}` feature",
             if driver == "cloud" { "sqs" } else { driver }
@@ -222,9 +234,11 @@ fn absent<T>(driver: &str, reason: ProbeReason) -> Known<T> {
         ProbeReason::NotCompiled | ProbeReason::KeepsNoJobs | ProbeReason::DoesNotCount => {
             Known::unsupported(detail)
         }
-        ProbeReason::TimedOut | ProbeReason::Failed | ProbeReason::OutOfTime => {
-            Known::unknown(detail)
-        }
+        ProbeReason::TimedOut
+        | ProbeReason::Failed
+        | ProbeReason::OutOfTime
+        | ProbeReason::Paused
+        | ProbeReason::NoRoom => Known::unknown(detail),
     }
 }
 

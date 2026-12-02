@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CloudLink, FailedJobs } from '../../contracts/spinto';
+import type { CloudLink, FailedJobs, QueueDepth } from '../../contracts/spinto';
 import BatchesIndex from '../../pages/Batches/Index';
 import BatchShow from '../../pages/Batches/Show';
 import FailedJobsIndex from '../../pages/FailedJobs/Index';
@@ -103,6 +103,22 @@ describe('the queues page', () => {
         expect(unavailable.textContent).not.toMatch(/\b0\b/);
 
         expect(unsupported.textContent).toContain('Not reported by this driver');
+    });
+
+    it('marks every count and age of an earlier answer, and none of the driver’s answer now', () => {
+        const stale = driverStates()[1]!;
+        const age = { state: 'value' as const, value: 90_000 };
+        const marks = (rows: QueueDepth[]) => {
+            const { unmount } = renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows }, '/spinto/queues');
+            const marked = [...screen.getByRole('table', { name: 'Queues, by connection' }).querySelectorAll('[data-stale]')].map((mark) => mark.textContent);
+            unmount();
+
+            return marked;
+        };
+
+        expect(marks([{ ...stale, oldestPendingAgeMs: age }])).toEqual(['last known ≈about 1,284', 'last known ≈about 12', 'last known ≈about 40', 'last known 1m 30s']);
+        expect(marks([{ ...stale, oldestPendingAgeMs: { state: 'none' } }]).at(-1)).toBe('last known nothing pending');
+        expect(marks([{ ...driverStates()[0]!, oldestPendingAgeMs: age }])).toEqual([]);
     });
 
     it('reads a record from 0.1.0, which has no probe', () => {

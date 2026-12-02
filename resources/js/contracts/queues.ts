@@ -23,13 +23,14 @@ export interface QueueDepth {
 }
 
 /**
- * `fresh`: the driver just gave these counts. `stale`: it gave them earlier, and hasn't since. `unavailable`: it can't
- * be asked, or hasn't answered since the application started. `unsupported`: it keeps or counts no jobs, or isn't
- * compiled in. `notAsked`: Spinto hasn't asked it since the application started.
+ * `fresh`: the driver gave these counts for this read, or at most a second before it. `stale`: it gave them earlier, and
+ * hasn't since. `unavailable`: it can't be asked or doesn't answer, and there are no earlier counts. `unsupported`: it
+ * keeps or counts no jobs, or isn't compiled in. `notAsked`: Spinto hasn't asked for this queue, or didn't have the time
+ * to wait for an answer, and has no earlier counts.
  */
 export type ProbeState = 'fresh' | 'stale' | 'unavailable' | 'unsupported' | 'notAsked';
 
-export type ProbeReason = 'timedOut' | 'failed' | 'outOfTime' | 'notCompiled' | 'keepsNoJobs' | 'doesNotCount';
+export type ProbeReason = 'timedOut' | 'failed' | 'outOfTime' | 'paused' | 'noRoom' | 'notCompiled' | 'keepsNoJobs' | 'doesNotCount';
 
 export interface QueueProbe {
     state: ProbeState;

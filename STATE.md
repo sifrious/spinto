@@ -86,7 +86,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | durations | finished minus started per entry and run; p50, p95 and max over runs finished in a window | R10, R24 |
 | definitions | distinct workflow names with counts, first and last seen, observed entry names | R16 |
 | redacted payloads | stored payloads with credential paths replaced, `hidden_context` removed and size cut | R2, R3 |
-| queue depth now | the driver's sizes for each configured connection and queue, at most a second old, or its last answer marked stale | R20, R120 |
+| queue depth now | the driver's sizes for each configured connection and queue, given for the read or at most a second before it, or its last answer marked stale | R20, R120 |
 | last driver answer | per connection and queue, in the process's memory only: when it was asked, when it answered, its last sizes, the last failure's reason and when to ask again. At most 256, lost when the process stops | R120, R121 |
 | batch progress | total, pending, failed and finished counts from the batch record | R22 |
 | run history | Observation rows for a run merged with the derived timeline, with gaps where no observation covers a span of time | R18, R19 |
@@ -121,5 +121,5 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C15: A list is ordered by a key that is unique for its rows, and the next page starts exactly after the last row shown in that order. A cursor Spinto didn't write is refused and never repeated.
 - C16: A read asks for one row more than its limit, so a cut is known. A cut never turns into an empty list, a zero, an exact-looking total, a finished-looking graph or a behavior's result, and a table that can't be read is a gap, not an empty one.
 - C25: No page, report or tool waits on a queue driver longer than one deadline shared by all of them. A question past it is cancelled.
-- C26: A failed or missing driver answer is never a zero. Counts from an earlier answer are shown only as stale, with their time.
+- C26: A failed or missing driver answer is never a zero. Counts from an earlier answer are shown only as stale, with their time. A zero the driver itself makes up of half an answer, as the runtime's `sqs` driver does, reads as its count.
 - C27: A queue driver's own error text goes to the host's log, redacted, and nowhere else.

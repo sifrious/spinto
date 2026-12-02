@@ -25,7 +25,7 @@ const LIST_QUEUES: &str = "Lists each configured queue connection's own queue wi
 and when the oldest pending job was dispatched. `accuracy` says whether the driver counts exactly (database, redis) or estimates (sqs, cloud); \
 a driver that keeps no jobs (sync, discard) or doesn't count them reports nothing, never 0. \
 `probe.state` says whether the counts are the driver's answer now (`fresh`), an earlier one with its time (`stale`), or missing (`unavailable`, `unsupported`, `notAsked`) and why. \
-The runtime can't list the queues in use, so name others in `queues` as `connection:queue`.";
+The runtime can't list the queues in use, so name others in `queues` as `connection:queue`. While a connection is failing, Spinto asks it for no queue it hasn't asked for before.";
 
 const LIST_FAILED_JOBS: &str = "Lists jobs that failed for good, newest first, from the application's `failed_jobs` table: job ID, name, connection, queue, failure time and redacted error. \
 Payloads are left out unless `payloads` is true; hidden context is never returned. Each job lists the command that retries or deletes it (`queue:retry`, `queue:forget`); \

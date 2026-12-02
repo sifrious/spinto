@@ -186,10 +186,22 @@ fn a_probe_says_whether_the_counts_are_the_drivers_answer_now() {
 
     let never = Asked {
         success: None,
-        ..stale
+        ..stale.clone()
     };
     let depth = derive::asked_depth(&redis, &never, now);
     assert_eq!(depth.probe.expect("a probe").state, ProbeState::Unavailable);
+    assert!(matches!(depth.pending, Known::Unknown { .. }));
+
+    // It once answered that it doesn't count, and now it fails. There are no counts to call stale.
+    let uncounted = Asked {
+        success: Some((then, None)),
+        ..stale
+    };
+    let depth = derive::asked_depth(&redis, &uncounted, now);
+    let probe = depth.probe.expect("a probe");
+    assert_eq!(probe.state, ProbeState::Unavailable);
+    assert_eq!(probe.reason, Some(ProbeReason::TimedOut));
+    assert_eq!(probe.last_success_at, None);
     assert!(matches!(depth.pending, Known::Unknown { .. }));
 }
 

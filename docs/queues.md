@@ -56,6 +56,8 @@ Each `QueueDepth` has `pending`, `delayed` and `reserved` counts, the `oldestPen
 | A driver whose Cargo feature isn't compiled, such as `redis` without `redis` | `unsupported` | `unsupported` |
 | A driver that doesn't answer, and hasn't since the application started | `unknown` | `unknown` |
 
+**A zero from SQS can be a missing count.** The `sqs` driver in `laravel-rust-queue` 0.1.4 turns an attribute that's missing from SQS's answer, or that isn't a number, into 0. Spinto gets that 0 as the driver's answer and can't tell it from a real one, so it shows it as approximate, like every SQS count. The `cloud` driver counts the same way.
+
 The `sync` and `discard` connections answer `sizes` with zeros the runtime makes up, so Spinto never asks them and never shows those zeros.
 
 <a name="drivers-that-dont-answer"></a>
@@ -67,21 +69,23 @@ Each `QueueDepth` says what came of asking, in `probe`:
 
 | `probe.state` | What the counts are |
 | --- | --- |
-| `fresh` | The driver's answer, at most a second old |
+| `fresh` | The driver's answer to this read, or one that was at most a second old when the read asked. The read ends when its slowest driver has answered, so the counts can be up to 3 seconds old by then. `lastSuccessAt` is their time |
 | `stale` | The driver's last answer. It hasn't answered since: `lastSuccessAt` says when the counts are from, `reason` why there are no newer ones |
-| `unavailable` | Nothing. The driver doesn't answer, and hasn't since the application started |
+| `unavailable` | Nothing. The driver doesn't answer, and Spinto has no earlier counts of it |
 | `unsupported` | Nothing. The driver keeps no jobs, doesn't count them, or isn't compiled |
-| `notAsked` | Nothing. Spinto ran out of time before it could ask this one |
+| `notAsked` | Nothing. Spinto ran out of time before this one could answer, or leaves its connection alone. The next read asks, or has the answer |
 
-`askedAt` and `answeredAt` are the last question and its answer. `reason` is one of `timedOut`, `failed`, `outOfTime`, `notCompiled`, `keepsNoJobs` and `doesNotCount`, and `detail` is that reason as a sentence. A driver's own error can name hosts, accounts and roles, so it goes to the application's log at `warn`, redacted, and never to a page, a report or an MCP answer.
+`askedAt` is the last question, and `answeredAt` its answer, or `null` while there is none. `reason` is one of `timedOut`, `failed`, `outOfTime`, `paused`, `noRoom`, `notCompiled`, `keepsNoJobs` and `doesNotCount`, and `detail` is that reason as a sentence. A driver's own error can name hosts, accounts and roles, so it goes to the application's log at `warn`, redacted, and never to a page, a report or an MCP answer.
 
 To keep a driver that's slow or down from being asked over and over:
 
 - Readers at the same time share one question. Two people with the queues page open don't double the calls.
 - An answer is reused for 1 second.
 - After a failure, Spinto leaves the driver alone for 5 seconds, then 10, 20 and 40, up to a minute. The next answer clears the pause.
+- The pause is the connection's. While it lasts, naming a queue Spinto hasn't asked for, in `depths_and`, `depth` or the MCP tool `list_queues`, asks nothing: that row is `notAsked` with the reason `paused`. A queue that answered last time still gets its own question, and so does the connection's own queue when its own pause ends. An error about one queue while another one answers pauses only that queue.
 - A driver whose last question failed is asked again in the background. A read waits a quarter of a second for it, shows what Spinto has, and the next read has the answer.
 - One read asks at most 16 drivers at once, and the others as those finish.
+- Spinto remembers each connection's own queue, and 256 named ones. The one it asked for longest ago makes way for a new one, but never one that holds the last counts of a driver that's down. When all 256 do, a new name is `notAsked` with the reason `noRoom`. How many names one call takes is a limit of `list_queues`, not of this.
 
 Two things follow that are worth knowing while you're looking at an outage:
 

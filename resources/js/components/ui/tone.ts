@@ -114,7 +114,7 @@ const labels: Record<string, string> = {
     fail: 'Failed',
     unsupported: 'Not supported',
     notReported: 'Not reported by this driver',
-    notAsked: 'Not asked yet',
+    notAsked: 'No answer yet',
     inProgress: 'In progress',
     notSeen: 'Not seen',
 };

@@ -3,7 +3,8 @@
 //! One read asks its drivers together and waits [`SIZES_TIMEOUT_SECONDS`] for all of them, however
 //! many are down. The last answers stay in this process, in the application's container: a second
 //! reader joins a question already being asked, an answer is reused for a second, and a driver that
-//! failed is left alone for a while before Spinto asks it again.
+//! failed is left alone for a while before Spinto asks it again. That pause is the connection's, so
+//! naming another queue on it asks nothing new.
 
 use std::collections::BTreeMap;
 use std::future::poll_fn;
@@ -44,9 +45,10 @@ pub const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 /// the next read has the answer, so a driver that stays down holds up one read and not one a minute.
 const PATIENCE_AFTER_A_FAILURE: Duration = Duration::from_millis(250);
 
-/// The most queues Spinto remembers answers for. An MCP client may name any queue. While this many
-/// are being asked at the same moment, another one isn't asked.
-const MAX_REMEMBERED: usize = 256;
+/// The most queues Spinto remembers answers for, besides each connection's own. An MCP client may
+/// name any queue. While this many are being asked or hold the last counts of a driver that's down,
+/// another one isn't asked.
+pub const MAX_REMEMBERED: usize = 256;
 
 /// What Spinto remembers of asking one queue's driver.
 #[derive(Debug, Clone, Default)]
@@ -70,61 +72,126 @@ struct Remembered {
     question: Option<Arc<Question>>,
 }
 
+/// What Spinto remembers of a connection, whichever of its queues it asked for.
+#[derive(Default)]
+struct Connection {
+    /// When the driver last answered, for any queue.
+    answered: Option<Instant>,
+    failures: u32,
+    /// When the pause started, and when it ends.
+    pause: Option<(Instant, Instant)>,
+}
+
+type Queue = (String, String);
+
+#[derive(Default)]
+struct Memory {
+    queues: BTreeMap<Queue, Remembered>,
+    connections: BTreeMap<String, Connection>,
+}
+
 /// The drivers' last answers, one for each application.
 #[derive(Default)]
-pub(crate) struct Probes(Mutex<BTreeMap<(String, String), Remembered>>);
+pub(crate) struct Probes(Mutex<Memory>);
+
+/// What a read does about one queue.
+enum Turn {
+    /// A question to wait for: one already being asked, or a new one.
+    Wait(Arc<Question>),
+    /// The last answer is fresh, or the driver is being left alone.
+    Rest,
+    /// Spinto knows nothing of this queue, and doesn't ask for it now.
+    Refuse(ProbeReason),
+}
 
 impl Probes {
     /// What Spinto remembers of a queue, without asking anything.
     pub(crate) fn remembered(&self, target: &QueueTarget) -> Asked {
         self.lock()
+            .queues
             .get(&key(target))
             .map(Remembered::now)
             .unwrap_or_default()
     }
 
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<(String, String), Remembered>> {
+    fn lock(&self) -> MutexGuard<'_, Memory> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The question to wait for: one already being asked, a new one, or none while the last answer
-    /// is fresh or the driver is being left alone. The `sync` and `discard` drivers keep no jobs, so
-    /// there's nothing to ask.
-    fn question(self: &Arc<Self>, target: &QueueTarget) -> Option<Arc<Question>> {
+    /// Whether the last question to this queue, or to its connection, failed.
+    fn failing(&self, target: &QueueTarget) -> bool {
+        let memory = self.lock();
+        let connection = memory.connections.get(&target.connection);
+        let queue = memory.queues.get(&key(target));
+
+        connection.is_some_and(|connection| connection.failures > 0)
+            || queue.is_some_and(|queue| queue.asked.failure.is_some())
+    }
+
+    /// The `sync` and `discard` drivers keep no jobs, so there's nothing to ask.
+    fn turn(self: &Arc<Self>, target: &QueueTarget) -> Turn {
         if matches!(target.driver.as_str(), "sync" | "discard") {
-            return None;
+            return Turn::Rest;
         }
-        let mut entries = self.lock();
-        if !entries.contains_key(&key(target)) && entries.len() >= MAX_REMEMBERED {
-            forget_oldest(&mut entries);
-            if entries.len() >= MAX_REMEMBERED {
-                return None;
+        let began = Instant::now();
+        let mut memory = self.lock();
+        let Memory {
+            queues,
+            connections,
+        } = &mut *memory;
+        // A connection's own queue has its own pause, and its answer is what ends the connection's.
+        let paused = !is_own(&key(target))
+            && connections
+                .get(&target.connection)
+                .and_then(|connection| connection.pause)
+                .is_some_and(|(_, ends)| began < ends);
+        if !queues.contains_key(&key(target)) {
+            if paused {
+                return Turn::Refuse(ProbeReason::Paused);
+            }
+            if !make_room(queues, &key(target)) {
+                return Turn::Refuse(ProbeReason::NoRoom);
             }
         }
-        let entry = entries.entry(key(target)).or_default();
-        if entry.question.is_some() {
-            return entry.question.clone();
+        let entry = queues.entry(key(target)).or_default();
+        if let Some(question) = &entry.question {
+            return Turn::Wait(Arc::clone(question));
         }
-        if entry.next.is_some_and(|next| Instant::now() < next) {
-            return None;
+        // A queue that answered last time has its own question: another queue's failure may be about
+        // that queue alone, as a name that doesn't exist is.
+        let paused = paused && entry.asked.failure.is_some();
+        if paused || entry.next.is_some_and(|next| began < next) {
+            return Turn::Rest;
         }
 
         let question = Arc::new(Question::default());
         entry.question = Some(Arc::clone(&question));
         entry.asked.asked_at = Some(laravel::now().timestamp());
+        entry.asked.answered_at = None;
         let asking = Asking {
             probes: Arc::clone(self),
             target: target.clone(),
             question: Arc::clone(&question),
+            began,
         };
         task::spawn(asking.ask());
 
-        Some(question)
+        Turn::Wait(question)
     }
 
-    fn settle(&self, target: &QueueTarget, answer: Result<Option<QueueSizes>, ProbeReason>) {
-        let mut entries = self.lock();
-        let Some(entry) = entries.get_mut(&key(target)) else {
+    fn settle(
+        &self,
+        target: &QueueTarget,
+        began: Instant,
+        answer: Result<Option<QueueSizes>, ProbeReason>,
+    ) {
+        let mut memory = self.lock();
+        memory
+            .connections
+            .entry(target.connection.clone())
+            .or_default()
+            .settle(began, answer.as_ref().err().copied());
+        let Some(entry) = memory.queues.get_mut(&key(target)) else {
             return;
         };
         let now = crate::observations::now();
@@ -154,20 +221,27 @@ pub(crate) async fn ask(probes: &Arc<Probes>, targets: &[QueueTarget]) -> Vec<As
 
     let asked = task::map(targets, MAX_ASKED_AT_ONCE, async |target| {
         let mut left = deadline.saturating_duration_since(Instant::now());
-        if probes.remembered(target).failure.is_some() {
+        if probes.failing(target) {
             left = left.min(PATIENCE_AFTER_A_FAILURE);
         }
-        let mut settled = !left.is_zero();
-        if settled && let Some(question) = probes.question(target) {
-            let left = i64::try_from(left.as_millis()).unwrap_or(0);
-            settled = task::timeout(left.milliseconds(), question.settled())
-                .await
-                .is_ok();
-        }
+        let turn = if left.is_zero() {
+            Turn::Refuse(ProbeReason::OutOfTime)
+        } else {
+            probes.turn(target)
+        };
+        let missing = match turn {
+            Turn::Rest => None,
+            Turn::Refuse(reason) => Some(reason),
+            Turn::Wait(question) => {
+                let left = i64::try_from(left.as_millis()).unwrap_or(0);
+                let settled = task::timeout(left.milliseconds(), question.settled()).await;
+                settled.is_err().then_some(ProbeReason::OutOfTime)
+            }
+        };
 
         let mut asked = probes.remembered(target);
-        if !settled && !asked.fresh {
-            asked.failure = asked.failure.or(Some(ProbeReason::OutOfTime));
+        if !asked.fresh {
+            asked.failure = asked.failure.or(missing);
         }
         Ok::<_, std::convert::Infallible>(asked)
     });
@@ -204,21 +278,73 @@ impl Remembered {
             ..self.asked.clone()
         }
     }
+
+    fn holds_last_counts(&self) -> bool {
+        self.asked.failure.is_some() && matches!(self.asked.success, Some((_, Some(_))))
+    }
 }
 
-fn key(target: &QueueTarget) -> (String, String) {
+impl Connection {
+    /// A question that failed pauses the connection, unless the driver answered another one since,
+    /// or just before: then the failure is about that queue. Questions that were asked together and
+    /// fail together count once. A driver that isn't compiled in costs nothing to ask.
+    fn settle(&mut self, began: Instant, failure: Option<ProbeReason>) {
+        let now = Instant::now();
+        match failure {
+            None => {
+                *self = Self {
+                    answered: Some(now),
+                    ..Self::default()
+                };
+            }
+            Some(ProbeReason::NotCompiled) => {}
+            Some(_) => {
+                let answers = self
+                    .answered
+                    .is_some_and(|answered| answered + FRESH_FOR >= began);
+                let counted = self.pause.is_some_and(|(started, _)| began < started);
+                if !answers && !counted {
+                    self.failures += 1;
+                    self.pause = Some((now, now + pause(self.failures)));
+                }
+            }
+        }
+    }
+}
+
+fn key(target: &QueueTarget) -> Queue {
     (target.connection.clone(), target.queue.clone())
 }
 
-fn forget_oldest(entries: &mut BTreeMap<(String, String), Remembered>) {
-    let oldest = entries
-        .iter()
-        .filter(|(_, entry)| entry.question.is_none())
-        .min_by_key(|(_, entry)| entry.asked.asked_at)
-        .map(|(key, _)| key.clone());
-    if let Some(oldest) = oldest {
-        entries.remove(&oldest);
+/// Whether the queue is the one its connection is configured with.
+fn is_own((connection, queue): &Queue) -> bool {
+    laravel::config()
+        .queue
+        .connections
+        .get(connection)
+        .is_some_and(|connection| connection.queue() == queue)
+}
+
+/// Make room to remember one more queue, and say whether there is any. A connection's own queue
+/// always has room. The oldest question makes way, and never one that's being asked, a connection's
+/// own queue, or the last counts of a driver that has failed since: only the driver that's down could
+/// give those again.
+fn make_room(queues: &mut BTreeMap<Queue, Remembered>, new: &Queue) -> bool {
+    if is_own(new) || queues.len() < MAX_REMEMBERED {
+        return true;
     }
+    let named: Vec<(&Queue, &Remembered)> =
+        queues.iter().filter(|(queue, _)| !is_own(queue)).collect();
+    if named.len() < MAX_REMEMBERED {
+        return true;
+    }
+    let oldest = named
+        .into_iter()
+        .filter(|(_, entry)| entry.question.is_none() && !entry.holds_last_counts())
+        .min_by_key(|(_, entry)| entry.asked.asked_at)
+        .map(|(queue, _)| queue.clone());
+
+    oldest.is_some_and(|oldest| queues.remove(&oldest).is_some())
 }
 
 /// A question being asked. It runs as its own task, so a visitor who leaves doesn't cancel it for
@@ -228,6 +354,7 @@ struct Asking {
     probes: Arc<Probes>,
     target: QueueTarget,
     question: Arc<Question>,
+    began: Instant,
 }
 
 impl Asking {
@@ -265,7 +392,7 @@ impl Asking {
             reason
         });
 
-        self.probes.settle(&self.target, answer);
+        self.probes.settle(&self.target, self.began, answer);
     }
 }
 
@@ -274,11 +401,13 @@ impl Drop for Asking {
         let unanswered = self
             .probes
             .lock()
+            .queues
             .get(&key(&self.target))
             .and_then(|entry| entry.question.as_ref())
             .is_some_and(|question| Arc::ptr_eq(question, &self.question));
         if unanswered {
-            self.probes.settle(&self.target, Err(ProbeReason::Failed));
+            self.probes
+                .settle(&self.target, self.began, Err(ProbeReason::Failed));
         }
         self.question.settle();
     }

@@ -7,6 +7,8 @@ import type { QueueDepth, QueueProbe, SizeAccuracy } from './types';
 
 const number = new Intl.NumberFormat('en');
 
+const staleLook = 'text-zinc-500 italic dark:text-zinc-400';
+
 /**
  * A count as the driver reported it: exact, `≈` for an estimate, or "not reported" with the driver's reason. A count
  * from an earlier answer is quieter and read out as the last one, and the queue's name says when it was.
@@ -18,7 +20,7 @@ export function QueueCount({ count, accuracy, probe }: { count: Known<number>; a
     return (
         <KnownValue value={count} labels={{ unsupported: 'not reported' }}>
             {(value) => (
-                <span className={cn('tabular-nums', stale && 'text-zinc-500 italic dark:text-zinc-400')} data-approximate={approximate ? '' : undefined} data-stale={stale ? '' : undefined}>
+                <span className={cn('tabular-nums', stale && staleLook)} data-approximate={approximate ? '' : undefined} data-stale={stale ? '' : undefined}>
                     {stale && <span className="sr-only">last known </span>}
                     {approximate && (
                         <>
@@ -64,12 +66,23 @@ export function ProbeNote({ probe }: { probe: QueueProbe | undefined }) {
     );
 }
 
-/** How long the oldest pending job has waited, or that nothing is pending. */
-export function OldestPending({ age }: { age: Known<number> }) {
-    return (
+/**
+ * How long the oldest pending job had waited when the driver answered, or that nothing was pending. From an earlier
+ * answer it looks and reads like the counts beside it.
+ */
+export function OldestPending({ age, probe }: { age: Known<number>; probe?: QueueProbe | undefined }) {
+    const word = (
         <KnownValue value={age} labels={{ none: 'nothing pending', unsupported: 'not reported' }}>
             {(ms) => <Duration ms={ms} />}
         </KnownValue>
+    );
+    if (probe?.state !== 'stale' || (age.state !== 'value' && age.state !== 'none')) return word;
+
+    return (
+        <span className={staleLook} data-stale="">
+            <span className="sr-only">last known </span>
+            {word}
+        </span>
     );
 }
 
@@ -99,7 +112,7 @@ export const queueDepthCells: Partial<Record<string, (row: QueueDepth) => ReactN
     pending: (row) => <QueueCount count={row.pending} accuracy={row.accuracy} probe={row.probe} />,
     delayed: (row) => <QueueCount count={row.delayed} accuracy={row.accuracy} probe={row.probe} />,
     reserved: (row) => <QueueCount count={row.reserved} accuracy={row.accuracy} probe={row.probe} />,
-    oldestPendingAgeMs: (row) => <OldestPending age={row.oldestPendingAgeMs} />,
+    oldestPendingAgeMs: (row) => <OldestPending age={row.oldestPendingAgeMs} probe={row.probe} />,
     accuracy: (row) => <SizeAccuracyWord accuracy={row.accuracy} probe={row.probe} />,
 };
 

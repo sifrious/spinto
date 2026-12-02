@@ -63,7 +63,7 @@ pub struct QueueProbe {
     pub state: ProbeState,
     /// When Spinto last asked. `None` when it hasn't.
     pub asked_at: Option<Timestamp>,
-    /// When the driver answered that, with counts or an error. `None` when it didn't.
+    /// When the driver answered that, with counts or an error. `None` while it hasn't.
     pub answered_at: Option<Timestamp>,
     /// When the driver last gave counts, which are the ones a stale record shows.
     pub last_success_at: Option<Timestamp>,
@@ -76,15 +76,16 @@ pub struct QueueProbe {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ProbeState {
-    /// The driver just gave these counts.
+    /// The driver gave these counts for this read, or at most a second before it.
     Fresh,
     /// The driver gave these counts earlier, and hasn't since.
     Stale,
-    /// The driver can't be asked, or hasn't answered since the application started.
+    /// The driver can't be asked or doesn't answer, and Spinto has no earlier counts.
     Unavailable,
     /// The driver keeps no jobs, doesn't count them, or isn't compiled into the application.
     Unsupported,
-    /// Spinto hasn't asked this driver since the application started.
+    /// Spinto hasn't asked for this queue, or didn't have the time to wait for an answer, and has no
+    /// earlier counts.
     NotAsked,
 }
 
@@ -95,8 +96,12 @@ pub enum ProbeReason {
     TimedOut,
     /// The driver couldn't be asked, or answered with an error.
     Failed,
-    /// The read's deadline passed before Spinto got to this driver.
+    /// The read's deadline passed before Spinto got to this driver, or before it could answer.
     OutOfTime,
+    /// The connection just failed for another queue, so Spinto leaves it alone for a while.
+    Paused,
+    /// Spinto remembers as many named queues as it can.
+    NoRoom,
     /// The driver's Cargo feature isn't compiled into the application.
     NotCompiled,
     /// The `sync` and `discard` drivers keep no jobs.
