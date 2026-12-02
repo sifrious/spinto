@@ -23,7 +23,7 @@ export function ErrorInspector({ title = 'Error', error, note }: { title?: strin
                             <pre
                                 // Focusable, so a keyboard can scroll a long message.
                                 tabIndex={0}
-                                className="max-h-64 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-zinc-800 outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-200"
+                                className="max-h-64 overflow-auto rounded-lg border border-zinc-200 bg-zinc-50 p-3 font-mono text-xs leading-5 whitespace-pre-wrap break-words text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900/60 dark:text-zinc-200"
                             >
                                 {record.message}
                             </pre>

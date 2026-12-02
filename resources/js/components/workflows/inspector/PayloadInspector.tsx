@@ -82,7 +82,7 @@ function PayloadTree({ title, value }: { title: string; value: RedactedJson }) {
                     </Callout.Text>
                 </Callout>
             )}
-            <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 font-mono text-xs leading-5 dark:border-zinc-700 dark:bg-zinc-900/60" data-json-tree>
+            <div className="overflow-x-auto rounded-lg border border-zinc-200 bg-zinc-50 py-2 ps-6 pe-3 font-mono text-xs leading-5 dark:border-zinc-700 dark:bg-zinc-900/60" data-json-tree>
                 {tree.type === 'object' || tree.type === 'array' ? (
                     <Node node={tree} open={open} toggle={toggle} />
                 ) : (
@@ -101,7 +101,7 @@ function Scalar({ node }: { node: JsonNode }) {
                 <span
                     tabIndex={0}
                     data-redacted={node.pointer}
-                    className="inline-flex items-center gap-1 rounded bg-amber-100 px-1 font-sans text-[11px] font-medium text-amber-800 outline-none focus-visible:outline-2 focus-visible:outline-sky-500 dark:bg-amber-400/15 dark:text-amber-300"
+                    className="inline-flex items-center gap-1 rounded bg-amber-100 px-1 font-sans text-[11px] font-medium text-amber-800 dark:bg-amber-400/15 dark:text-amber-300"
                 >
                     <LockClosedIcon variant="micro" aria-hidden="true" className="size-3" />
                     redacted
@@ -150,7 +150,7 @@ function Node({ node, open, toggle, isIndex = false }: { node: JsonNode; open: S
                 type="button"
                 aria-expanded={expanded}
                 onClick={() => toggle(node.pointer)}
-                className="-ms-4 inline-flex items-center gap-0.5 rounded whitespace-nowrap outline-none hover:bg-zinc-900/5 focus-visible:outline-2 focus-visible:outline-sky-500 dark:hover:bg-white/5"
+                className="-ms-4 inline-flex items-center gap-0.5 rounded whitespace-nowrap hover:bg-zinc-900/5 dark:hover:bg-white/5"
             >
                 <ChevronRightIcon variant="micro" aria-hidden="true" className={`size-3.5 text-zinc-400 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-90' : ''}`} />
                 {isIndex ? <span className="text-zinc-500 dark:text-zinc-400">{node.key}: </span> : <Key name={keyLabel} />}

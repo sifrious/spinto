@@ -158,7 +158,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     onClick={() => onSelect(entry.id)}
                     onFocus={() => setFocused(entry.id)}
                     onKeyDown={onKeyDown}
-                    className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left outline-none hover:bg-zinc-900/[0.03] focus-visible:outline-2 focus-visible:outline-sky-500 dark:hover:bg-white/5"
+                    className="-mx-1 flex w-[calc(100%+0.5rem)] min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left hover:bg-zinc-900/[0.03] dark:hover:bg-white/5"
                 >
                     <KindIcon kind={entry.kind} className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
                     <span className="min-w-0 truncate text-sm font-medium text-zinc-900 dark:text-white">{entry.name}</span>

@@ -69,7 +69,10 @@
         -webkit-text-size-adjust: 100%;
     }
 
-    /* A visible focus ring for every interactive element that doesn't draw its own. */
+    /*
+     * The focus ring for every interactive element. Components don't draw their own: in Tailwind 4 `outline-none`
+     * sets the outline style to none, so `focus-visible:outline-2` next to it never draws.
+     */
     :where(a, button, summary, [tabindex]:not([tabindex='-1'])):focus-visible {
         outline: 2px solid var(--color-accent);
         outline-offset: 2px;
