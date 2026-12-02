@@ -9,3 +9,4 @@ export { ResourceList, type ResourceListProps } from './ResourceList';
 export { recordHref, ResourceTable, type ResourceTableProps } from './ResourceTable';
 export type { ListPageProps, Outcome, ReadError } from './types';
 export { useLiveReload, type LiveReload } from './useLiveReload';
+export { TableSection } from './TableSection';

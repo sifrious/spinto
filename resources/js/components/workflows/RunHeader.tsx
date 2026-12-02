@@ -5,7 +5,7 @@ import type { RunDetail } from '../../contracts/spinto';
 import { BehaviorSummary } from '../verification/BehaviorResults';
 import { splitChecks } from '../verification/behaviors';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
+import { Duration, Identifier, KnownValue, Meta, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
@@ -123,14 +123,5 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                 </Callout>
             )}
         </header>
-    );
-}
-
-function Meta({ label, children }: { label: string; children: ReactNode }) {
-    return (
-        <div className="min-w-0">
-            <dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt>
-            <dd className="mt-0.5 text-zinc-900 dark:text-zinc-100">{children}</dd>
-        </div>
     );
 }
