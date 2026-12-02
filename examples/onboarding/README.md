@@ -9,7 +9,8 @@ You need Rust, Node, and Postgres. From the repository root:
 ```shell
 npm ci && npm run build                 # Spinto's frontend
 cd examples/onboarding
-cp .env.example .env                    # then set DATABASE_URL, APP_URL and APP_KEY
+cp .env.example .env                    # then set DATABASE_URL and APP_URL
+cargo run -- key:generate               # sets APP_KEY, which sessions need
 cargo run -- migrate
 cargo run -- db:seed                    # prints the operator's password
 ```
