@@ -152,7 +152,8 @@ Spinto's reader applies the payload policy, in `src/workflows/redaction.rs`, to 
 - Run IDs, job IDs, trace IDs, statuses, timestamps, connection and queue names, and counts. These come from the runtime, OpenTelemetry or the application's code, not from run data. A trace ID is 32 hex digits by design, and Spinto needs it whole to link to the trace viewer.
 - Personal data that doesn't look like a secret, such as names and email addresses. Add the keys that hold it to `SPINTO_REDACT_KEYS`, or use `SPINTO_PAYLOADS=hidden`.
 - A secret in free text with no recognisable shape, such as a short password quoted in a sentence. Redaction by shape is a backstop, not a guarantee.
-- A password in a URL that holds a raw `/`, `?` or `#`, such as `amqp://guest:x/pw@host`. A URL can't hold them there, so they read as a path, a query or a fragment. Percent-encode them.
+- A password in a URL that holds a raw `/`, `?` or `#`, such as `amqp://guest:x/pw@host`. A URL can't hold them there, so they read as a path, a query or a fragment. Percent-encode them. A URL password longer than 256 characters isn't read as one either; it is hidden only when it looks random.
+- A quoted value with no closing quote. Only its first word is hidden, up to a space or a backslash.
 - JSON escaped twice, such as `{\\\"password\\\":…}`: the pair rule reads quotes escaped once.
 - A pair in text whose name isn't secret by the key rule, such as `pass=…` or `pwd=…`. The `SPINTO_REDACT_KEYS` apply to JSON keys and attribute names, not to pairs inside text.
 - A credential split across a key and its value, where neither looks secret alone: an attribute named `Bearer` holding the token, `{"Bearer": "…"}`, `{"name": "api_key", "value": "…"}` or a header list such as `[["X-Api-Key", "…"]]`.
