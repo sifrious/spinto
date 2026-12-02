@@ -127,6 +127,10 @@ pub enum Include {
     Payloads,
 }
 
+impl Include {
+    pub(crate) const ALL: [Self; 4] = [Self::Entries, Self::Timeline, Self::Graph, Self::Payloads];
+}
+
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
@@ -447,14 +451,12 @@ impl SpintoMcp {
                     text,
                 );
             }
-            let Some(detail) = Reader::new().run(&id).await? else {
+            let Some((detail, result)) = whole_run(&id, &include).await? else {
                 return not_found(&id);
             };
-            let detail = crate::checks::checked(detail).await?;
             let text = text::run(&detail, &include);
-            let provenance = detail.run.provenance.clone();
 
-            Answer::new(provenance, shape_run(&detail, &include)?, text)
+            Answer::new(detail.run.provenance, result, text)
         })
         .await
     }
@@ -563,6 +565,21 @@ fn not_found(id: &str) -> laravel::Result<Answer> {
     answer.not_found = true;
 
     Ok(answer)
+}
+
+/// A run with its declared behaviors, and the result made of it: what `inspect_workflow_run` and the
+/// run's resource return.
+pub(crate) async fn whole_run(
+    id: &str,
+    include: &[Include],
+) -> laravel::Result<Option<(RunDetail, Value)>> {
+    let Some(detail) = Reader::new().run(id).await? else {
+        return Ok(None);
+    };
+    let detail = crate::checks::checked(detail).await?;
+    let result = shape_run(&detail, include)?;
+
+    Ok(Some((detail, result)))
 }
 
 /// The run as `inspect_workflow_run` returns it: the full record, less the parts the caller didn't ask
