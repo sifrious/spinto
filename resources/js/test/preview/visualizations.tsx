@@ -53,10 +53,10 @@ function Selectable({ render }: { render: (selected: string | null, onSelect: (i
     const [selected, setSelected] = useState<string | null>(null);
 
     return (
-        <>
+        <div>
             {render(selected, (id) => setSelected((current) => (current === id ? null : id)))}
             <p className="selected">selected: {selected ?? 'nothing'}</p>
-        </>
+        </div>
     );
 }
 
