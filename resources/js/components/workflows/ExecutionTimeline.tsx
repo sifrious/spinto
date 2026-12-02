@@ -1,12 +1,11 @@
 import { Badge } from '@fluxui-dev/react';
 import { type KeyboardEvent, type ReactNode, memo, useId, useMemo, useRef, useState } from 'react';
 import type { RunDetail, TimelineEvent, TimelineKind, Tone } from '../../contracts/spinto';
+import { Duration, Time, between, formatDuration, formatOffset, isOverdue, scheduledPhrase } from '../ui';
 import { DurationBar } from '../visualization/DurationBar';
 import { KindIcon } from './KindIcon';
 import { StatusWord } from './StatusBadge';
-import { Time } from './Time';
 import { entryBar } from './bars';
-import { between, formatDuration, formatOffset, formatRelative } from './format';
 import { directionForKey, keyOrigin, listNeighbour } from './selection';
 import { entryStateLabel, entryTone, kindLabel, toneDot, toneText } from './status';
 import { type TimelineItem, groupTimeline, isScheduled, runSpan, timelineEntryIds } from './timeline';
@@ -79,24 +78,25 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
 
     const eventRow = (event: TimelineEvent) => {
         const scheduled = isScheduled(event, readAt);
+        const overdue = scheduled && isOverdue(event.at, now);
         const word = event.kind === 'scheduled' ? event.label : (eventWords[event.kind] ?? event.label);
 
         return (
             <li key={event.seq} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" data-event={event.kind} data-scheduled={scheduled || undefined}>
                 {scheduled && (
-                    <Badge size="sm" color="sky" className="self-center">
-                        scheduled
+                    <Badge size="sm" color={overdue ? 'amber' : 'sky'} className="self-center">
+                        {overdue ? 'overdue' : 'scheduled'}
                     </Badge>
                 )}
                 <span className={scheduled ? 'text-zinc-500 italic dark:text-zinc-400' : 'text-zinc-700 dark:text-zinc-200'}>{word}</span>
                 {event.detail && <span className="text-zinc-500 dark:text-zinc-400">{withTimes(event.detail)}</span>}
                 <span className="ms-auto inline-flex items-baseline gap-2 font-mono text-xs text-zinc-500 tabular-nums dark:text-zinc-400">
                     {scheduled ? (
-                        <span>{formatRelative(event.at, now)}</span>
+                        <span>{scheduledPhrase(event.at, now)}</span>
                     ) : (
                         <span title="Offset from when the run was created">{formatOffset(between(origin, event.at))}</span>
                     )}
-                    <Time at={event.at} field={event.field} className="text-zinc-400 dark:text-zinc-500" />
+                    <Time value={event.at} format="clock" field={event.field} className="text-zinc-400 dark:text-zinc-500" />
                 </span>
             </li>
         );
@@ -109,7 +109,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     <span aria-hidden="true" className="absolute top-1.5 left-[7px] size-[9px] rounded-full border border-dotted border-zinc-400 bg-white dark:border-zinc-500 dark:bg-zinc-900" />
                     <p className="text-sm text-zinc-600 dark:text-zinc-300">Nothing recorded for {formatDuration(item.ms)}</p>
                     <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                        No entry was in progress from <Time at={item.from} /> to <Time at={item.to} />. A try that never ended, such as one a stopped worker was running,
+                        No entry was in progress from <Time value={item.from} format="clock" /> to <Time value={item.to} format="clock" />. A try that never ended, such as one a stopped worker was running,
                         leaves no record.
                     </p>
                     <DurationBar className="mt-2" span={span} segments={[{ from: item.from, to: item.to, variant: 'gap', tone: 'neutral', label: 'nothing recorded' }]} />
@@ -168,12 +168,9 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                         <StatusWord key={state} tone={tone} label={state} className={`${toneText[tone]} ${isChanged ? 'motion-safe:transition-opacity motion-safe:duration-500 motion-safe:starting:opacity-0' : ''}`} />
                         <span className="min-w-16 text-right font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
                             {entry.durationMs.state === 'value' ? (
-                                formatDuration(entry.durationMs.value)
+                                <Duration ms={entry.durationMs.value} figure />
                             ) : entry.status === 'pending' ? (
-                                <span className="italic" title="So far, as of the last read">
-                                    {formatDuration(between(entry.startedAt, readAt))}
-                                    <span className="sr-only"> so far</span>
-                                </span>
+                                <Duration ms={between(entry.startedAt, readAt)} final={false} figure />
                             ) : null}
                         </span>
                     </span>
@@ -207,7 +204,7 @@ export function withTimes(text: string): ReactNode[] {
 
     for (const match of text.matchAll(ISO_TIME)) {
         parts.push(text.slice(last, match.index));
-        parts.push(<Time key={match.index} at={match[0]} format="date" />);
+        parts.push(<Time key={match.index} value={match[0]} format="date" />);
         last = match.index + match[0].length;
     }
 

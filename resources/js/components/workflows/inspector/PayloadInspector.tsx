@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import type { Known, Payload, RedactedJson } from '../../../contracts/spinto';
 import { CopyButton } from '../CopyButton';
 import { KnownValue } from '../KnownValue';
-import { formatBytes } from '../format';
+import { formatBytes } from '../../ui';
 import { type JsonNode, buildTree, containerPointers, initiallyOpen, summary } from './jsonTree';
 import { Section } from './Section';
 

@@ -2,8 +2,8 @@ import type { KeyboardEvent, Ref } from 'react';
 import type { Entry, Tone } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
 import { StatusWord } from '../workflows/StatusBadge';
-import { formatDuration, formatTries } from '../workflows/format';
-import { entryStateLabel, entryTone, kindLabel, toneText } from '../workflows/status';
+import { formatDuration } from '../ui';
+import { entryStateLabel, entryTone, formatTries, kindLabel, toneText } from '../workflows/status';
 import type { PlacedNode } from './graphLayout';
 
 const accentBorder: Record<Tone, string> = {

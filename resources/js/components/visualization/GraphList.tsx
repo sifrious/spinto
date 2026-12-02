@@ -2,9 +2,9 @@ import { type KeyboardEvent, memo, useMemo, useRef, useState } from 'react';
 import type { Entry, ExecutionGraph, GraphNode, Tone } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
 import { StatusWord } from '../workflows/StatusBadge';
-import { formatDuration, formatTries } from '../workflows/format';
+import { formatDuration } from '../ui';
 import { directionForKey, keyOrigin, listNeighbour } from '../workflows/selection';
-import { entryStateLabel, entryTone, kindLabel, toneText } from '../workflows/status';
+import { entryStateLabel, entryTone, formatTries, kindLabel, toneText } from '../workflows/status';
 import { readingOrder } from './graphLayout';
 
 export interface GraphListProps {

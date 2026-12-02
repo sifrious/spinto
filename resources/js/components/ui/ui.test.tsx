@@ -1,32 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { formatDuration, formatRelative, KnownValue, labelFor, shorten, StatusBadge, toneFor } from '.';
-
-describe('formatDuration', () => {
-    it.each([
-        [450, '450ms'],
-        [1_200, '1.2s'],
-        [18_000, '18.0s'],
-        [123_000, '2m 03s'],
-        [(3 * 24 + 4) * 3_600_000, '3d 4h'],
-    ])('formats %i ms as %s', (ms, expected) => {
-        expect(formatDuration(ms)).toBe(expected);
-    });
-});
-
-describe('formatRelative', () => {
-    it('tells past from future', () => {
-        const now = Date.parse('2026-12-01T12:00:00Z');
-
-        expect(formatRelative(now - 120_000, now)).toBe('2 minutes ago');
-        expect(formatRelative(now + 240_000, now)).toBe('in 4 minutes');
-    });
-});
+import { KnownValue, labelFor, shorten, StatusBadge, toneFor } from '.';
 
 describe('shorten', () => {
     it('keeps the start and the end of a UUID, which differ between runs started together', () => {
         expect(shorten('019ad2f4-7c1e-7b3a-9f10-4c2d8e6a1b07')).toBe('019ad2f4…1b07');
+        expect(shorten('01a234c7-65e3-7c96-8b40-f1ee6d1bd59e')).toBe('01a234c7…d59e');
         expect(shorten('short-id')).toBe('short-id');
+        expect(shorten('run-1')).toBe('run-1');
     });
 });
 

@@ -4,15 +4,15 @@ import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type ReadError } from '../../components/admin';
+import { ClockInterval, shorten, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
-import { shortId } from '../../components/workflows/format';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
 import { hasEnded, toneFor } from '../../components/workflows/status';
-import { useMediaQuery, useNow, usePrefersReducedMotion } from '../../hooks/useBrowser';
+import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
 import { useLiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
 
@@ -43,7 +43,14 @@ export default function RunsShow({ runId, detail, selected, unknownEntry, missin
         return <MissingRun runId={runId} reason={missing ?? 'absent'} runsHref={`${base}/runs`} />;
     }
 
-    return <RunPage fresh={detail} live={live} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />;
+    // Countdowns and elapsed times tick every second while the run can still change, or while the page waits to retry.
+    const ticking = !hasEnded(detail.run.status) || live.connection.state === 'stale';
+
+    return (
+        <ClockInterval value={ticking ? 1000 : 10_000}>
+            <RunPage fresh={detail} live={live} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />
+        </ClockInterval>
+    );
 }
 
 function RunPage({
@@ -67,7 +74,7 @@ function RunPage({
     const wide = useMediaQuery('(min-width: 1024px)', true);
     const reducedMotion = usePrefersReducedMotion();
     const unfinished = !hasEnded(fresh.run.status);
-    const now = useNow(1000, unfinished || live.connection.state === 'stale');
+    const now = useNow();
     const [view, setView] = useState<'graph' | 'list'>('graph');
     const runTone = toneFor(detail.run.status, detail.run.activity);
 
@@ -88,7 +95,7 @@ function RunPage({
 
     return (
         <main className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8" data-run={detail.run.id}>
-            <Head title={`${detail.run.workflow} ${shortId(detail.run.id)}`} />
+            <Head title={`${detail.run.workflow} ${shorten(detail.run.id)}`} />
 
             <RunHeader
                 detail={fresh}

@@ -1,7 +1,7 @@
 import { Badge, Callout, Table } from '@fluxui-dev/react';
 import { BeakerIcon } from '@fluxui-dev/react/icons';
 import type { CheckOutcome, EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
-import { Time } from '../Time';
+import { Time } from '../../ui';
 import { Section } from './Section';
 
 const outcomes: Record<CheckOutcome, { label: string; color: 'green' | 'red' | 'amber' | 'zinc' }> = {
@@ -71,7 +71,7 @@ export function EvidencePanel({ checks, rows }: { checks: EvidenceCheck[]; rows:
                                 {row.provenance.key ?? '—'}
                             </Table.Cell>
                             <Table.Cell className="whitespace-nowrap">
-                                <Time at={row.provenance.readAt} />
+                                <Time value={row.provenance.readAt} format="clock" />
                             </Table.Cell>
                             <Table.Cell>
                                 {row.provenance.source === 'fixture' ? (

@@ -1,51 +1,57 @@
 import { Tooltip } from '@fluxui-dev/react';
 import type { Timestamp } from '../../contracts/spinto';
 import { cn } from './cn';
-import { formatLocal, formatRelative, formatUtc, useNow } from './time';
+import { formatClock, formatDateTime, formatLocal, formatRelative, formatUtc, isOverdue, scheduledPhrase } from './format';
+import { useNow } from './clock';
 
-export type RelativeTimeProps = {
+export type TimeProps = {
     value: Timestamp;
     /**
-     * Shown before the relative time, such as `scheduled` for a time the runtime has planned but not reached. A
-     * scheduled time is never written as if it had happened.
+     * `relative`, "3 minutes ago", stays current. `clock`, `03:23:35.724`, and `date`, `Dec 2, 2026, 03:23:35`, read in
+     * the browser's time zone, for comparing the times on one page.
      */
-    prefix?: string;
+    format?: 'relative' | 'clock' | 'date';
+    /** The stored column the time comes from, such as `workflow_runs.created_at`, named on hover. */
+    field?: string;
     className?: string;
 };
 
-/**
- * "3 minutes ago" that stays current, in a `<time>` with the exact instant. Hovering shows the instant in UTC and in
- * the browser's time zone.
- */
-export function RelativeTime({ value, prefix, className }: RelativeTimeProps) {
-    const now = useNow();
+/** A stored time in a `<time>` with the exact instant. Hovering shows the instant in UTC and in the browser's time zone. */
+export function Time({ value, format = 'relative', field, className }: TimeProps) {
     const at = Date.parse(value);
 
     if (Number.isNaN(at)) return <span className={className}>{value}</span>;
 
     return (
-        <Tooltip
-            content={
-                <span className="flex flex-col gap-0.5 font-normal">
-                    <span className="font-mono">{formatUtc(at)}</span>
-                    <span className="text-zinc-300">{formatLocal(at)}</span>
-                </span>
-            }
-        >
-            <time dateTime={value} className={cn('whitespace-nowrap', className)}>
-                {prefix && <span className="text-zinc-500 dark:text-zinc-400">{prefix} </span>}
-                {formatRelative(at, now)}
+        <Tooltip content={<Instant at={at} field={field} />}>
+            <time dateTime={new Date(at).toISOString()} className={cn(format === 'relative' ? 'whitespace-nowrap' : 'tabular-nums', className)}>
+                {format === 'relative' ? <Relative at={at} /> : format === 'clock' ? formatClock(at) : formatDateTime(at)}
             </time>
         </Tooltip>
+    );
+}
+
+function Relative({ at }: { at: number }) {
+    return formatRelative(at, useNow());
+}
+
+function Instant({ at, field, heading }: { at: number; field?: string | undefined; heading?: string }) {
+    return (
+        <span className="flex flex-col gap-0.5 font-normal">
+            {heading && <span>{heading}</span>}
+            <span className="font-mono">{formatUtc(at)}</span>
+            <span className="text-zinc-300">{formatLocal(at)}</span>
+            {field && <span className="font-mono text-zinc-300">{field}</span>}
+        </span>
     );
 }
 
 export type ScheduledTimeProps = {
     value: Timestamp;
     /** What happens at the time, before it: "wakes", "next try", "times out". */
-    future: string;
+    future?: string;
     /** The same, once the time has passed: "wake was due", "next try was due". */
-    past: string;
+    past?: string;
     className?: string;
 };
 
@@ -58,23 +64,15 @@ export function ScheduledTime({ value, future, past, className }: ScheduledTimeP
     const now = useNow();
     const at = Date.parse(value);
 
-    if (Number.isNaN(at)) return <span className={className}>{future} at {value}</span>;
+    if (Number.isNaN(at)) return <span className={className}>{value}</span>;
 
-    const overdue = at <= now;
+    const overdue = isOverdue(at, now);
 
     return (
         <span className={cn('inline-flex flex-wrap items-baseline gap-x-1.5', className)}>
-            <Tooltip
-                content={
-                    <span className="flex flex-col gap-0.5 font-normal">
-                        <span>{overdue ? 'Was scheduled for' : 'Scheduled for'}</span>
-                        <span className="font-mono">{formatUtc(at)}</span>
-                        <span className="text-zinc-300">{formatLocal(at)}</span>
-                    </span>
-                }
-            >
-                <time dateTime={value} className="whitespace-nowrap" data-scheduled={overdue ? 'overdue' : 'scheduled'}>
-                    {overdue ? past : future} {formatRelative(at, now)}
+            <Tooltip content={<Instant at={at} heading={overdue ? 'Was scheduled for' : 'Scheduled for'} />}>
+                <time dateTime={new Date(at).toISOString()} className="whitespace-nowrap" data-scheduled={overdue ? 'overdue' : 'scheduled'}>
+                    {scheduledPhrase(at, now, future, past)}
                 </time>
             </Tooltip>
             {overdue ? (

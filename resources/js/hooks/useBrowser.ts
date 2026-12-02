@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 
 /** Whether a media query matches. Without `matchMedia`, such as in tests, it reports `fallback`. */
 export function useMediaQuery(query: string, fallback = false): boolean {
@@ -19,23 +19,6 @@ export function useMediaQuery(query: string, fallback = false): boolean {
 
 export function usePrefersReducedMotion(): boolean {
     return useMediaQuery('(prefers-reduced-motion: reduce)', false);
-}
-
-/** The viewer's clock, ticking every `intervalMs` while `active`. */
-export function useNow(intervalMs: number, active: boolean): number {
-    const [now, setNow] = useState(() => Date.now());
-
-    useEffect(() => {
-        if (!active) return;
-
-        setNow(Date.now());
-
-        const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-
-        return () => window.clearInterval(timer);
-    }, [intervalMs, active]);
-
-    return now;
 }
 
 /** Whether the tab is hidden, so live refresh can say it has paused. */

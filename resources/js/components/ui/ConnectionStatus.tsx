@@ -1,6 +1,7 @@
 import { Tooltip } from '@fluxui-dev/react';
 import { cn } from './cn';
-import { formatRelative, useNow } from './time';
+import { formatRelative } from './format';
+import { useNow } from './clock';
 
 export type Connection = 'fresh' | 'refreshing' | 'stale';
 

@@ -1,8 +1,8 @@
 import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KnownValue } from '../KnownValue';
-import { Time } from '../Time';
-import { activityLabel, entryStateLabel, scheduledPhrase, upcomingWake } from '../status';
+import { Time, scheduledPhrase } from '../../ui';
+import { activityLabel, entryStateLabel, upcomingWake } from '../status';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
 import { PayloadInspector } from './PayloadInspector';
@@ -99,7 +99,7 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
                         {wake ? (
                             <>
                                 <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                                <Time at={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
+                                <Time value={wake} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(wake, now)})</span>
                             </>
                         ) : (
                             <span className="text-zinc-500 dark:text-zinc-400">{run.activity === 'running' ? 'none: a worker is running it' : 'none scheduled'}</span>

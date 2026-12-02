@@ -1,5 +1,4 @@
 import type { Entry, RunDetail, TimelineEvent } from '../../contracts/spinto';
-import { toMillis } from './format';
 
 /**
  * Groups the run's timeline by journal entry, in the order the run reached them, and finds the
@@ -16,11 +15,11 @@ export type TimelineItem =
 
 /** A scheduled time hasn't happened: the runtime will act then, if nothing changes first. */
 export function isScheduled(event: TimelineEvent, readAt: string): boolean {
-    return event.kind === 'scheduled' || toMillis(event.at) > toMillis(readAt);
+    return event.kind === 'scheduled' || Date.parse(event.at) > Date.parse(readAt);
 }
 
 function byTime(a: TimelineEvent, b: TimelineEvent): number {
-    return toMillis(a.at) - toMillis(b.at) || a.seq - b.seq;
+    return Date.parse(a.at) - Date.parse(b.at) || a.seq - b.seq;
 }
 
 /** When an entry stopped occupying the run: its finish, or the read time while it is still pending. */
@@ -49,7 +48,7 @@ export function groupTimeline(detail: RunDetail): TimelineItem[] {
         const start = own.find((event) => !isScheduled(event, readAt))?.at ?? entry.startedAt;
 
         positioned.push({
-            at: toMillis(start),
+            at: Date.parse(start),
             seq: own[0]?.seq ?? Number.MAX_SAFE_INTEGER,
             item: { type: 'entry', key: entry.id, entry, events: own, start, end: entryEnd(entry, readAt) },
         });
@@ -60,7 +59,7 @@ export function groupTimeline(detail: RunDetail): TimelineItem[] {
     const orphans = [...byEntry.entries()].filter(([id]) => !known.has(id)).flatMap(([, own]) => own);
 
     for (const event of [...runEvents, ...orphans].sort(byTime)) {
-        positioned.push({ at: toMillis(event.at), seq: event.seq, item: { type: 'run', key: `run:${event.seq}`, events: [event] } });
+        positioned.push({ at: Date.parse(event.at), seq: event.seq, item: { type: 'run', key: `run:${event.seq}`, events: [event] } });
     }
 
     positioned.sort((a, b) => a.at - b.at || a.seq - b.seq);
@@ -84,7 +83,7 @@ function withGaps(items: TimelineItem[], readAt: string): TimelineItem[] {
         const scheduledOnly = item.type === 'run' && item.events.every((event) => isScheduled(event, readAt));
 
         if (start && busyUntil && !scheduledOnly) {
-            const ms = toMillis(start) - busyUntil.ms;
+            const ms = Date.parse(start) - busyUntil.ms;
 
             if (ms >= GAP_THRESHOLD_MS) {
                 result.push({ type: 'gap', key: `gap:${busyUntil.at}`, from: busyUntil.at, to: start, ms });
@@ -102,8 +101,8 @@ function withGaps(items: TimelineItem[], readAt: string): TimelineItem[] {
                   ? item.events[item.events.length - 1]?.at
                   : null;
 
-        if (end && (!busyUntil || toMillis(end) > busyUntil.ms)) {
-            busyUntil = { at: end, ms: toMillis(end) };
+        if (end && (!busyUntil || Date.parse(end) > busyUntil.ms)) {
+            busyUntil = { at: end, ms: Date.parse(end) };
         }
     }
 

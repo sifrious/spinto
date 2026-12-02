@@ -1,7 +1,7 @@
 import type { BarSegment } from '../visualization/DurationBar';
 import type { Entry } from '../../contracts/spinto';
-import { between, formatDuration, toMillis } from './format';
-import { entryTone, scheduledPhrase as schedule } from './status';
+import { between, formatDuration, isOverdue, scheduledPhrase as schedule } from '../ui';
+import { entryTone } from './status';
 
 /**
  * What each entry's duration bar draws, and the sentence beside it. Every number comes from a
@@ -51,7 +51,7 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
 
             if (planned === null) return { segments, caption: `Slept ${elapsed}` };
 
-            const late = toMillis(finished) - toMillis(wake!);
+            const late = between(wake!, finished);
             const lateness = late >= 1000 ? `, woke ${formatDuration(late)} after its scheduled time` : '';
 
             return { segments, caption: `Slept ${elapsed} of a scheduled ${formatDuration(planned)}${lateness}` };
@@ -90,9 +90,7 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
     return { segments, caption: `Waiting ${elapsed} so far, with no timeout` };
 }
 
-/** `in 4 s`, or `(was due 2 s ago)` once the time has passed. */
+/** `in 4 minutes`, or `(was due 2 minutes ago)` once the time has passed. */
 function scheduledPhrase(at: string, now: number): string {
-    const phrase = schedule(at, now);
-
-    return phrase.startsWith('was due') ? `(${phrase})` : phrase;
+    return isOverdue(at, now) ? `(${schedule(at, now)})` : schedule(at, now);
 }

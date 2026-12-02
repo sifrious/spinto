@@ -1,5 +1,3 @@
-import { toMillis } from '../workflows/format';
-
 /**
  * Maps real times onto a bar that spans the run, as percentages. A scheduled time past the end of
  * the span is clamped to the edge and flagged, so a seven-day timeout doesn't flatten everything
@@ -22,10 +20,10 @@ export interface Segment {
 export const MIN_WIDTH_PERCENT = 0.6;
 
 export function placeSegment(span: Span, from: string, to: string): Segment {
-    const start = toMillis(span.start);
-    const total = Math.max(1, toMillis(span.end) - start);
-    const a = clamp((toMillis(from) - start) / total);
-    const rawEnd = (toMillis(to) - start) / total;
+    const start = Date.parse(span.start);
+    const total = Math.max(1, Date.parse(span.end) - start);
+    const a = clamp((Date.parse(from) - start) / total);
+    const rawEnd = (Date.parse(to) - start) / total;
     const b = clamp(rawEnd);
     const width = Math.max(MIN_WIDTH_PERCENT / 100, b - a);
 

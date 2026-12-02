@@ -8,9 +8,8 @@ import { Identifier } from './Identifier';
 import { KnownValue } from './KnownValue';
 import { ReadOnlyActions } from './ReadOnlyActions';
 import { StatusBadge } from './StatusBadge';
-import { Time } from './Time';
-import { formatDuration } from './format';
-import { activityLabel, scheduledPhrase, statusLabel, toneFor, toneForActivity, toneText, upcomingWake } from './status';
+import { Duration, ScheduledTime, Time } from '../ui';
+import { activityLabel, statusLabel, toneFor, toneForActivity, toneText, upcomingWake } from './status';
 
 export interface RunHeaderProps {
     detail: RunDetail;
@@ -54,24 +53,22 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
 
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:flex sm:flex-wrap sm:gap-x-10">
                 <Meta label="Started">
-                    <Time at={run.createdAt} format="date" field="workflow_runs.created_at" />
+                    <Time value={run.createdAt} format="date" field="workflow_runs.created_at" />
                 </Meta>
                 <Meta label="Finished">
                     <KnownValue known={run.finishedAt} labels={{ notYet: 'not yet' }} inlineReason>
-                        {(at) => <Time at={at} format="date" field="workflow_runs.finished_at" />}
+                        {(at) => <Time value={at} format="date" field="workflow_runs.finished_at" />}
                     </KnownValue>
                 </Meta>
                 <Meta label="Duration">
-                    <span className="font-mono">{formatDuration(run.durationMs)}</span>
-                    {!run.durationIsFinal && <span className="text-zinc-500 dark:text-zinc-400"> so far</span>}
+                    <Duration ms={run.durationMs} final={run.durationIsFinal} />
                 </Meta>
                 <Meta label="Queue">
                     <span className="font-mono">{run.queue}</span>
                 </Meta>
                 {wake && (
                     <Meta label="Next wake">
-                        {!scheduledPhrase(wake, now).startsWith('was due') && <span className="text-zinc-500 italic dark:text-zinc-400">scheduled </span>}
-                        <span title={`${wake} UTC (workflow_runs.wake_at)`}>{scheduledPhrase(wake, now)}</span>
+                        <ScheduledTime value={wake} />
                     </Meta>
                 )}
                 {run.waitingFor.length > 0 && (

@@ -2,8 +2,7 @@ import type { Tone, WaitState } from '../../../contracts/spinto';
 import { CopyButton } from '../CopyButton';
 import { KnownValue } from '../KnownValue';
 import { StatusWord } from '../StatusBadge';
-import { Time } from '../Time';
-import { between, formatDuration, formatRelative } from '../format';
+import { Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
 import { toneText } from '../status';
 import { Fact, Facts, Section } from './Section';
 import { type ResolvedWait, waitStateWords } from './waits';
@@ -45,7 +44,7 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     <KnownValue known={wait.since}>
                         {(at) => (
                             <>
-                                <Time at={at} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(at, now)})</span>
+                                <Time value={at} format="date" /> <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(at, now)})</span>
                             </>
                         )}
                     </KnownValue>
@@ -55,15 +54,15 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                         {(at) => (
                             <>
                                 <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                                <Time at={at} format="date" />{' '}
-                                {wait.state === 'waiting' && <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(at, now)})</span>}
+                                <Time value={at} format="date" />{' '}
+                                {wait.state === 'waiting' && <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(at, now)})</span>}
                             </>
                         )}
                     </KnownValue>
                 </Fact>
                 <Fact label="Resumed" note={comparison}>
                     <KnownValue known={wait.resumedAt} labels={{ notYet: 'not yet', none: wait.state === 'timedOut' ? 'never: it timed out' : 'none' }}>
-                        {(at) => <Time at={at} format="date" />}
+                        {(at) => <Time value={at} format="date" />}
                     </KnownValue>
                 </Fact>
             </Facts>

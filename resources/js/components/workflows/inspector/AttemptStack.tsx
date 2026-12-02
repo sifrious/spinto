@@ -3,9 +3,8 @@ import { InformationCircleIcon } from '@fluxui-dev/react/icons';
 import type { Attempt, AttemptOutcome, Entry, Tone } from '../../../contracts/spinto';
 import { KnownValue } from '../KnownValue';
 import { StatusWord } from '../StatusBadge';
-import { Time } from '../Time';
-import { formatRelative, formatTries } from '../format';
-import { toneText } from '../status';
+import { Time, scheduledPhrase } from '../../ui';
+import { formatTries, toneText } from '../status';
 import { Section } from './Section';
 
 const outcomes: Record<AttemptOutcome, { label: string; tone: Tone }> = {
@@ -52,7 +51,7 @@ function AttemptRow({ attempt, now }: { attempt: Attempt; now: number }) {
                 <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
                     <dt className="text-zinc-500 dark:text-zinc-400">Ended</dt>
                     <dd>
-                        <KnownValue known={attempt.finishedAt}>{(at) => <Time at={at} />}</KnownValue>
+                        <KnownValue known={attempt.finishedAt}>{(at) => <Time value={at} format="clock" />}</KnownValue>
                     </dd>
                     {attempt.error.state !== 'none' && (
                         <>
@@ -67,7 +66,7 @@ function AttemptRow({ attempt, now }: { attempt: Attempt; now: number }) {
                             <dt className="text-zinc-500 dark:text-zinc-400">Next try</dt>
                             <dd>
                                 <span className="me-1 text-zinc-500 italic dark:text-zinc-400">scheduled</span>
-                                <Time at={attempt.retryAt.value} /> <span className="text-zinc-500 dark:text-zinc-400">({formatRelative(attempt.retryAt.value, now)})</span>
+                                <Time value={attempt.retryAt.value} format="clock" /> <span className="text-zinc-500 dark:text-zinc-400">({scheduledPhrase(attempt.retryAt.value, now)})</span>
                             </dd>
                         </>
                     )}

@@ -1,8 +1,7 @@
 import { Button } from '@fluxui-dev/react';
 import { ArrowPathIcon } from '@fluxui-dev/react/icons';
 import type { Connection } from '../../hooks/useLiveRun';
-import { Time } from './Time';
-import { formatRelative } from './format';
+import { Time, formatRelative } from '../ui';
 
 /**
  * Whether the page is current: refreshing, paused, stale after failed refreshes, or final because
@@ -18,7 +17,7 @@ export function ConnectionStatus({ connection, paused, readAt, now, onRefresh }:
         case 'final':
             body = (
                 <>
-                    Final. Read at <Time at={readAt} />
+                    Final. Read at <Time value={readAt} format="clock" />
                 </>
             );
             break;
@@ -36,7 +35,7 @@ export function ConnectionStatus({ connection, paused, readAt, now, onRefresh }:
             dot = 'bg-amber-500';
             body = (
                 <>
-                    Stale since <Time at={checked} />. {connection.reason} Retrying {formatRelative(new Date(connection.retryAt).toISOString(), now).replace('just now', 'now')}.
+                    Stale since <Time value={checked} format="clock" />. {connection.reason} Retrying {formatRelative(new Date(connection.retryAt).toISOString(), now).replace('just now', 'now')}.
                 </>
             );
             break;

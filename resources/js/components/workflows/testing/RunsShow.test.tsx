@@ -63,7 +63,7 @@ describe('a completed run', () => {
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('customers.onboard');
         expect(screen.getAllByText('01a234e7-54c4-7cff-a642-8db30aea053d').length).toBeGreaterThan(0);
         expect(document.querySelector('header [data-tone="success"]')?.textContent).toBe('completed');
-        expect(screen.getByText('29.4 s')).toBeTruthy();
+        expect(screen.getByText('29.4s')).toBeTruthy();
         expect(within(screen.getByRole('list', { name: 'Attributes' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
             'customer1',
             'phaseonboarded',
@@ -125,7 +125,7 @@ describe('a completed run', () => {
         expect(nodes).toContain('run:end');
         expect(nodes).not.toContain('run:frontier');
         expect(node('step:create billing profile')!.style.left).toBe(node('step:reserve subdomain')!.style.left);
-        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 15.1 s');
+        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 15.1s');
     });
 
     it('lists the timeline with machine-readable times and duration captions, and no invented gaps', () => {
@@ -136,10 +136,10 @@ describe('a completed run', () => {
         expect(timeline.querySelector('time[datetime="2026-12-02T03:58:25.476Z"]')).toBeTruthy();
         expect(timeline.querySelectorAll('[data-entry]')).toHaveLength(9);
         expect(timeline.querySelector('[data-gap]')).toBeNull();
-        expect(timeline.textContent).toContain('15.1 s across 3 tries, including the backoff waits between them');
-        expect(timeline.textContent).toContain('Slept 10.0 s of a scheduled 10.0 s');
-        expect(timeline.textContent).toContain('Resumed after 1.0 s, before its 7 d 0 h timeout');
-        expect(timeline.textContent).toContain('+0.185 s');
+        expect(timeline.textContent).toContain('15.1s across 3 tries, including the backoff waits between them');
+        expect(timeline.textContent).toContain('Slept 10.0s of a scheduled 10.0s');
+        expect(timeline.textContent).toContain('Resumed after 1.0s, before its 7d 0h timeout');
+        expect(timeline.textContent).toContain('+0.185s');
     });
 
     it('does not poll a run that has ended', () => {
@@ -394,7 +394,7 @@ describe('live refresh', () => {
         expect(node('wait:customers.3.approval')).toBe(before);
         expect(document.querySelectorAll('[data-changed]')).toHaveLength(0);
         // Elapsed times still follow the latest read.
-        expect(screen.getByRole('list', { name: 'Timeline' }).textContent).toContain('Waiting 1 m 15 s so far');
+        expect(screen.getByRole('list', { name: 'Timeline' }).textContent).toContain('Waiting 1m 15s so far');
     });
 
     it('marks entries that appeared or changed, then lets the highlight go', () => {
@@ -421,6 +421,7 @@ describe('a step waiting out its backoff', () => {
     it('shows the failed try, its error, and the next try as scheduled', () => {
         const detail = retryingRun();
 
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T03:58:30Z') });
         render(<RunsShow {...props(detail, { selected: 'step:provision workspace' })} />);
 
         expect(document.querySelector('header')?.textContent).toContain('retry scheduled');
@@ -428,7 +429,17 @@ describe('a step waiting out its backoff', () => {
         expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('failed, retry scheduled');
         expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain("the runtime doesn't record when a failed try ended");
         expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('scheduled');
+        expect(document.querySelector('header [data-scheduled]')?.getAttribute('data-scheduled')).toBe('scheduled');
         expect(node('run:frontier')).not.toBeNull();
+    });
+
+    it('marks the next try overdue once its time passes without the store recording it', () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T04:00:31Z') });
+        render(<RunsShow {...props(retryingRun(), { selected: 'step:provision workspace' })} />);
+
+        expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('overdue');
+        expect(document.querySelector('header [data-scheduled]')?.textContent).toBe('was due 1 minute ago');
+        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('was due 1 minute ago');
     });
 
     it('shows the last error escaped', () => {

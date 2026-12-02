@@ -1,7 +1,7 @@
 import { Tooltip } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
 import type { Activity, Column, EntryRef, ErrorRecord, Known } from '../../contracts/spinto';
-import { Duration, Identifier, isKnown, KnownValue, Mono, RelativeTime, StatusBadge } from '../ui';
+import { Duration, Identifier, isKnown, KnownValue, Mono, StatusBadge, Time } from '../ui';
 
 /** The value at a dot path of a row, such as `currentEntry` or `provenance.table`. */
 export function valueAt(row: object, path: string): unknown {
@@ -27,7 +27,7 @@ export function Cell({ column, row, href }: { column: Column; row: object; href?
         }
 
         case 'timestamp':
-            return <Known value={value} render={(at) => (typeof at === 'string' ? <RelativeTime value={at} /> : <Fallback value={at} />)} />;
+            return <Known value={value} render={(at) => (typeof at === 'string' ? <Time value={at} /> : <Fallback value={at} />)} />;
 
         case 'duration': {
             const final = valueAt(row, 'durationIsFinal');
