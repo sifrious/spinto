@@ -79,14 +79,11 @@ impl EvidenceFact {
     }
 
     /// The first gap that hides whole records from a result: something missing that the records left
-    /// can't show. Deleted values say so where they would be. The runtime's API leaves out the tokens,
-    /// and returns every entry, so a result drawn `from_entries` alone has all it needs.
-    pub(crate) fn missing_records(&self, from_entries: bool) -> Option<&EvidenceGap> {
-        self.gaps.iter().find(|gap| match gap.kind {
-            GapKind::ReadLimit => true,
-            GapKind::Unreadable => !(from_entries && gap.source == Source::RuntimeApi),
-            _ => false,
-        })
+    /// can't show. Deleted values say so where they would be.
+    pub(crate) fn missing_records(&self) -> Option<&EvidenceGap> {
+        self.gaps
+            .iter()
+            .find(|gap| matches!(gap.kind, GapKind::ReadLimit | GapKind::Unreadable))
     }
 }
 

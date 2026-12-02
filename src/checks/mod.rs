@@ -149,11 +149,10 @@ pub fn results(behaviors: &[Behavior], workflow: &str, runs: &[RunDetail]) -> Wo
 
 /// The checks for the behaviors declared for the run's workflow, in the order they were declared.
 ///
-/// A result is blocked, whatever it is, when the run's evidence is missing whole records, such as the
-/// entries past the journal's limit: the behavior can't see what it wasn't given, and a record it
-/// expects may be one of those, so "not run" would say as much as a pass. The check says what the
-/// records that were read showed. A run read through `laravel::workflow::find` has all its entries
-/// and not its tokens, so there a result stands when every record it names is an entry.
+/// A result is blocked, whatever it is, when the run's evidence is missing whole records: the entries
+/// past the journal's limit, a table that couldn't be read, or what `laravel::workflow::find` doesn't
+/// return. A behavior is a closure, so Spinto can't tell which records it needs, and "not run" would
+/// say as much as a pass. The check says what the records that were read showed.
 pub fn evaluate(behaviors: &[Behavior], detail: &RunDetail) -> Vec<EvidenceCheck> {
     judge(behaviors, detail)
         .into_iter()
@@ -168,9 +167,7 @@ fn judge(behaviors: &[Behavior], detail: &RunDetail) -> Vec<(EvidenceCheck, bool
         .filter(|behavior| behavior.workflow == detail.run.workflow)
         .map(|behavior| {
             let verdict = (behavior.check)(detail);
-            let from_entries = !verdict.compared.is_empty()
-                && verdict.compared.iter().all(|record| record.entry_id.is_some());
-            let missing = detail.facts.evidence.missing_records(from_entries);
+            let missing = detail.facts.evidence.missing_records();
             let showed = match verdict.outcome {
                 CheckOutcome::Pass => Some("pass it"),
                 CheckOutcome::Fail => Some("fail it"),

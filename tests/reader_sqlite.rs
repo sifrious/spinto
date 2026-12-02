@@ -15,8 +15,8 @@ use laravel::workflow::{self, Run, Token, workflow};
 use spinto::SpintoConfig;
 use spinto::checks::{Behavior, Verdict, evaluate};
 use spinto::contracts::{
-    Activity, AttemptOutcome, CheckOutcome, FrontierKind, Known, RunDetail, RunFilters, RunStatus,
-    Source, TimelineKind, WaitState,
+    Activity, AttemptOutcome, CheckOutcome, FrontierKind, Known, RunFilters, RunStatus, Source,
+    TimelineKind, WaitState,
 };
 use spinto::workflows::{Reader, ReaderError};
 
@@ -473,23 +473,15 @@ async fn a_memory_store_cant_be_listed_but_one_run_can_be_read() {
         .unwrap();
     assert_eq!(agreement.outcome, CheckOutcome::NotRun);
 
-    // It returns every entry and no token, so a result stands when it names the entries it's from.
-    let claims = |detail: &RunDetail| Known::value(detail.waits.len().to_string());
-    let behaviors = [
+    // Spinto can't see whether a closure reads what the API leaves out, so no result stands.
+    let outcomes = [CheckOutcome::Pass, CheckOutcome::Fail, CheckOutcome::NotRun];
+    let behaviors = outcomes.map(|outcome| {
         Behavior::new("tests.sign-up", "it tried once", move |detail| {
-            Verdict::new(CheckOutcome::Pass, "1", Known::value("1".into()))
-                .compared(&detail.entries[0])
-        }),
-        Behavior::new("tests.sign-up", "it claims one token", move |detail| {
-            Verdict::new(CheckOutcome::Pass, "1", claims(detail))
-        }),
-    ];
-    let checks = evaluate(&behaviors, &detail);
-    let outcomes: Vec<CheckOutcome> = checks.iter().map(|check| check.outcome).collect();
-    assert_eq!(outcomes, [CheckOutcome::Pass, CheckOutcome::Blocked]);
-    assert!(
-        checks[1].detail.contains("doesn't return"),
-        "{}",
-        checks[1].detail
-    );
+            Verdict::new(outcome, "1", Known::value("1".into())).compared(&detail.entries[0])
+        })
+    });
+    for check in evaluate(&behaviors, &detail) {
+        assert_eq!(check.outcome, CheckOutcome::Blocked);
+        assert!(check.detail.contains("doesn't return"), "{}", check.detail);
+    }
 }
