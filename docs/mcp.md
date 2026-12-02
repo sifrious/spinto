@@ -255,9 +255,9 @@ One run as the run page shows it: the summary, error, names of logged context va
 
 `result.omitted` lists what the answer left out, so an agent never mistakes a missing field for an empty one.
 
-Two fields keep what an earlier read said, and both are absent when nothing changed:
+Two fields keep what applied before the run moved on, and both are absent when there is nothing to keep:
 
-- An abandoned entry's `lapsedWakeAt` is the wake or timeout time it had scheduled. It no longer applies, because the run ended first, so the entry's `wakeAt` is empty and nothing waits for that time.
+- An abandoned entry's `lapsedWakeAt` is the time the store had scheduled for it: when a sleep would wake, a wait would time out, or a failed step would retry. It no longer applies, because the run ended first, so the entry's `wakeAt` is empty and nothing waits for that time.
 - A timeline event's `earlier` is what the event said until `earlier.until`: its `kind`, `label` and `detail` before a later record changed it. A try a stopped worker cut short reads as started until Spinto saw its job attempt end, and an abandoned wait reads as waiting until the run ended.
 
 ```text
