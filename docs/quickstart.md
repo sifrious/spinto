@@ -4,7 +4,7 @@ title: "Quickstart"
 nav_title: "Quickstart"
 permalink: /docs/quickstart/
 source: docs/quickstart.md
-source_commit: 2d81a95b81551da5dc0c7a86834c032db54991c1
+source_commit: 3ec26b39996f7626939e55d23ca174ecf2b6e635
 ---
 {% raw %}
 Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) durable workflows and queues. In about five minutes you'll have it open on a real run.
@@ -17,7 +17,7 @@ Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) dura
 
 ## Get a copy
 
-Spinto isn't on crates.io yet. Clone the repository and build the frontend. The crate embeds the built `dist/` folder when it compiles:
+Clone the repository to run the example, and build the frontend once. The crate embeds the built `dist/` folder when it compiles:
 
 ```shell
 git clone https://github.com/sifrious/spinto.git
@@ -53,13 +53,13 @@ The run then fails to provision twice, retries, builds the welcome pack for 20 s
 
 ## Add Spinto to your application
 
-Until Spinto is on crates.io, depend on a local clone with its frontend built:
+Spinto 0.1.0 is on [crates.io](https://crates.io/crates/spinto). Add it to your application:
 
-```toml
-# Cargo.toml
-[dependencies]
-spinto = { path = "../spinto" }
+```shell
+cargo add spinto
 ```
+
+The published crate already includes the built frontend.
 
 Register the provider in your application's builder:
 

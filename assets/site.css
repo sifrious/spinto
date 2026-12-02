@@ -209,7 +209,6 @@ figure { margin: 0; }
 .frame .narrow-only { display: none; }
 @media (max-width: 640px) {
   .frame .wide-only, .frame .speed[hidden] { display: none; }
-.speed { display: none; }
   .frame .narrow-only { display: block; }
 }
 
