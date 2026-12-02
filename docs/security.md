@@ -139,21 +139,23 @@ Spinto's reader applies the payload policy, in `src/workflows/redaction.rs`, to 
     - passwords in URLs (`https://user:password@host` keeps everything but the password)
     - `password=…` and `api_key: …` pairs
     - JWTs
-    - provider keys such as `sk_live_…`, `sk_test_…`, `tok_…`, `whsec_…`, GitHub, GitLab and Slack tokens, AWS access key IDs and Google API keys
+    - provider keys such as `sk_live_…`, `sk_test_…`, `tok_…`, `whsec_…`, GitHub, GitLab and Slack tokens, AWS access key IDs and Google API keys, also when joined to other text by `_`, as in `stripe_sk_live_…`
     - runs of 32 or more hex digits, or 40 or more mixed-case base64 characters
 - **The whole value of an attribute whose name looks secret.** Other attribute values get the text checks.
 - **Context values.** Spinto shows the names of the logged context values a run started with, never their values. Hidden context values aren't even named.
+- **Names that look like credentials.** A step, sleep, wait or resume name, an attribute name, a JSON key or a logged context key that the text checks would change is replaced whole with `[redacted 1]`, `[redacted 2]` and so on, numbered within its run or payload, and its value is hidden. The original never appears in an entry ID, a URL or a reported JSON pointer. Job names, batch names, and workers' hosts and queues get the text checks too.
+- **Search and filters.** They match only what the pages show: a secret attribute name, a replaced name, or a value that would be redacted matches nothing, so a result or its count can't confirm a guess.
 
 **Not redacted**, so don't put secrets in them:
 
-- Workflow names, step names, sleep names, and the names of the tokens runs wait for, such as `customers.42.approval`.
-- Attribute names, run IDs, statuses, timestamps, queue names, and counts.
+- Workflow names, and step, sleep and wait names that don't look like credentials, such as `customers.42.approval`.
+- Run IDs, job IDs, statuses, timestamps, connection and queue names, and counts. These come from the runtime or the application's code, not from run data.
 - Personal data that doesn't look like a secret, such as names and email addresses. Add the keys that hold it to `SPINTO_REDACT_KEYS`, or use `SPINTO_PAYLOADS=hidden`.
 - A secret in free text with no recognisable shape, such as a short password quoted in a sentence. Redaction by shape is a backstop, not a guarantee.
 
 Payloads whose redacted JSON is larger than `SPINTO_PAYLOAD_LIMIT` bytes are cut, and marked as cut.
 
-These rules are held by `examples/onboarding/tests/security_redaction.rs`. A test workflow there stores live-looking tokens, API keys, a JWT, `Bearer` headers and a URL with a password in its input, in nested step output, in attribute values, in its error, and in logged and hidden context. The tests check that none of them comes back from the reader's run detail, lists or overview, while benign values next to them still do. `no_page_shows_a_secret` makes the same check against the run page, its Inertia JSON, a partial reload of each of its props, and the list pages, and `mcp_never_returns_a_secret` against the MCP tools.
+These rules are held by two test files. `tests/security_leaks.rs` stores nine credential shapes in every text column and JSON key and value of every table Spinto reads, as whole names, keys, values, nested and inside arrays, then scans every route Spinto registers (the HTML, the Inertia page and a partial reload of every prop), every report as JSON and as its printed page, and every MCP tool and resource over stdio. It fails on any shape it finds, naming the surface and the JSON path, and it checks that searching or filtering by any stored credential finds nothing. Because it scans what Spinto returns rather than a list of fields, a new route, tool or field falls under it. `examples/onboarding/tests/security_redaction.rs` A test workflow there stores live-looking tokens, API keys, a JWT, `Bearer` headers and a URL with a password in its input, in nested step output, in attribute values, in its error, and in logged and hidden context. The tests check that none of them comes back from the reader's run detail, lists or overview, while benign values next to them still do. `no_page_shows_a_secret` makes the same check against the run page, its Inertia JSON, a partial reload of each of its props, and the list pages, and `mcp_never_returns_a_secret` against the MCP tools.
 
 <a name="configuration"></a>
 ## Configuration
