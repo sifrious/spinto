@@ -1,9 +1,9 @@
 //! Adversarial redaction and escaping checks: a run full of secrets, read back through every surface
 //! Spinto has. No secret may appear in any of them, and markup in run data must stay text.
 //!
-//! The surface tests need Spinto's reader and run pages. While those are stubs they are ignored;
-//! run them with `cargo test --test security_redaction -- --include-ignored` once they land. The
-//! fixture test runs now, so the secrets are known to be in the store the surfaces read.
+//! The fixture test proves the secrets really are in the store, so the other tests can't pass by
+//! reading nothing. The page and MCP tests are ignored until Spinto's page handlers pass reader
+//! data and its MCP tools exist; run them with `-- --include-ignored`.
 
 use app::models::User;
 use laravel::context;
@@ -12,11 +12,9 @@ use laravel::queue::Queueable;
 use laravel::testing::prelude::*;
 use laravel::workflow::{self, Run, RunId, workflow};
 use serde_json::{Value, json};
-use spinto::contracts::RunFilters;
+use spinto::contracts::{Known, RunDetail, RunFilters};
 use spinto::workflows::Reader;
-
-const BLOCKED: &str =
-    "blocked until the reader and run pages land: Reader::run returns `not implemented yet` on this branch";
+use spinto::workflows::redaction::REDACTED;
 
 const BILLING_TOKEN: &str = "tok_live_demo_000042_secret";
 const API_KEY: &str = "sk_test_demo_000042_do_not_show";
@@ -66,7 +64,8 @@ impl LeakyCheckout {
             Ok(json!({
                 "api_key": API_KEY,
                 "public_id": VISIBLE_OUTPUT,
-                "session": { "tokens": [{ "refresh_token": JWT }, { "kind": "plain" }] },
+                "grants": [{ "refresh_token": JWT }, { "kind": "plain" }],
+                "session": { "id": "s-1", "user": "ada" },
                 "headers": ["Accept: application/json", format!("Authorization: Bearer {JWT}")],
             }))
         })
@@ -104,7 +103,11 @@ async fn leaky_run() -> laravel::Result<RunId> {
         profile: json!({
             "customer": {
                 "name": "Ada",
-                "credentials": [{ "api_key": API_KEY }, { "password": "hunter2-fixture-password" }],
+                "contacts": [
+                    { "email": "ada@example.com", "api_key": API_KEY },
+                    { "password": "hunter2-fixture-password" },
+                ],
+                "credentials": { "username": "ada", "pin": "4921" },
                 "headers": { "Authorization": format!("Bearer {JWT}") },
             },
             "webhooks": [WEBHOOK],
@@ -188,37 +191,186 @@ async fn the_fixture_puts_every_secret_in_the_store(_app: Application) -> larave
 }
 
 #[laravel::test(app = with_the_database_store)]
-#[ignore = "blocked until the reader and run pages land: Reader::run returns `not implemented yet` on this branch"]
 async fn the_reader_never_returns_a_secret(_app: Application) -> laravel::Result<()> {
-    let _ = BLOCKED;
     let run = leaky_run().await?;
+    let id = run.to_string();
     let reader = Reader::new();
 
-    let detail = reader.run(&run.to_string()).await?.expect("the reader finds the run");
-    let detail = serde_json::to_string(&detail).expect("the detail serializes");
-    assert_no_secrets("Reader::run", &detail);
-    assert!(detail.contains(VISIBLE), "Reader::run hides benign input");
-    assert!(detail.contains(VISIBLE_OUTPUT), "Reader::run hides benign step output");
-    assert!(
-        detail.contains(ERROR_TEXT),
-        "Reader::run drops the error text instead of redacting it"
-    );
-    assert!(detail.contains("\"customer\""), "Reader::run hides benign attributes");
+    let detail = reader.run(&id).await?.expect("the reader finds the run");
+    let json = serde_json::to_string(&detail).expect("the detail serializes");
+    assert_no_secrets("Reader::run", &json);
+    assert!(json.contains(VISIBLE), "Reader::run hides benign input");
+    assert!(json.contains(VISIBLE_OUTPUT), "Reader::run hides benign step output");
 
     for (surface, list) in [
-        ("Reader::runs", reader.runs(&RunFilters::default()).await?),
-        ("Reader::failures", reader.failures(&RunFilters::default()).await?),
+        (
+            "Reader::runs",
+            serde_json::to_string(&reader.runs(&RunFilters::default()).await?),
+        ),
+        (
+            "Reader::failures",
+            serde_json::to_string(&reader.failures(&RunFilters::default()).await?),
+        ),
+        (
+            "Reader::overview",
+            serde_json::to_string(&reader.overview("24h").await?),
+        ),
     ] {
-        let list = serde_json::to_string(&list).expect("the list serializes");
+        let list = list.expect("the list serializes");
         assert_no_secrets(surface, &list);
-        assert!(list.contains(&run.to_string()), "{surface} doesn't list the run");
+        assert!(
+            list.contains(&id),
+            "{surface} doesn't show the run, so it proves nothing"
+        );
     }
 
     Ok(())
 }
 
 #[laravel::test(app = with_the_database_store)]
-#[ignore = "blocked until the reader and run pages land: Reader::run returns `not implemented yet` on this branch"]
+async fn the_reader_redacts_each_place_a_run_holds_secrets(_app: Application) -> laravel::Result<()> {
+    let run = leaky_run().await?;
+    let detail: RunDetail = Reader::new()
+        .run(&run.to_string())
+        .await?
+        .expect("the reader finds the run");
+
+    let Known::Value { value: input } = &detail.input else {
+        panic!("the input should be shown redacted, not {:?}", detail.input);
+    };
+    assert_eq!(
+        input.json["billing_token"], REDACTED,
+        "a secret key's value is replaced"
+    );
+    assert_eq!(
+        input.json["profile"]["customer"]["contacts"][0]["api_key"], REDACTED,
+        "nested in an array"
+    );
+    assert_eq!(input.json["profile"]["customer"]["contacts"][1]["password"], REDACTED);
+    assert_eq!(input.json["profile"]["customer"]["headers"]["Authorization"], REDACTED);
+    assert_eq!(
+        input.json["profile"]["customer"]["name"], "Ada",
+        "a benign nested value stays"
+    );
+    assert_eq!(
+        input.json["profile"]["customer"]["contacts"][0]["email"], "ada@example.com",
+        "emails stay"
+    );
+    assert_eq!(
+        input.json["profile"]["customer"]["credentials"], REDACTED,
+        "a secret key hides its whole object"
+    );
+    assert_eq!(input.json["marker"], VISIBLE);
+    for path in ["/billing_token", "/profile/customer/contacts/0/api_key"] {
+        assert!(
+            input.redacted_paths.iter().any(|redacted| redacted == path),
+            "`{path}` isn't listed as redacted"
+        );
+    }
+
+    let webhook = input.json["webhook"].as_str().expect("the webhook is a string");
+    assert!(
+        webhook.contains("hooks.example.com") && !webhook.contains("hunter2"),
+        "a URL keeps everything but its password: {webhook}"
+    );
+
+    let attribute = |name: &str| detail.run.attributes.get(name).cloned().unwrap_or_default();
+    assert_eq!(attribute("customer"), "42", "a benign attribute stays");
+    assert_eq!(
+        attribute("token"),
+        REDACTED,
+        "an attribute named like a secret is hidden"
+    );
+    assert_eq!(attribute("auth"), REDACTED, "`auth` is a whole word of the name");
+    assert!(
+        !attribute("callback").contains("hunter2"),
+        "an attribute's URL password is hidden"
+    );
+    assert!(
+        !attribute("last_header").contains("eyJ"),
+        "an attribute's bearer token is hidden"
+    );
+
+    let Known::Value { value: error } = &detail.error else {
+        panic!("the run's error should be shown redacted, not {:?}", detail.error);
+    };
+    assert!(
+        error.message.contains(ERROR_TEXT),
+        "the error text is kept, not dropped: {}",
+        error.message
+    );
+    assert_no_secrets("the run's error", &error.message);
+
+    let step = detail
+        .entries
+        .iter()
+        .find(|entry| entry.name == "call webhook")
+        .expect("the failed step is shown");
+    let Known::Value { value: step_error } = &step.error else {
+        panic!("the step's error should be shown redacted, not {:?}", step.error);
+    };
+    assert!(step_error.message.contains(ERROR_TEXT));
+    assert_no_secrets("the step's error", &step_error.message);
+
+    let issued = detail
+        .entries
+        .iter()
+        .find(|entry| entry.name == "issue api key")
+        .expect("the step is shown");
+    let Known::Value { value: output } = &issued.output else {
+        panic!("the step's output should be shown redacted, not {:?}", issued.output);
+    };
+    assert_eq!(output.json["public_id"], VISIBLE_OUTPUT);
+    assert_eq!(output.json["api_key"], REDACTED);
+    assert_eq!(
+        output.json["grants"][0]["refresh_token"], REDACTED,
+        "nested in an array"
+    );
+    assert_eq!(output.json["grants"][1]["kind"], "plain");
+    assert_eq!(output.json["session"], REDACTED, "`session` is a whole word of the key");
+    let headers = output.json["headers"].to_string();
+    assert!(
+        headers.contains("Accept: application/json") && !headers.contains("eyJ"),
+        "a bearer header string is cut, not dropped: {headers}"
+    );
+    assert_no_secrets("the step's output", &output.json.to_string());
+
+    let Known::Value { value: keys } = &detail.context_keys else {
+        panic!("the context keys should be shown, not {:?}", detail.context_keys);
+    };
+    assert!(
+        keys.iter().any(|key| key == "api_key"),
+        "a logged context value is named: {keys:?}"
+    );
+    assert!(
+        !keys.iter().any(|key| key == HIDDEN_CONTEXT_KEY),
+        "a hidden context value is never named"
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = with_the_database_store)]
+async fn the_reader_keeps_markup_as_data(_app: Application) -> laravel::Result<()> {
+    let run = leaky_run().await?;
+    let detail = Reader::new()
+        .run(&run.to_string())
+        .await?
+        .expect("the reader finds the run");
+    let Known::Value { value: input } = &detail.input else {
+        panic!("the input should be shown, not {:?}", detail.input);
+    };
+
+    assert_eq!(
+        input.json["note"], MARKUP,
+        "markup reaches the page as a plain string, neither run nor mangled"
+    );
+
+    Ok(())
+}
+
+#[laravel::test(app = with_the_database_store)]
+#[ignore = "blocked until Spinto's page handlers pass reader data: src/dashboard/handlers render no props on main at b29ad7d"]
 async fn no_page_shows_a_secret(app: Application) -> laravel::Result<()> {
     let operator = User::factory().operator().create().await?;
     let run = leaky_run().await?;
@@ -242,10 +394,9 @@ async fn no_page_shows_a_secret(app: Application) -> laravel::Result<()> {
         .await;
     visit.assert_ok();
     let page: Value = serde_json::from_str(&visit.text()).expect("an Inertia visit answers with JSON");
-    let json = page.to_string();
-    assert_no_secrets("the run page's Inertia JSON", &json);
+    assert_no_secrets("the run page's Inertia JSON", &page.to_string());
     assert!(
-        json.contains(MARKUP),
+        holds_string(&page, MARKUP),
         "markup in run data should reach the page as text, unchanged"
     );
 
@@ -283,7 +434,17 @@ async fn no_page_shows_a_secret(app: Application) -> laravel::Result<()> {
 /// that returns a run, an entry, an error or a list, called for `leaky_run()`, checked with
 /// `assert_no_secrets`, plus a request without `SPINTO_MCP_TOKEN` refused before any read.
 #[laravel::test(app = with_the_database_store)]
-#[ignore = "blocked until the MCP module lands: src/mcp has no tools on this branch"]
+#[ignore = "blocked until the MCP module lands: src/mcp has no tools on main at b29ad7d"]
 async fn mcp_never_returns_a_secret(_app: Application) {
     panic!("write against the MCP module's tools once they exist");
+}
+
+/// Whether a string equal to `needle` is anywhere in the JSON value.
+fn holds_string(value: &Value, needle: &str) -> bool {
+    match value {
+        Value::String(text) => text == needle,
+        Value::Array(items) => items.iter().any(|item| holds_string(item, needle)),
+        Value::Object(map) => map.values().any(|item| holds_string(item, needle)),
+        _ => false,
+    }
 }
