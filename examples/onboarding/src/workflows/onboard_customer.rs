@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::Customer;
 
+/// The plan of a customer the provisioning API refuses for good. `demo:reinstate` moves them back
+/// to `team`, after which `workflow:retry` can finish their run.
+pub const SUSPENDED_PLAN: &str = "suspended";
+
 /// Onboards a customer: validates them, creates their account, waits for a person to approve them,
 /// provisions their workspace (failing on purpose a set number of times), and welcomes them.
 #[derive(Queueable)]
@@ -18,6 +22,21 @@ pub struct OnboardCustomer {
     pub welcome_pack_seconds: u64,
     /// A fake billing token, so the dashboard's redaction can be checked against a real run's input.
     pub billing_token: String,
+    /// How long the cooling-off sleep lasts. A long one keeps a run asleep for as long as you look.
+    #[serde(default = "default_cooling_off_seconds")]
+    pub cooling_off_seconds: i64,
+    /// The first provisioning backoff; the second is twice as long. A long one keeps a run
+    /// waiting to try again.
+    #[serde(default = "default_retry_backoff_seconds")]
+    pub retry_backoff_seconds: i64,
+}
+
+fn default_cooling_off_seconds() -> i64 {
+    10
+}
+
+fn default_retry_backoff_seconds() -> i64 {
+    5
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -71,14 +90,17 @@ impl OnboardCustomer {
 
         run.set_attribute("phase", "provisioning");
 
+        let backoff = self.retry_backoff_seconds.max(1);
         run.step("provision workspace", self.provision())
             .tries(self.provisioning_failures + 1)
-            .backoff([5.seconds(), 10.seconds()])
+            .backoff([backoff.seconds(), (backoff * 2).seconds()])
             .await?;
 
         run.step("build welcome pack", self.build_welcome_pack()).await?;
 
-        run.sleep(10.seconds()).named("cooling-off period").await?;
+        run.sleep(self.cooling_off_seconds.seconds())
+            .named("cooling-off period")
+            .await?;
 
         run.step("send welcome email", self.effect("send welcome email"))
             .await?;
@@ -113,10 +135,20 @@ impl OnboardCustomer {
         record_effect(step).await
     }
 
+    /// Fails `provisioning_failures` times with a retryable error, and for good, without retrying,
+    /// while the customer's plan is suspended.
     async fn provision(&self) -> laravel::Result<String> {
         let attempt = workflow::current_step().attempt();
+        let customer = Customer::find_or_fail(self.customer_id).await?;
 
         record_effect("provision workspace").await?;
+
+        if customer.plan == SUSPENDED_PLAN {
+            return Err(workflow::fatal(laravel::Error::msg(format!(
+                "the provisioning API refused customer {}: their plan is suspended (permanent, not retried)",
+                self.customer_id
+            ))));
+        }
 
         if attempt <= self.provisioning_failures {
             return Err(laravel::Error::msg(format!(

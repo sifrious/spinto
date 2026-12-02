@@ -1,5 +1,11 @@
 use laravel::config::Section;
 
+/// The payload policies `SPINTO_PAYLOADS` accepts.
+pub const PAYLOAD_POLICIES: [&str; 2] = ["redacted", "hidden"];
+
+/// The shortest `SPINTO_MCP_TOKEN` Spinto accepts without a warning.
+pub const MCP_TOKEN_MIN_LENGTH: usize = 32;
+
 /// Spinto's settings, read from the environment.
 #[derive(Debug, Clone, Section)]
 pub struct SpintoConfig {
@@ -24,4 +30,42 @@ pub struct SpintoConfig {
     /// A bearer token for the HTTP MCP endpoint. Unset keeps the endpoint off.
     #[env("SPINTO_MCP_TOKEN")]
     pub mcp_token: Option<String>,
+}
+
+impl SpintoConfig {
+    /// The settings that would make Spinto show more than its operator intended, or mount it
+    /// somewhere it can't be served. Spinto refuses to boot with any of them.
+    #[must_use]
+    pub fn problems(&self) -> Vec<String> {
+        let mut problems = Vec::new();
+
+        if !self.path.starts_with('/') {
+            problems.push(format!(
+                "SPINTO_PATH must start with `/`, such as `/spinto`, not `{}`",
+                self.path
+            ));
+        }
+
+        // Read the way the reader's `PayloadPolicy::from_config` reads it.
+        let policy = self.payloads.trim();
+        if !PAYLOAD_POLICIES
+            .iter()
+            .any(|known| policy.eq_ignore_ascii_case(known))
+        {
+            problems.push(format!(
+                "SPINTO_PAYLOADS must be `redacted` or `hidden`, not `{}`: Spinto won't guess which payloads to show",
+                self.payloads
+            ));
+        }
+
+        problems
+    }
+
+    /// Whether the MCP token is set but short enough to guess.
+    #[must_use]
+    pub fn mcp_token_is_weak(&self) -> bool {
+        self.mcp_token
+            .as_deref()
+            .is_some_and(|token| !token.is_empty() && token.chars().count() < MCP_TOKEN_MIN_LENGTH)
+    }
 }
