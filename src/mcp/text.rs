@@ -1,0 +1,465 @@
+//! The concise text that goes with each tool's structured result: what an agent reads first. It
+//! names every ID it mentions, says "not recorded" where the runtime keeps nothing, and never
+//! carries a payload.
+
+use std::fmt::{Display, Write};
+
+use laravel::time::Timestamp;
+
+use super::search::SearchOutcome;
+use super::server::Include;
+use crate::contracts::{
+    Capabilities, Entry, ErrorRecord, Known, Overview, Paginated, RunDetail, RunSummary,
+    WorkflowDefinition,
+};
+
+pub fn capabilities(capabilities: &Capabilities) -> String {
+    let mut text = String::new();
+    let store = &capabilities.store;
+
+    let _ = writeln!(
+        text,
+        "Store `{}` ({} driver, connection {}). Contract {}.",
+        store.name,
+        store.driver,
+        store.connection.as_deref().unwrap_or("default"),
+        capabilities.contract_version,
+    );
+    let _ = writeln!(text, "Listing runs: {}.", known(&capabilities.listing));
+    let _ = writeln!(text, "Step outputs: {}.", known(&capabilities.step_outputs));
+    let _ = writeln!(
+        text,
+        "Attempt history: {} (a try count and the last error per step; no per-attempt records).",
+        capabilities.attempt_history,
+    );
+    let _ = writeln!(
+        text,
+        "Payload policy: {}. Read-only: {}.",
+        capabilities.payloads, capabilities.read_only
+    );
+    let _ = write!(text, "Schema check: {:?}", capabilities.schema.outcome);
+
+    if !capabilities.schema.missing.is_empty() {
+        let _ = write!(text, ", missing {}", capabilities.schema.missing.join(", "));
+    }
+
+    let _ = write!(text, ". {}", capabilities.schema.detail);
+
+    text
+}
+
+pub fn overview(overview: &Overview) -> String {
+    let mut text = String::new();
+
+    let _ = writeln!(
+        text,
+        "Runs created in {} (since {}): {}.",
+        overview.range,
+        known_time(&overview.since),
+        counts(&overview.created_by_status),
+    );
+    let _ = writeln!(
+        text,
+        "Unfinished right now: {}.",
+        counts(&overview.active_by_activity)
+    );
+    let _ = writeln!(
+        text,
+        "Steps with more than one try: {}.",
+        overview.retried_steps
+    );
+
+    let durations = &overview.durations;
+    let _ = writeln!(
+        text,
+        "Durations of {} finished runs: p50 {}, p95 {}, max {}.",
+        durations.count,
+        known_ms(&durations.p50_ms),
+        known_ms(&durations.p95_ms),
+        known_ms(&durations.max_ms),
+    );
+
+    if !overview.recent_failures.is_empty() {
+        let _ = writeln!(text, "Recent failures:");
+
+        for run in &overview.recent_failures {
+            let _ = writeln!(text, "- {}", summary_line(run));
+        }
+    }
+
+    if !overview.workflows.is_empty() {
+        let _ = writeln!(text, "By workflow:");
+
+        for workflow in &overview.workflows {
+            let _ = writeln!(
+                text,
+                "- {}: {}",
+                workflow.workflow,
+                counts(&workflow.by_status)
+            );
+        }
+    }
+
+    text.trim_end().to_owned()
+}
+
+pub fn page(title: &str, page: &Paginated<RunSummary>) -> String {
+    let mut text = String::new();
+
+    let total = match &page.total {
+        Known::Value { value } => format!(" of {value}"),
+        _ => String::new(),
+    };
+    let _ = writeln!(
+        text,
+        "{title}: {}{total} shown, newest first.",
+        page.items.len()
+    );
+
+    for run in &page.items {
+        let _ = writeln!(text, "- {}", summary_line(run));
+    }
+
+    match &page.next_cursor {
+        Some(cursor) => {
+            let _ = write!(text, "More runs: pass cursor `{cursor}`.");
+        }
+        None => {
+            let _ = write!(text, "No more runs.");
+        }
+    }
+
+    text
+}
+
+pub fn workflows(definitions: &[WorkflowDefinition]) -> String {
+    if definitions.is_empty() {
+        return "No workflow runs are in the store yet.".into();
+    }
+
+    let mut text = format!("{} workflows seen in the store:\n", definitions.len());
+
+    for definition in definitions {
+        let _ = writeln!(
+            text,
+            "- {}: {} runs ({}), last seen {}. Observed entries: {}.",
+            definition.name,
+            definition.runs,
+            counts(&definition.by_status),
+            known_time(&definition.last_seen),
+            if definition.observed_entries.is_empty() {
+                "none".into()
+            } else {
+                definition.observed_entries.join(" → ")
+            },
+        );
+    }
+
+    text.trim_end().to_owned()
+}
+
+pub fn run(detail: &RunDetail, include: &[Include]) -> String {
+    let mut text = String::new();
+    let run = &detail.run;
+
+    let _ = writeln!(text, "{}", summary_line(run));
+    let _ = writeln!(
+        text,
+        "Created {}, finished {}, wakes {}, last activity {}.",
+        time(&run.created_at),
+        known_time(&run.finished_at),
+        known_time(&run.wake_at),
+        time(&run.last_activity_at),
+    );
+
+    if let Some(error) = detail.error.as_value() {
+        let _ = writeln!(text, "Error: {}", error.first_line);
+    }
+
+    if !run.attributes.is_empty() {
+        let attributes: Vec<String> = run
+            .attributes
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let _ = writeln!(text, "Attributes: {}.", attributes.join(", "));
+    }
+
+    if run.purged {
+        let _ = writeln!(
+            text,
+            "Purged: the runtime removed this run's payloads when it ended."
+        );
+    }
+
+    if include.contains(&Include::Entries) {
+        let _ = writeln!(
+            text,
+            "Journal ({} entries, in the order the run first reached them):",
+            detail.entries.len()
+        );
+
+        for entry in &detail.entries {
+            let _ = writeln!(text, "- {}", entry_line(entry));
+        }
+
+        if !run.status.has_ended() {
+            let _ = writeln!(
+                text,
+                "A step that is running right now has no journal row until its try ends."
+            );
+        }
+    }
+
+    for wait in &detail.waits {
+        let _ = writeln!(
+            text,
+            "Wait `{}`: {:?} since {}, times out {}.",
+            wait.token,
+            wait.state,
+            known_time(&wait.since),
+            known_time(&wait.timeout_at),
+        );
+    }
+
+    let checks: Vec<String> = detail
+        .evidence
+        .iter()
+        .map(|check| format!("{} {:?}", check.id, check.outcome))
+        .collect();
+
+    if !checks.is_empty() {
+        let _ = writeln!(text, "Evidence: {}.", checks.join(", "));
+    }
+
+    let missing: Vec<&str> = [
+        (Include::Payloads, "payloads"),
+        (Include::Timeline, "timeline"),
+        (Include::Graph, "graph"),
+        (Include::Entries, "entries"),
+    ]
+    .into_iter()
+    .filter(|(part, _)| !include.contains(part))
+    .map(|(_, name)| name)
+    .collect();
+
+    if !missing.is_empty() {
+        let _ = write!(
+            text,
+            "Not included: {} (add them to `include`).",
+            missing.join(", ")
+        );
+    }
+
+    text.trim_end().to_owned()
+}
+
+pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
+    let mut text = format!(
+        "Run {} ({}), entry {}\n",
+        detail.run.id,
+        detail.run.workflow,
+        entry_line(entry)
+    );
+
+    let _ = writeln!(
+        text,
+        "First reached {}, finished {}, wakes {}.",
+        time(&entry.started_at),
+        known_time(&entry.finished_at),
+        known_time(&entry.wake_at),
+    );
+
+    if let Some(error) = entry.error.as_value() {
+        let _ = writeln!(text, "Last error: {}", error.message);
+    }
+
+    let _ = write!(
+        text,
+        "Tries recorded: {}. Earlier tries' errors and times aren't recorded, and a try cut short by a killed worker isn't counted.",
+        entry.tries,
+    );
+
+    text
+}
+
+pub fn search(outcome: &SearchOutcome) -> String {
+    let mut text = format!(
+        "{} matches for `{}` (read {} workflows, {} run summaries, {} journals; {}).\n",
+        outcome.matches.len(),
+        outcome.query,
+        outcome.scanned.workflows,
+        outcome.scanned.run_summaries,
+        outcome.scanned.run_journals,
+        if outcome.complete {
+            "every run covered"
+        } else {
+            "newest runs only"
+        },
+    );
+
+    for found in &outcome.matches {
+        let _ = write!(text, "- {} `{}`", found.field, found.value);
+
+        if let Some(run) = &found.run {
+            let _ = write!(text, " in run {}", summary_line(run));
+        } else if let Some(workflow) = &found.workflow {
+            let _ = write!(text, " in workflow {workflow}");
+        }
+
+        let _ = writeln!(text);
+    }
+
+    text.trim_end().to_owned()
+}
+
+/// One run on one line: ID, workflow, status and activity, where it stands, and its failure.
+pub fn summary_line(run: &RunSummary) -> String {
+    let mut line = format!(
+        "{} {} {} ({:?}), {}{}",
+        run.id,
+        run.workflow,
+        run.status_raw,
+        run.activity,
+        duration(run.duration_ms),
+        if run.duration_is_final { "" } else { " so far" },
+    );
+
+    if let Some(entry) = run.current_entry.as_value() {
+        let _ = write!(line, ", at {} ({:?})", entry.id, entry.status);
+    }
+
+    if let Some(tries) = run.tries.as_value() {
+        let _ = write!(line, ", {tries} tries");
+    }
+
+    if !run.waiting_for.is_empty() {
+        let _ = write!(line, ", waiting for {}", run.waiting_for.join(", "));
+    }
+
+    if let Some(failure) = run.failure.as_value() {
+        let _ = write!(line, ", error: {}", failure.first_line);
+    }
+
+    line
+}
+
+fn entry_line(entry: &Entry) -> String {
+    let mut line = format!(
+        "#{} {} {}, {} tries",
+        entry.index, entry.id, entry.status_raw, entry.tries
+    );
+
+    if let Some(ms) = entry.duration_ms.as_value() {
+        let _ = write!(line, ", took {}", duration(*ms));
+    }
+
+    if let Some(wake) = entry.wake_at.as_value() {
+        let _ = write!(line, ", wakes {}", time(wake));
+    }
+
+    if entry.timed_out {
+        line.push_str(", timed out");
+    }
+
+    if let Some(ErrorRecord { first_line, .. }) = entry.error.as_value() {
+        let _ = write!(line, ", last error: {first_line}");
+    }
+
+    line
+}
+
+fn counts(counts: &std::collections::BTreeMap<String, u64>) -> String {
+    if counts.is_empty() {
+        return "none".into();
+    }
+
+    counts
+        .iter()
+        .map(|(name, count)| format!("{name} {count}"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// A known value as a word, so "the runtime doesn't record this" never reads as "nothing".
+pub fn known<T: Display>(value: &Known<T>) -> String {
+    match value {
+        Known::Value { value } => value.to_string(),
+        Known::None => "none".into(),
+        Known::NotYet => "not yet".into(),
+        Known::Unavailable { reason } => format!("unavailable ({reason})"),
+        Known::Redacted { reason } => format!("redacted ({reason})"),
+        Known::Unsupported { reason } => format!("not recorded ({reason})"),
+        Known::Unknown { reason } => format!("unknown ({reason})"),
+    }
+}
+
+fn known_time(value: &Known<Timestamp>) -> String {
+    match value {
+        Known::Value { value } => time(value),
+        other => known(&strip(other)),
+    }
+}
+
+fn known_ms(value: &Known<i64>) -> String {
+    match value {
+        Known::Value { value } => duration(*value),
+        other => known(&strip(other)),
+    }
+}
+
+/// The same absence, without a value type, for [`known`].
+fn strip<T>(value: &Known<T>) -> Known<String> {
+    match value {
+        Known::Value { .. } | Known::None => Known::None,
+        Known::NotYet => Known::NotYet,
+        Known::Unavailable { reason } => Known::unavailable(reason.clone()),
+        Known::Redacted { reason } => Known::redacted(reason.clone()),
+        Known::Unsupported { reason } => Known::unsupported(reason.clone()),
+        Known::Unknown { reason } => Known::unknown(reason.clone()),
+    }
+}
+
+fn time(timestamp: &Timestamp) -> String {
+    timestamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+/// Milliseconds the way people read them: `850ms`, `12.4s`, `3m 05s`, `2h 10m`, `3d 4h`.
+pub fn duration(ms: i64) -> String {
+    let ms = ms.max(0);
+    let seconds = ms / 1000;
+
+    match seconds {
+        0 => format!("{ms}ms"),
+        1..60 => format!("{:.1}s", ms as f64 / 1000.0),
+        60..3600 => format!("{}m {:02}s", seconds / 60, seconds % 60),
+        3600..86_400 => format!("{}h {:02}m", seconds / 3600, seconds % 3600 / 60),
+        _ => format!("{}d {}h", seconds / 86_400, seconds % 86_400 / 3600),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_read_like_people_write_them() {
+        assert_eq!(duration(850), "850ms");
+        assert_eq!(duration(12_400), "12.4s");
+        assert_eq!(duration(185_000), "3m 05s");
+        assert_eq!(duration(7_800_000), "2h 10m");
+        assert_eq!(duration(273_600_000), "3d 4h");
+        assert_eq!(duration(-5), "0ms");
+    }
+
+    #[test]
+    fn unrecorded_values_never_read_as_empty() {
+        assert_eq!(
+            known(&Known::<u32>::unsupported("per-attempt history")),
+            "not recorded (per-attempt history)"
+        );
+        assert_eq!(known(&Known::<u32>::NotYet), "not yet");
+        assert_eq!(known(&Known::value(3)), "3");
+        assert_eq!(known_ms(&Known::NotYet), "not yet");
+    }
+}
