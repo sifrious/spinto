@@ -16,29 +16,32 @@ Spinto reads almost everything it shows. The runtime, the queue drivers, the tra
 
 ## Essential relations (stored by Spinto)
 
-### Observation (from R18, R23, R25 and R32)
+### Observation (from R14, R18, R23, R25 and R32)
 | field | type | notes |
 |-------|------|-------|
-| kind | text | key; `job-attempt`, `job-failed`, `advance`, `step-try` or `run-ended` |
+| kind | text | key; `job-attempt`, `job-failed`, `advance`, `step-started`, `step-try` or `run-ended` |
 | subject | text | key; `connection:job_id` for `job-attempt` and `job-failed`, the run id otherwise |
-| part | text | key; the enclosing job's `connection:job_id` for `advance`, the entry id (`step:name`) for `step-try`, empty otherwise |
-| attempt | integer | key; the job attempt for `job-*` and `advance`, `workflow.attempt` for `step-try`, the run's ending number (1, then 2 after a retry) for `run-ended` |
+| part | text | key; the entry id (`step:name`) for `step-started` and `step-try`, empty otherwise |
+| attempt | integer | key; the job attempt for `job-attempt` and `job-failed`, `workflow.attempt` for `step-started` and `step-try`, 0 otherwise |
+| at | timestamp | key; when the native signal fired |
+| job | text, nullable | `connection:job_id` of the job attempt an `advance`, `step-started` or `step-try` ran inside |
+| job_attempt | integer, nullable | that job attempt's number |
 | name | text | the job's registered name or the workflow name |
-| outcome | text | as the native signal reports it |
-| at | timestamp | when the native signal fired |
+| outcome | text, nullable | as the native signal reports it |
 | duration_ms | integer, nullable | when the native signal reports it |
 | error_line | text, nullable | first line, redacted before it is stored |
 | queue | text, nullable | for `job-attempt` |
 | trace_id | text, nullable | when the host exports traces |
 
-Key: (kind, subject, part, attempt).
+Key: (kind, subject, part, attempt, at). `at` is in the key because the runtime doesn't count a try its worker was killed during: the rerun carries the same `workflow.attempt`, and both must be kept.
 
 | kind | native source |
 |------|---------------|
 | `job-attempt` | `JobProcessed`: outcome, duration, attempt; trace id from the current OpenTelemetry context |
 | `job-failed` | `JobFailed`: the error, for a job that failed for good |
-| `advance` | the `workflow` span (target `laravel::workflow`) inside a `job` span (target `laravel::queue`), seen by Spinto's `tracing` layer |
-| `step-try` | the `step` span, seen by the same layer; the error from the runtime's retry warning |
+| `advance` | the `workflow` span (target `laravel::workflow`) closing inside a `job` span (target `laravel::queue`), seen by Spinto's `tracing` layer |
+| `step-started` | the `step` span opening, seen by the same layer |
+| `step-try` | the `step` span closing; the error from the runtime's retry warning |
 | `run-ended` | `RunCompleted`, `RunFailed` and `RunCancelled` |
 
 Why it can't be computed: the runtime keeps one row per entry and overwrites it on each try, and every queue driver deletes a job when it finishes. Once overwritten or deleted, the earlier facts exist nowhere else.
@@ -76,7 +79,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | name | definition | needed by |
 |------|------------|-----------|
 | activity | queued, running, sleeping, overdue (a wake time passed with no advance), awaiting resume, resumed and waiting for a worker (`workflow_waits.resumed_at` set), retry scheduled, lease lapsed (running with `leased_until` passed) or finished, from run status, its pending entry and the clock | R10, R14, R15 |
-| attempts | tries 1..n per entry; the last one from the entry's status and error, earlier ones from `step-try` observations, the rest marked not recorded | R13, R14, R18 |
+| attempts | tries per entry: the last one from the entry's status and error, earlier ones from `step-try` observations, interrupted ones from a `step-started` with no `step-try` for the same job attempt once that job attempt ended, the rest marked not recorded | R13, R14, R18 |
 | timeline | run created, entries reached, completed, failed, resumed, timed out, retries and wakes scheduled, run finished, ordered by time then journal order | R11, R15 |
 | graph | entries in first-reached columns, overlapping entries in lanes, a start node and an end or unknown-next node | R11, R12 |
 | overview counts | runs created in a window by status; unfinished runs by activity; retried entries | R10, R24 |
@@ -88,9 +91,9 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | run history | Observation rows for a run merged with the derived timeline, with gaps where no observation covers a span of time | R18, R19 |
 | job history | `job-attempt` and `job-failed` observations for one job, in attempt order | R23 |
 | throughput and duration over a window | count and percentiles of `job-attempt` observations in the window | R24 |
-| run–job links | `advance` observations joined to `job-attempt` observations on the job | R25 |
+| run–job links | `advance` observations joined to `job-attempt` observations on job and job attempt | R25 |
 | worker liveness | seen, or not seen once now minus `last_seen_at` passes twice the check-in interval | R26 |
-| attempt tree | for one run: job attempts, the advances inside them and the step tries inside those, from observations | R32 |
+| attempt tree | for one run: job attempts, the advances inside them and the step tries inside those, joined on job and job attempt | R32 |
 | capabilities | what the configured store, drivers, trace exporter and platform can report | R50 |
 | check results | each expected behavior evaluated against a run's derived detail | R40, R41 |
 | runtime agreement | reader result compared with `workflow::find` | R11 |
