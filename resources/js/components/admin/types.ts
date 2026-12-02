@@ -1,0 +1,24 @@
+/*
+ * The props of Spinto's list pages, as src/dashboard/handlers/ renders them. Rows are spinto.v1 contracts; these
+ * types only wrap them.
+ */
+import type { Paginated, RunFilters, RunSummary, Table } from '@/contracts/spinto';
+
+/** Why the store couldn't be read, written for the person looking at the page. */
+export interface ReadError {
+    title: string;
+    message: string;
+    hint: string;
+}
+
+/** A read from the store: its result, or why it failed. A failed read renders a callout, never an error page. */
+export type Outcome<T> = { state: 'ok'; value: T } | { state: 'error'; error: ReadError };
+
+/** Props every list page receives. */
+export interface ListPageProps<Row = RunSummary> {
+    table: Table;
+    filters: RunFilters;
+    /** How often the page re-reads the store, from `SPINTO_POLL_SECONDS`. `0` turns polling off. */
+    pollSeconds: number;
+    rows: Outcome<Paginated<Row>>;
+}
