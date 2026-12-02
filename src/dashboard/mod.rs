@@ -9,6 +9,7 @@ use std::sync::Arc;
 use laravel::container::Registrar;
 
 pub use self::gate::{AuthorizeGate, Gate, SpintoGate};
+#[cfg(feature = "mcp")]
 pub(crate) use self::inertia::security_headers;
 use crate::config::SpintoConfig;
 

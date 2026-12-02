@@ -146,11 +146,15 @@ if f"| {runtime} |" not in table:
 PY
 }
 
-# Each database feature alone, and the crate without MCP, which no other check compiles.
+# Every combination of features a host may choose. The lints compile the tests too, and with them both databases, so
+# each combination is also checked the way a host compiles it. Other combinations need a database and aren't supported.
 features() {
-  cargo check --locked -p spinto --no-default-features --features sqlite \
-    && cargo check --locked -p spinto --no-default-features --features postgres \
-    && cargo check --locked -p spinto --no-default-features --features mcp,postgres
+  local chosen
+  for chosen in "" "--no-default-features --features sqlite" "--no-default-features --features postgres" "--no-default-features --features mcp,postgres"; do
+    echo "== ${chosen:-the default features}"
+    # shellcheck disable=SC2086
+    cargo check --locked -p spinto $chosen && cargo clippy --locked -p spinto $chosen --all-targets -- -D warnings || return 1
+  done
 }
 
 # The package a host would download: what it holds, and that it compiles on its own. Git ignores the built

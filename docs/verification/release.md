@@ -59,7 +59,7 @@ ONLY="npm-ci frontend clippy" scripts/verify/release.sh ~/spinto-evidence
 | `toolchain` | Records the toolchain and lockfiles, and fails when the [compatibility table](../compatibility/laravel-rust.md#supported-versions) doesn't list the locked `laravel-rust` |
 | `npm-ci`, `frontend`, `types`, `vitest` | Installs the locked packages, builds the frontend, checks its types and runs its tests |
 | `fmt`, `clippy`, `build`, `test` | Formatting, lints as errors, the workspace, and `cargo test --workspace` |
-| `features` | Compiles Spinto with SQLite alone, PostgreSQL alone, and without MCP |
+| `features` | Compiles and lints Spinto with the default features (`mcp` and `sqlite`), `sqlite` alone, `postgres` alone, and `mcp` with `postgres` |
 | `package` | `cargo package`: the package compiles on its own, and holds the built frontend and the third-party notices and nothing else of the repository. Nothing is published |
 | `postgres` | There's a server, and its role can create databases |
 | `real-*` | Every test marked `#[ignore]`, each with a real worker and a database of its own |
