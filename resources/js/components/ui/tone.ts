@@ -1,0 +1,137 @@
+import {
+    ArrowPathIcon,
+    CheckCircleIcon,
+    ClockIcon,
+    ExclamationTriangleIcon,
+    MinusCircleIcon,
+    MoonIcon,
+    NoSymbolIcon,
+    PauseCircleIcon,
+    PlayCircleIcon,
+    QuestionMarkCircleIcon,
+    XCircleIcon,
+} from '@fluxui-dev/react/icons';
+import type { BadgeColor, IconComponent } from '@fluxui-dev/react';
+import type { Tone } from '@/contracts/spinto';
+
+export type { Tone };
+
+/**
+ * The one mapping from a status word to its tone, for every vocabulary Spinto shows: run statuses, activities, entry
+ * statuses, wait states, attempt outcomes and check outcomes. A word means the same thing wherever it appears, so
+ * `failed` is danger on a run, a step and an attempt alike. Words it doesn't know are neutral.
+ */
+const tones: Record<string, Tone> = {
+    // Run statuses and entry statuses.
+    pending: 'neutral',
+    running: 'info',
+    waiting: 'info',
+    completed: 'success',
+    failed: 'danger',
+    cancelled: 'neutral',
+    unrecognized: 'neutral',
+
+    // Activities.
+    queued: 'neutral',
+    sleeping: 'info',
+    awaitingResume: 'info',
+    retryScheduled: 'warning',
+    finished: 'neutral',
+    unknown: 'neutral',
+
+    // Wait states.
+    resumed: 'success',
+    timedOut: 'warning',
+    claimed: 'neutral',
+
+    // Attempt outcomes.
+    succeeded: 'success',
+    failedWillRetry: 'warning',
+    failedFinal: 'danger',
+
+    // Check outcomes.
+    pass: 'success',
+    fail: 'danger',
+    blocked: 'warning',
+    notRun: 'neutral',
+};
+
+export function toneFor(status: string | null | undefined): Tone {
+    return (status && Object.hasOwn(tones, status) ? tones[status] : undefined) ?? 'neutral';
+}
+
+const labels: Record<string, string> = {
+    awaitingResume: 'Awaiting resume',
+    retryScheduled: 'Retry scheduled',
+    timedOut: 'Timed out',
+    failedWillRetry: 'Failed, will retry',
+    failedFinal: 'Failed for good',
+    notRun: 'Not run',
+    pass: 'Passed',
+    fail: 'Failed',
+};
+
+/** The word shown for a status: `awaitingResume` reads "Awaiting resume". */
+export function labelFor(status: string): string {
+    if (Object.hasOwn(labels, status)) return labels[status]!;
+
+    const words = status.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+
+    return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const icons: Record<string, IconComponent> = {
+    pending: ClockIcon,
+    queued: ClockIcon,
+    running: PlayCircleIcon,
+    waiting: PauseCircleIcon,
+    awaitingResume: PauseCircleIcon,
+    sleeping: MoonIcon,
+    retryScheduled: ArrowPathIcon,
+    failedWillRetry: ArrowPathIcon,
+    completed: CheckCircleIcon,
+    succeeded: CheckCircleIcon,
+    resumed: CheckCircleIcon,
+    pass: CheckCircleIcon,
+    failed: XCircleIcon,
+    failedFinal: XCircleIcon,
+    fail: XCircleIcon,
+    cancelled: NoSymbolIcon,
+    timedOut: ExclamationTriangleIcon,
+    blocked: ExclamationTriangleIcon,
+    notRun: MinusCircleIcon,
+    claimed: MinusCircleIcon,
+    finished: MinusCircleIcon,
+};
+
+/** A shape for each status, so a badge differs by more than its colour. */
+export function iconFor(status: string): IconComponent {
+    return (Object.hasOwn(icons, status) ? icons[status] : undefined) ?? QuestionMarkCircleIcon;
+}
+
+/** The Flux colour of each tone, for Badge and Callout. */
+export const toneColor: Record<Tone, BadgeColor> = {
+    neutral: 'zinc',
+    info: 'sky',
+    success: 'green',
+    warning: 'amber',
+    danger: 'red',
+};
+
+/** Text in a tone's colour, from the tokens in app.css. */
+export const toneText: Record<Tone, string> = {
+    neutral: 'text-tone-neutral',
+    info: 'text-tone-info',
+    success: 'text-tone-success',
+    warning: 'text-tone-warning',
+    danger: 'text-tone-danger',
+};
+
+/** A small filled mark in a tone's colour. */
+export const toneDot: Record<Tone, string> = {
+    neutral: 'bg-zinc-400 dark:bg-zinc-500',
+    info: 'bg-sky-500 dark:bg-sky-400',
+    success: 'bg-green-600 dark:bg-green-400',
+    warning: 'bg-amber-500 dark:bg-amber-400',
+    danger: 'bg-red-600 dark:bg-red-400',
+};

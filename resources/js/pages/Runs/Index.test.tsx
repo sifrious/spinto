@@ -1,0 +1,74 @@
+import { screen, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { failedRun, noFilters, readError, run, runsTable, sleepingRun } from '@/test/fixtures';
+import { renderPage } from '@/test/render';
+import RunsIndex from './Index';
+
+const page = (rows: Parameters<typeof RunsIndex>[0]['rows'], values: Parameters<typeof runsTable>[0] = {}, url = '/spinto/runs') =>
+    renderPage('Runs/Index', RunsIndex, { table: runsTable(values), filters: noFilters, pollSeconds: 0, rows }, url);
+
+describe('Runs', () => {
+    it('lists runs in the shell, each linked to its run', () => {
+        page({ state: 'ok', value: { items: [run(), failedRun, sleepingRun], perPage: 25, nextCursor: null, total: { state: 'value', value: 3 } } });
+
+        expect(screen.getByRole('heading', { level: 1, name: 'Runs' })).toBeTruthy();
+        expect(screen.getByRole('navigation', { name: 'Spinto' })).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Skip to content' })).toBeTruthy();
+        expect(screen.getByText('Read-only')).toBeTruthy();
+
+        const table = screen.getByRole('table', { name: 'Runs, newest first' });
+        const rows = within(table).getAllByRole('row');
+
+        // The header row, then one row per run.
+        expect(rows).toHaveLength(4);
+        expect(within(rows[1]!).getByRole('link', { name: /019ad2f4/ }).getAttribute('href')).toBe('/spinto/runs/019ad2f4-7c1e-7b3a-9f10-4c2d8e6a1b07');
+        expect(within(rows[2]!).getByText('Failed')).toBeTruthy();
+        expect(within(rows[2]!).getByText('SMTP connection refused')).toBeTruthy();
+        // A sleeping run shows its activity, not only the runtime's "waiting".
+        expect(within(rows[3]!).getByText('Sleeping')).toBeTruthy();
+    });
+
+    it('marks the current page in the navigation', () => {
+        page({ state: 'ok', value: { items: [run()], perPage: 25, nextCursor: null, total: { state: 'value', value: 1 } } });
+
+        const nav = screen.getByRole('navigation', { name: 'Spinto' });
+
+        expect(within(nav).getByRole('link', { name: /Runs/ }).getAttribute('aria-current')).toBe('page');
+        expect(within(nav).getByRole('link', { name: /Overview/ }).getAttribute('aria-current')).toBeNull();
+    });
+
+    it('says which filters emptied the list, and offers to clear them', () => {
+        page({ state: 'ok', value: { items: [], perPage: 25, nextCursor: null, total: { state: 'value', value: 0 } } }, { status: 'failed', workflow: 'customers.onboard', range: '24h' }, '/spinto/runs?status=failed&workflow=customers.onboard&range=24h');
+
+        expect(screen.getByRole('heading', { name: 'No failed runs of customers.onboard in the last 24 hours' })).toBeTruthy();
+        expect(screen.getAllByRole('button', { name: 'Clear filters' }).length).toBeGreaterThan(0);
+    });
+
+    it('shows the table’s own empty state without filters', () => {
+        page({ state: 'ok', value: { items: [], perPage: 25, nextCursor: null, total: { state: 'value', value: 0 } } });
+
+        expect(screen.getByRole('heading', { name: 'No runs yet' })).toBeTruthy();
+    });
+
+    it('explains a store it couldn’t read instead of failing', () => {
+        page(readError);
+
+        expect(screen.getByText('Spinto couldn’t read runs from the workflow store')).toBeTruthy();
+        expect(screen.getByText(/relation "workflow_runs" does not exist/)).toBeTruthy();
+        expect(screen.queryByRole('table')).toBeNull();
+    });
+
+    it('pages back and forth with cursors in the URL', () => {
+        page(
+            { state: 'ok', value: { items: [run()], perPage: 25, nextCursor: '019ad2f4-0000', total: { state: 'unavailable', reason: 'counting is off' } } },
+            {},
+            '/spinto/runs?cursor=019ad2f9-0000&trail=019ad2fa-0000',
+        );
+
+        const pages = screen.getByRole('navigation', { name: 'runs pages' });
+
+        expect(within(pages).getByText('1 shown · page 3')).toBeTruthy();
+        expect(within(pages).getByRole('link', { name: /Older/ }).getAttribute('href')).toBe('/spinto/runs?cursor=019ad2f4-0000&trail=019ad2fa-0000%2C019ad2f9-0000');
+        expect(within(pages).getByRole('link', { name: /Newer/ }).getAttribute('href')).toBe('/spinto/runs?cursor=019ad2fa-0000');
+    });
+});

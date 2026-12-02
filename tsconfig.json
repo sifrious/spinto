@@ -17,5 +17,5 @@
         "baseUrl": ".",
         "paths": { "@/*": ["resources/js/*"] }
     },
-    "include": ["resources/js/**/*", "vite.config.ts", "tests/fixtures/**/*.json"]
+    "include": ["resources/js/**/*", "vite.config.ts", "playwright.config.ts", "tests/browser/**/*.ts", "tests/fixtures/**/*.json"]
 }
