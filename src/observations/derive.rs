@@ -1200,12 +1200,16 @@ fn duration_words(ms: i64) -> String {
     let minutes = ms / 60_000;
     let hours = ms / 3_600_000;
 
-    match ms {
-        ..1000 => format!("{ms}ms"),
-        ..60_000 => format!("{}.{}s", ms / 1000, ms % 1000 / 100),
-        _ if seconds < 3600 => format!("{}m {:02}s", seconds / 60, seconds % 60),
-        _ if minutes < 1440 => format!("{}h {:02}m", minutes / 60, minutes % 60),
-        _ => format!("{}d {}h", hours / 24, hours % 24),
+    if ms < 1000 {
+        format!("{ms}ms")
+    } else if ms < 60_000 {
+        format!("{}.{}s", ms / 1000, ms % 1000 / 100)
+    } else if seconds < 3600 {
+        format!("{}m {:02}s", seconds / 60, seconds % 60)
+    } else if minutes < 1440 {
+        format!("{}h {:02}m", minutes / 60, minutes % 60)
+    } else {
+        format!("{}d {}h", hours / 24, hours % 24)
     }
 }
 
