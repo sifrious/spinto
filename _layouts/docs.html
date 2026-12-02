@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page.title }} · Spinto docs</title>
+  {% if page.description %}<meta name="description" content="{{ page.description }}">{% endif %}
+  <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="{{ '/' | relative_url }}" aria-label="Spinto home">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 16h8.5" style="stroke:var(--accent)" stroke-width="2"/><path d="M20 16h3" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="2 2"/><circle cx="8" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="16.5" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="25.5" cy="16" r="3" fill="none" style="stroke:var(--accent)" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
+        Spinto
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="{{ '/docs/' | relative_url }}" aria-current="page">Docs</a>
+        <a href="https://github.com/{{ site.repository }}">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <div class="wrap docs">
+    <nav class="docs-nav" aria-label="Docs">
+      <h2>Docs</h2>
+      <ul>
+        {% assign pages_in_order = "/docs/|/docs/compatibility/|/docs/reader/" | split: "|" %}
+        {% for url in pages_in_order %}
+          {% assign doc = site.pages | where: "url", url | first %}
+          {% if doc %}
+            <li><a href="{{ doc.url | relative_url }}"{% if doc.url == page.url %} aria-current="page"{% endif %}>{{ doc.nav_title | default: doc.title }}</a></li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </nav>
+
+    <main id="main" class="prose">
+      <h1>{{ page.title }}</h1>
+      {% if page.source %}
+        <p class="source">From <a href="https://github.com/{{ site.repository }}/blob/{{ page.source_commit }}/{{ page.source }}"><code>{{ page.source }}</code></a> at commit <code>{{ page.source_commit | slice: 0, 7 }}</code>.</p>
+      {% endif %}
+      {{ content }}
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
+      <p><a href="https://github.com/{{ site.repository }}/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/{{ site.repository }}">GitHub</a></p>
+    </div>
+  </footer>
+</body>
+</html>
