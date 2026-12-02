@@ -444,18 +444,26 @@ impl Queues {
             .await,
         );
         let observations = tables(None, &OBSERVATION_TABLES).await;
-        let expected: usize = OBSERVATION_TABLES
+        // Job history comes from the first table. Another one's columns don't take it away: the
+        // schema check names them.
+        let (history, columns) = OBSERVATION_TABLES[0];
+        let lacks = observations
+            .schema
+            .missing
             .iter()
-            .map(|(_, columns)| columns.len())
-            .sum();
+            .filter(|column| {
+                column
+                    .split_once('.')
+                    .is_some_and(|(table, _)| table == history)
+            })
+            .count();
         let job_history = match observations.schema.outcome {
             CheckOutcome::Pass => Known::value(observations),
-            CheckOutcome::Fail if observations.schema.missing.len() < expected => {
-                Known::unsupported(format!(
-                    "Spinto's own table lacks columns this version reads: {}. Run the application's `migrate`, and if that changes nothing, the table is another version's",
-                    observations.schema.missing.join(", ")
-                ))
-            }
+            CheckOutcome::Fail if lacks == 0 => Known::value(observations),
+            CheckOutcome::Fail if lacks < columns.len() => Known::unsupported(format!(
+                "Spinto's own table lacks columns this version reads: {}. Run the application's `migrate`, and if that changes nothing, the table is another version's",
+                observations.schema.missing.join(", ")
+            )),
             CheckOutcome::Fail => Known::unsupported(format!(
                 "Spinto's observations table `{OBSERVATIONS_TABLE}` doesn't exist, so no job attempts were recorded. Nothing survives a finished job on any driver, so job history starts when Spinto's observer is installed and migrated"
             )),

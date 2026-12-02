@@ -447,10 +447,15 @@ pub(crate) fn capabilities_text(capabilities: &QueueCapabilities) -> String {
     let _ = writeln!(text, "Queue sizes: {}.", sizes.join("; "));
     let table = |source: &Known<crate::contracts::queues::TableSource>| match source {
         Known::Value { value } => format!(
-            "{} ({:?}: {})",
+            "{} ({:?}: {}{})",
             value.tables.join(", "),
             value.schema.outcome,
-            value.schema.detail
+            value.schema.detail,
+            if value.schema.missing.is_empty() {
+                String::new()
+            } else {
+                format!(" Missing: {}.", value.schema.missing.join(", "))
+            }
         ),
         other => known(&strip(other)),
     };

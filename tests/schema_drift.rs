@@ -170,4 +170,20 @@ async fn worker_check_ins_that_cant_be_read_arent_no_workers() {
         workers.contains("Spinto couldn't read"),
         "the workers page says so: {workers}"
     );
+
+    // Job history doesn't need that table, and the schema check names what it lacks.
+    let history = app
+        .scope(async || Queues::new().capabilities().await)
+        .await
+        .job_history;
+    let Known::Value { value } = history else {
+        panic!("{history:?}");
+    };
+    assert_eq!(value.schema.outcome, CheckOutcome::Fail);
+    assert_eq!(value.schema.missing, ["spinto_worker_sightings.queues"]);
+    let environment = read(&app, "/spinto/environment", "Environment", "capabilities").await;
+    assert!(
+        environment.contains("spinto_worker_sightings.queues"),
+        "the environment names it: {environment}"
+    );
 }

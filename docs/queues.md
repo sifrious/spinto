@@ -182,7 +182,7 @@ Spinto is read-only. Each record lists the Artisan-style commands that apply as 
 | `failedJobs` | The failed job table and its schema check, or `unsupported` for `FailedJobs::Discard` |
 | `cloudFailedJobs` | The Laravel Cloud link when there is a `cloud` connection |
 | `batches` | The batch tables and their schema check |
-| `jobHistory` | Whether Spinto's `spinto_observations` table exists. No driver keeps a job after it succeeds, so job history needs Spinto's observer |
+| `jobHistory` | Whether Spinto's own tables exist with the columns this version reads: `spinto_observations`, which job history comes from, and `spinto_worker_sightings`. Job history is `unsupported` only when the first one is missing or lacks a column; the schema check names what either lacks. No driver keeps a job after it succeeds, so job history needs Spinto's observer |
 | `tracing` | The OpenTelemetry endpoint variable that configures a trace exporter, from `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT`, unless `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none`. Spinto can't see whether the application was compiled with the `opentelemetry` feature |
 | `platform` | `laravelCloud` when `LARAVEL_CLOUD=1` is set or a `cloud` connection exists, which is what Laravel Cloud's managed queues add, and `selfHosted` otherwise. `signals` lists what was seen |
 
