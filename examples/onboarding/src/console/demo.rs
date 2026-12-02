@@ -416,3 +416,30 @@ fn describe(info: &RunInfo) -> String {
 
     format!("{status}{pending}{purged}")
 }
+
+/// Print what Spinto's reader makes of a run, as `spinto.v1` JSON, so the verification scripts can
+/// compare it with the rows. Exits 2 when the reader finds no such run and 3 when the reader fails.
+#[command("demo:reader")]
+pub async fn reader(
+    /// The run's ID.
+    run: String,
+    console: &mut Console,
+) -> laravel::Result<u8> {
+    match spinto::workflows::Reader::new().run(&run).await {
+        Ok(Some(detail)) => {
+            console.line(serde_json::to_string(&detail).map_err(|error| laravel::Error::msg(error.to_string()))?);
+
+            Ok(0)
+        }
+        Ok(None) => {
+            console.error(format!("The reader found no run {run}."));
+
+            Ok(2)
+        }
+        Err(error) => {
+            console.error(format!("The reader failed: {error}"));
+
+            Ok(3)
+        }
+    }
+}
