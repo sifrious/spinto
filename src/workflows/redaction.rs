@@ -5,9 +5,10 @@
 //!
 //! - `SPINTO_PAYLOADS=hidden` replaces every payload with [`Known::Redacted`].
 //! - A JSON key that looks secret has its whole value replaced with `"[redacted]"`, and its JSON
-//!   pointer is listed in `redactedPaths`. The built-in list matches case-insensitive substrings
-//!   (see [`SECRET_KEY_PARTS`]), a key that is `key` or ends in `_key`, `-key` or `Key`, and the
-//!   extra substrings in `SPINTO_REDACT_KEYS`.
+//!   pointer is listed in `redactedPaths`. A key is secret when it contains one of
+//!   [`SECRET_KEY_PARTS`], when one of its words is in [`SECRET_KEY_WORDS`], when its last word is
+//!   `key` (`api_key`, `signing-key`, `publicKey`), or when it contains one of the extra substrings
+//!   in `SPINTO_REDACT_KEYS`.
 //! - A string value that looks like a credential, anywhere, has the credential replaced: bearer
 //!   and basic authorization values, provider keys such as `sk_live_…` and `tok_…`, JWTs,
 //!   `password=…`-style pairs, passwords in URLs, and long hex or base64 strings. Emails stay.
@@ -15,7 +16,8 @@
 //!   becomes a string holding the first bytes of the redacted JSON text, and `truncated` is set.
 //!
 //! Error messages and attribute values get the value patterns too. The policy errs towards hiding:
-//! a key such as `author` matches `auth` and is hidden.
+//! `tokenizer` contains `token` and is hidden. Short words such as `auth`, `card` and `ssn` match
+//! only as whole words, so `author`, `discard` and `classname` stay visible.
 
 use std::sync::LazyLock;
 
@@ -28,8 +30,9 @@ use crate::contracts::{ErrorRecord, Known, Payload, RedactedJson};
 /// What a redacted value is replaced with.
 pub const REDACTED: &str = "[redacted]";
 
-/// Key substrings that mark a value as secret, matched case-insensitively.
-pub const SECRET_KEY_PARTS: [&str; 17] = [
+/// Key fragments that mark a value as secret wherever they appear in a key, matched
+/// case-insensitively: `user_password`, `accessToken`, `x-api-key`, `sessionid`.
+pub const SECRET_KEY_PARTS: [&str; 15] = [
     "password",
     "passwd",
     "secret",
@@ -37,16 +40,22 @@ pub const SECRET_KEY_PARTS: [&str; 17] = [
     "api_key",
     "apikey",
     "authorization",
-    "auth",
+    "authkey",
     "cookie",
-    "session",
     "credential",
     "private",
-    "card",
-    "cvv",
-    "cvc",
-    "iban",
-    "ssn",
+    "creditcard",
+    "cardnumber",
+    "sessionid",
+    "sessid",
+];
+
+/// Short key words that would over-match as substrings (`author`, `discard`, `classname`), so they
+/// mark a value as secret only as a whole word of the key: `auth_header`, `cardNumber`, `userSSN`,
+/// `x-session-id`, `cvc2`. Words split at anything that isn't a letter and at lower-to-upper case
+/// changes.
+pub const SECRET_KEY_WORDS: [&str; 8] = [
+    "auth", "oauth", "session", "card", "cvv", "cvc", "iban", "ssn",
 ];
 
 /// How much of a payload the dashboard shows.
@@ -109,12 +118,13 @@ impl PayloadPolicy {
     /// Whether a JSON key or an attribute name marks its value as secret.
     pub fn is_secret_key(&self, key: &str) -> bool {
         let lower = key.to_ascii_lowercase();
+        let words = key_words(key);
 
         SECRET_KEY_PARTS.iter().any(|part| lower.contains(part))
-            || lower == "key"
-            || lower.ends_with("_key")
-            || lower.ends_with("-key")
-            || (key.len() > 3 && key.ends_with("Key"))
+            || words
+                .iter()
+                .any(|word| SECRET_KEY_WORDS.contains(&word.as_str()))
+            || words.last().is_some_and(|word| word == "key")
             || self
                 .extra_keys
                 .iter()
@@ -226,6 +236,34 @@ impl PayloadPolicy {
 }
 
 /// The first non-empty line of a message, trimmed and cut to 300 characters.
+/// A key's lowercased words: `cardNumber` is `card`, `number`; `x-api-key` is `x`, `api`, `key`;
+/// `cvc2` is `cvc`.
+fn key_words(key: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut previous_lower = false;
+
+    for character in key.chars() {
+        if !character.is_ascii_alphabetic() {
+            if !word.is_empty() {
+                words.push(std::mem::take(&mut word));
+            }
+            previous_lower = false;
+            continue;
+        }
+        if character.is_ascii_uppercase() && previous_lower && !word.is_empty() {
+            words.push(std::mem::take(&mut word));
+        }
+        previous_lower = character.is_ascii_lowercase();
+        word.push(character.to_ascii_lowercase());
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+
+    words
+}
+
 pub fn first_line(message: &str) -> String {
     let line = message
         .lines()

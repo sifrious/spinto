@@ -80,11 +80,14 @@ impl OnboardCustomer {
 
         run.sleep(10.seconds()).named("cooling-off period").await?;
 
-        run.step("send welcome email", self.effect("send welcome email")).await?;
+        run.step("send welcome email", self.effect("send welcome email"))
+            .await?;
 
         run.set_attribute("phase", "onboarded");
 
-        Ok(Outcome::Onboarded { account_id: account.account_id })
+        Ok(Outcome::Onboarded {
+            account_id: account.account_id,
+        })
     }
 }
 
