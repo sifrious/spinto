@@ -14,6 +14,8 @@ repository = "https://github.com/sifrious/spinto"
 readme = "README.md"
 keywords = ["laravel", "workflow", "dashboard", "durable", "inertia"]
 categories = ["web-programming", "development-tools"]
+# Not published to crates.io until the release review clears the bundled frontend assets.
+publish = false
 include = ["src/**", "resources/views/**", "dist/**", "Cargo.toml", "README.md", "LICENSE.md"]
 
 [features]
