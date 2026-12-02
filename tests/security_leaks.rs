@@ -68,7 +68,7 @@ struct Shape {
     after: &'static str,
 }
 
-const SHAPES: [Shape; 9] = [
+const SHAPES: [Shape; 14] = [
     shape("sk_live_", "sk_live_", "Lk7qP2mX#", ""),
     shape("stripe_sk_live_", "stripe_sk_live_", "Qz4wE8rT#", ""),
     shape("sk_live_…_stripe", "sk_live_", "Vb3nM6kJ#", "_stripe"),
@@ -83,6 +83,26 @@ const SHAPES: [Shape; 9] = [
     ),
     shape("40 hex", "", "#a3f9c2e17b4d8a6f0e5c9b2d1a7f3e8c4b6d", ""),
     shape("Bearer", "Bearer ", "Kp2wR4tY6uI8oP0a#", ""),
+    shape(
+        "redis://:pw@",
+        "redis://:",
+        "Rp9xW2#",
+        "@cache.internal:6379/0",
+    ),
+    shape(
+        r#"{\"password\":\"…\"}"#,
+        r#"{\"password\":\""#,
+        "Esc7Pw#",
+        r#"\"}"#,
+    ),
+    shape("key-<32 hex>", "key-", "#b4e8d1c7a2f6093e5d8c1b7a4f2e", ""),
+    shape(
+        "deploy_<32 hex>",
+        "deploy_",
+        "#c5f9e2d8b3a7104f6e9d2c8b5a3f",
+        "",
+    ),
+    shape("STRIPE_KEY=", "STRIPE_KEY=", "Sk3yEnv#", ""),
 ];
 
 const fn shape(

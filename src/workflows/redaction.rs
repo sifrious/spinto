@@ -14,7 +14,8 @@
 //!   replaced too. Its `redactedPaths` entry names the replacement, never the key.
 //! - A string value that looks like a credential, anywhere, has the credential replaced: bearer
 //!   and basic authorization values, provider keys such as `sk_live_…` and `tok_…`, JWTs,
-//!   `password=…`-style pairs, passwords in URLs, and long hex or base64 strings. Emails stay.
+//!   `password=…`-style pairs whose name is secret by the key rule, passwords in URLs, and long hex
+//!   or base64 strings. Emails stay.
 //! - A payload whose redacted JSON is larger than `SPINTO_PAYLOAD_LIMIT` bytes is cut: `json`
 //!   becomes a string holding the first bytes of the redacted JSON text, and `truncated` is set.
 //!
@@ -119,16 +120,12 @@ impl PayloadPolicy {
         }
     }
 
-    /// Whether a JSON key or an attribute name marks its value as secret.
+    /// Whether a JSON key or an attribute name marks its value as secret: [`secret_name`], or one
+    /// of the `SPINTO_REDACT_KEYS`.
     pub fn is_secret_key(&self, key: &str) -> bool {
         let lower = key.to_ascii_lowercase();
-        let words = key_words(key);
 
-        SECRET_KEY_PARTS.iter().any(|part| lower.contains(part))
-            || words
-                .iter()
-                .any(|word| SECRET_KEY_WORDS.contains(&word.as_str()))
-            || words.last().is_some_and(|word| word == "key")
+        secret_name(key)
             || self
                 .extra_keys
                 .iter()
@@ -313,6 +310,20 @@ impl std::fmt::Debug for Names {
     }
 }
 
+/// Whether a name marks its value as secret, by the built-in rule that JSON keys, attribute names
+/// and `name=value` pairs in text share: it contains one of [`SECRET_KEY_PARTS`], one of its words
+/// is in [`SECRET_KEY_WORDS`], or its last word is `key`.
+fn secret_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let words = key_words(name);
+
+    SECRET_KEY_PARTS.iter().any(|part| lower.contains(part))
+        || words
+            .iter()
+            .any(|word| SECRET_KEY_WORDS.contains(&word.as_str()))
+        || words.last().is_some_and(|word| word == "key")
+}
+
 /// A key's lowercased words: `cardNumber` is `card`, `number`; `x-api-key` is `x`, `api`, `key`;
 /// `cvc2` is `cvc`.
 fn key_words(key: &str) -> Vec<String> {
@@ -369,15 +380,21 @@ static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid pattern")
 });
 
-/// `password=…`, `api_key: …` and similar pairs in free text.
+/// A `name=value`, `name: value` or `"name":"value"` pair in free text, JSON-escaped quotes
+/// included. The value is a quoted string up to its closing quote, or else one word, after a
+/// capitalized scheme word such as `Token` when there is one. [`redact_pairs`] decides by the name.
 static SECRET_PAIR: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b([a-z0-9_\-]*(?:password|passwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)[a-z0-9_\-]*)(["']?\s*[=:]\s*["']?)([^\s"',;&]+)"#)
-        .expect("valid pattern")
+    Regex::new(concat!(
+        r#"(?i)\b([a-z0-9_\-]+)(\\?["']?\s*[=:]\s*)"#,
+        r#"(\\"[^"\\]*\\"|"[^"\n]*"|'[^'\n]*'|(?-i:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
+    ))
+    .expect("valid pattern")
 });
 
-/// The password in a URL such as `postgres://user:password@host`.
+/// The password in a URL such as `postgres://user:password@host` or `redis://:password@host`. The
+/// password runs to the last `@` before the host, so a raw `@` or `/` in it is hidden too.
 static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]+:)([^\s@/]+)(@)").expect("valid pattern")
+    Regex::new(r#"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]*:)([^\s?#"']+)(@)"#).expect("valid pattern")
 });
 
 /// Keys and tokens that providers prefix, and JWTs. A prefix counts at the start of a word or
@@ -423,13 +440,7 @@ pub fn redact_text(text: &str) -> String {
     let text = URL_PASSWORD.replace_all(&text, |caps: &Captures<'_>| {
         format!("{}{REDACTED}{}", &caps[1], &caps[3])
     });
-    let text = SECRET_PAIR.replace_all(&text, |caps: &Captures<'_>| {
-        if &caps[3] == REDACTED {
-            caps[0].to_owned()
-        } else {
-            format!("{}{}{REDACTED}", &caps[1], &caps[2])
-        }
-    });
+    let text = redact_pairs(&text);
     let text = PREFIXED_KEY.replace_all(&text, REDACTED);
     let text = LONG_TOKEN.replace_all(&text, |caps: &Captures<'_>| {
         if looks_random(&caps[0]) {
@@ -442,12 +453,46 @@ pub fn redact_text(text: &str) -> String {
     text.into_owned()
 }
 
-/// Whether a long token looks like a secret: 32 or more hex digits, or 40 or more base64
-/// characters mixing upper case, lower case and digits. Words joined by underscores, paths and
-/// UUIDs (whose dashes keep each hex run short) don't qualify.
+/// Replace the value of every [`SECRET_PAIR`] whose name is secret by [`secret_name`], keeping its
+/// quotes. A pair whose name isn't secret is passed over from its value on, so the `password=…`
+/// in `note: password=…` is still found.
+fn redact_pairs(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    let (mut copied, mut at) = (0, 0);
+    while let Some(caps) = SECRET_PAIR.captures_at(text, at) {
+        let value = caps.get(3).expect("a pair has a value");
+        if !secret_name(&caps[1]) || value.as_str().ends_with(REDACTED) {
+            at = value.start();
+            continue;
+        }
+        let quote = ["\\\"", "\"", "'"]
+            .into_iter()
+            .find(|quote| value.as_str().starts_with(quote))
+            .unwrap_or("");
+        let closed =
+            !quote.is_empty() && value.len() > quote.len() && value.as_str().ends_with(quote);
+        shown.push_str(&text[copied..value.start()]);
+        shown.push_str(quote);
+        shown.push_str(REDACTED);
+        shown.push_str(if closed { quote } else { "" });
+        copied = value.end();
+        at = value.end();
+    }
+    shown.push_str(&text[copied..]);
+
+    shown
+}
+
+/// Whether a long token looks like a secret: 32 or more hex digits, alone or joined to words by
+/// `-` or `_` (`key-…`, `deploy_…`), or 40 or more base64 characters mixing upper case, lower
+/// case and digits. Words joined by underscores, paths and UUIDs (whose dashes keep each hex run
+/// short) don't qualify.
 fn looks_random(token: &str) -> bool {
     let body = token.trim_end_matches('=');
-    if body.len() >= 32 && body.chars().all(|c| c.is_ascii_hexdigit()) {
+    if body
+        .split(['-', '_'])
+        .any(|part| part.len() >= 32 && part.chars().all(|c| c.is_ascii_hexdigit()))
+    {
         return true;
     }
 

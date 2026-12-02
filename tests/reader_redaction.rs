@@ -151,6 +151,45 @@ fn credential_looking_values_are_redacted_under_any_key() {
         ("key: billing_sk_test_abcd_old", "key: [redacted]"),
         ("legacy_ghp_abcdefghijklmnopqrstuvwxyz0123", "[redacted]"),
         ("aws_AKIAIOSFODNN7EXAMPLE", "[redacted]"),
+        // A URL password with no user name, or with a raw `@` or `/` in it.
+        (
+            "connect redis://:R4E02pw@cache.internal:6379/0",
+            "connect redis://:[redacted]@cache.internal:6379/0",
+        ),
+        (
+            "https://bob:x@R4E03pw@api.example.com/v1",
+            "https://bob:[redacted]@api.example.com/v1",
+        ),
+        (
+            "amqp://guest:x/R4E04pw@rabbit.internal",
+            "amqp://guest:[redacted]@rabbit.internal",
+        ),
+        // A hex run joined to a word by `-` or `_`, as Mailgun's keys are.
+        // Assembled with `concat!` so the source holds no whole key for secret scanners to flag.
+        (concat!("key-", "30ca3f9c2e17b4d8", "a6f0e5c9b2d1a7f3"), "[redacted]"),
+        (
+            concat!("deploy_", "00da3f9c2e17b4d8", "a6f0e5c9b2d1a7f3 failed"),
+            "[redacted] failed",
+        ),
+        // A pair is secret when its name would be a secret JSON key, quoted or JSON-escaped, and
+        // a quoted value is hidden whole.
+        (
+            r#"step {\"password\":\"R4N08pw\"}"#,
+            r#"step {\"password\":\"[redacted]\"}"#,
+        ),
+        (r#""api_key": "R4I21pw""#, r#""api_key": "[redacted]""#),
+        (
+            r#"password = "first R4E07second" then"#,
+            r#"password = "[redacted]" then"#,
+        ),
+        (
+            "Authorization: Token R4E10tokpw",
+            "Authorization: [redacted]",
+        ),
+        ("Cookie: laravel_session=R4E25sess", "Cookie: [redacted]"),
+        ("STRIPE_KEY=R4E29pw", "STRIPE_KEY=[redacted]"),
+        ("x-api-key: R4E24pw", "x-api-key: [redacted]"),
+        ("note: password=hunter2", "note: password=[redacted]"),
     ] {
         assert_eq!(redact_text(text), expected, "{text}");
     }
@@ -174,6 +213,11 @@ fn ordinary_values_survive() {
         "stock_items_restocked",
         "send welcome email",
         "provision workspace",
+        "key-value store",
+        "deploy_2026_12",
+        "password reset email sent",
+        "https://api.example.com:8443/v1/users/42",
+        "retried at 10:30:00, status: done",
     ] {
         assert_eq!(redact_text(text), text);
     }
