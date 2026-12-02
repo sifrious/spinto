@@ -1,0 +1,303 @@
+//! What the dashboard's pages share: the query string the list pages read, the tables and filters
+//! they describe, and how a failed read reaches the page as a callout instead of an error page.
+
+use serde::Serialize;
+
+use crate::config::SpintoConfig;
+use crate::contracts::RunFilters;
+use crate::contracts::admin::{
+    Column, ColumnKind, EmptyState, Filter, FilterKind, FilterOption, Table,
+};
+
+/// The time ranges the overview and the list pages offer, with their short and long labels.
+pub const RANGES: [(&str, &str, &str); 5] = [
+    ("1h", "1h", "Last hour"),
+    ("24h", "24h", "Last 24 hours"),
+    ("7d", "7d", "Last 7 days"),
+    ("30d", "30d", "Last 30 days"),
+    ("all", "All", "All time"),
+];
+
+/// The run statuses the runtime saves, as the status filter offers them.
+const STATUSES: [(&str, &str); 6] = [
+    ("pending", "Pending"),
+    ("running", "Running"),
+    ("waiting", "Waiting"),
+    ("completed", "Completed"),
+    ("failed", "Failed"),
+    ("cancelled", "Cancelled"),
+];
+
+const DEFAULT_PER_PAGE: u32 = 25;
+
+/// A list page's query string. Every field is lenient: a missing, blank or unknown value is
+/// ignored rather than answered with `400 Bad Request`, so an old bookmark still opens.
+#[laravel::query]
+pub struct ListQuery {
+    pub status: Option<String>,
+    pub workflow: Option<String>,
+    pub search: Option<String>,
+    pub attribute: Option<String>,
+    pub range: Option<String>,
+    pub cursor: Option<String>,
+    pub per_page: Option<u32>,
+}
+
+impl ListQuery {
+    /// The filters to read the store with: known statuses and ranges only, trimmed text, and a
+    /// page size between 10 and 100.
+    pub fn filters(self) -> RunFilters {
+        RunFilters {
+            status: text(self.status)
+                .filter(|status| STATUSES.iter().any(|(value, _)| value == status)),
+            workflow: text(self.workflow),
+            search: text(self.search),
+            attribute: text(self.attribute).filter(|attribute| attribute.contains('=')),
+            range: range(self.range).filter(|range| range != "all"),
+            cursor: text(self.cursor),
+            per_page: Some(self.per_page.unwrap_or(DEFAULT_PER_PAGE).clamp(10, 100)),
+        }
+    }
+}
+
+/// A known range, or `None`.
+pub fn range(value: Option<String>) -> Option<String> {
+    text(value).filter(|range| RANGES.iter().any(|(value, _, _)| value == range))
+}
+
+fn text(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+/// The settings every page reads, and the path its links start with.
+pub fn settings() -> (SpintoConfig, String) {
+    let settings = laravel::config().section::<SpintoConfig>().clone();
+    let base = settings.path.trim_end_matches('/').to_owned();
+
+    (settings, base)
+}
+
+/// A read from the store, for the page: its value, or why it failed. A failed read renders as a
+/// callout in place of what it would have shown, so the rest of the page, its navigation
+/// included, still works.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum Outcome<T> {
+    Ok { value: T },
+    Error { error: ReadError },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ReadError {
+    pub title: String,
+    pub message: String,
+    pub hint: String,
+}
+
+impl<T> Outcome<T> {
+    /// `what` names what was being read, such as `failed runs`.
+    pub fn of(what: &str, result: laravel::Result<T>) -> Self {
+        match result {
+            Ok(value) => Self::Ok { value },
+            Err(error) => {
+                let message = error.to_string();
+                tracing::warn!(target: "spinto", error = %message, "Spinto couldn't read {what} from the workflow store");
+
+                Self::Error {
+                    error: ReadError {
+                        title: format!("Spinto couldn't read {what} from the workflow store"),
+                        message,
+                        hint: "Spinto reads the workflow tables through the application's database \
+                               connection. Check that the database is reachable and that the workflow \
+                               migrations have run. This page tries again on its own."
+                            .into(),
+                    },
+                }
+            }
+        }
+    }
+}
+
+pub fn column(key: &str, label: &str, kind: ColumnKind, hidden_below: Option<&str>) -> Column {
+    Column {
+        key: key.into(),
+        label: label.into(),
+        kind,
+        hidden_below: hidden_below.map(Into::into),
+    }
+}
+
+/// A table of runs that links each row to its run's page.
+pub fn runs_table(
+    resource: &str,
+    base: &str,
+    columns: Vec<Column>,
+    filters: Vec<Filter>,
+    empty: (&str, &str),
+) -> Table {
+    Table {
+        resource: resource.into(),
+        columns,
+        filters,
+        empty_state: EmptyState {
+            heading: empty.0.into(),
+            body: empty.1.into(),
+        },
+        record_key: "id".into(),
+        record_url: format!("{base}/runs/{{key}}"),
+    }
+}
+
+pub fn status_filter(filters: &RunFilters) -> Filter {
+    Filter {
+        key: "status".into(),
+        label: "Status".into(),
+        kind: FilterKind::Select,
+        options: STATUSES
+            .iter()
+            .map(|(value, label)| option(value, label))
+            .collect(),
+        value: filters.status.clone(),
+    }
+}
+
+/// The workflow filter, offering the workflow names the store has runs of.
+pub fn workflow_filter(filters: &RunFilters, workflows: &[String]) -> Filter {
+    Filter {
+        key: "workflow".into(),
+        label: "Workflow".into(),
+        kind: FilterKind::Select,
+        options: workflows.iter().map(|name| option(name, name)).collect(),
+        value: filters.workflow.clone(),
+    }
+}
+
+pub fn search_filter(filters: &RunFilters) -> Filter {
+    Filter {
+        key: "search".into(),
+        label: "Search".into(),
+        kind: FilterKind::Search,
+        options: Vec::new(),
+        value: filters.search.clone(),
+    }
+}
+
+/// The created-at range filter. "All time" is the filter's empty value, so it isn't an option.
+pub fn range_filter(filters: &RunFilters) -> Filter {
+    Filter {
+        key: "range".into(),
+        label: "Created".into(),
+        kind: FilterKind::Select,
+        options: RANGES
+            .iter()
+            .filter(|(value, _, _)| *value != "all")
+            .map(|(value, _, label)| option(value, label))
+            .collect(),
+        value: filters.range.clone(),
+    }
+}
+
+/// The overview's range choices, with their short labels.
+pub fn range_options() -> Vec<FilterOption> {
+    RANGES
+        .iter()
+        .map(|(value, short, _)| option(value, short))
+        .collect()
+}
+
+fn option(value: &str, label: &str) -> FilterOption {
+    FilterOption {
+        value: value.into(),
+        label: label.into(),
+        count: None,
+    }
+}
+
+/// The workflow names to offer in a workflow filter. A failed read offers none; the page's own
+/// read reports the failure.
+pub async fn workflow_names(reader: &crate::workflows::Reader) -> Vec<String> {
+    match reader.definitions().await {
+        Ok(definitions) => definitions
+            .into_iter()
+            .map(|definition| definition.name)
+            .collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query() -> ListQuery {
+        ListQuery {
+            status: None,
+            workflow: None,
+            search: None,
+            attribute: None,
+            range: None,
+            cursor: None,
+            per_page: None,
+        }
+    }
+
+    #[test]
+    fn filters_drop_unknown_and_blank_values() {
+        let filters = ListQuery {
+            status: Some("exploded".into()),
+            workflow: Some("  ".into()),
+            search: Some(" 01a2 ".into()),
+            attribute: Some("no-equals".into()),
+            range: Some("all".into()),
+            per_page: Some(5000),
+            ..query()
+        }
+        .filters();
+
+        assert_eq!(filters.status, None);
+        assert_eq!(filters.workflow, None);
+        assert_eq!(filters.search.as_deref(), Some("01a2"));
+        assert_eq!(filters.attribute, None);
+        assert_eq!(filters.range, None);
+        assert_eq!(filters.per_page, Some(100));
+    }
+
+    #[test]
+    fn filters_keep_known_values() {
+        let filters = ListQuery {
+            status: Some("failed".into()),
+            range: Some("7d".into()),
+            attribute: Some("customer=42".into()),
+            ..query()
+        }
+        .filters();
+
+        assert_eq!(filters.status.as_deref(), Some("failed"));
+        assert_eq!(filters.range.as_deref(), Some("7d"));
+        assert_eq!(filters.attribute.as_deref(), Some("customer=42"));
+        assert_eq!(filters.per_page, Some(DEFAULT_PER_PAGE));
+    }
+
+    #[test]
+    fn a_failed_read_becomes_a_callout() {
+        let outcome: Outcome<u32> =
+            Outcome::of("runs", Err(laravel::Error::msg("connection refused")));
+        let json = serde_json::to_value(outcome).unwrap();
+
+        assert_eq!(json["state"], "error");
+        assert_eq!(json["error"]["message"], "connection refused");
+        assert_eq!(
+            json["error"]["title"],
+            "Spinto couldn't read runs from the workflow store"
+        );
+    }
+
+    #[test]
+    fn a_read_becomes_its_value() {
+        let json = serde_json::to_value(Outcome::of("runs", Ok(3))).unwrap();
+
+        assert_eq!(json, serde_json::json!({ "state": "ok", "value": 3 }));
+    }
+}

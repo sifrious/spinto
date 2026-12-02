@@ -1,6 +1,7 @@
 //! Page handlers. Each page's handler lives in its own module.
 
 mod failures;
+mod list;
 mod overview;
 mod run;
 mod runs;
