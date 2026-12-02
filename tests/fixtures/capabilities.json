@@ -32,5 +32,98 @@
     "missing": [],
     "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3)."
   },
-  "payloads": "redacted"
+  "payloads": "redacted",
+  "queues": {
+    "sizes": [
+      {
+        "connection": "database",
+        "driver": "database",
+        "accuracy": {
+          "state": "value",
+          "value": "exact"
+        }
+      },
+      {
+        "connection": "discard",
+        "driver": "discard",
+        "accuracy": {
+          "state": "unsupported",
+          "reason": "the `discard` driver keeps no jobs: it drops them"
+        }
+      },
+      {
+        "connection": "redis",
+        "driver": "redis",
+        "accuracy": {
+          "state": "unknown",
+          "reason": "Spinto couldn't ask the `redis` driver: failed to create queue connection `redis`: the `redis` queue driver needs the `redis` feature"
+        }
+      },
+      {
+        "connection": "sqs",
+        "driver": "sqs",
+        "accuracy": {
+          "state": "unknown",
+          "reason": "Spinto couldn't ask the `sqs` driver: failed to create queue connection `sqs`: the `sqs` queue driver needs the `sqs` feature"
+        }
+      },
+      {
+        "connection": "sync",
+        "driver": "sync",
+        "accuracy": {
+          "state": "unsupported",
+          "reason": "the `sync` driver keeps no jobs: each one runs in the process that dispatches it"
+        }
+      }
+    ],
+    "failedJobs": {
+      "state": "value",
+      "value": {
+        "connection": null,
+        "tables": [
+          "failed_jobs"
+        ],
+        "schema": {
+          "outcome": "pass",
+          "missing": [],
+          "detail": "Every column Spinto reads is present: failed_jobs (7)."
+        }
+      }
+    },
+    "cloudFailedJobs": {
+      "state": "unsupported",
+      "reason": "the application has no `cloud` queue connection, whose failed jobs Laravel Cloud keeps"
+    },
+    "batches": {
+      "state": "value",
+      "value": {
+        "connection": null,
+        "tables": [
+          "job_batches",
+          "job_batch_jobs"
+        ],
+        "schema": {
+          "outcome": "pass",
+          "missing": [],
+          "detail": "Every column Spinto reads is present: job_batches (9), job_batch_jobs (3)."
+        }
+      }
+    },
+    "jobHistory": {
+      "state": "unsupported",
+      "reason": "Spinto's observations table `spinto_observations` doesn't exist, so no job attempts were recorded. Nothing survives a finished job on any driver, so job history starts when Spinto's observer is installed and migrated"
+    },
+    "tracing": {
+      "state": "unsupported",
+      "reason": "tracing isn't configured: neither OTEL_EXPORTER_OTLP_TRACES_ENDPOINT nor OTEL_EXPORTER_OTLP_ENDPOINT is set, or OTEL_SDK_DISABLED or OTEL_TRACES_EXPORTER=none turns the exporter off"
+    },
+    "platform": {
+      "kind": "selfHosted",
+      "signals": [],
+      "cloud": {
+        "state": "unsupported",
+        "reason": "the application isn't on Laravel Cloud: LARAVEL_CLOUD isn't set and there is no `cloud` queue connection"
+      }
+    }
+  }
 }

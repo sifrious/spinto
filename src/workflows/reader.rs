@@ -167,12 +167,14 @@ impl Reader {
         error
     }
 
-    /// What the store supports, and whether its tables have the columns Spinto reads.
+    /// What the store supports, whether its tables have the columns Spinto reads, and what the
+    /// queues can report.
     pub async fn capabilities(&self) -> laravel::Result<Capabilities> {
         let policy = Self::policy();
         let runtime_events = ["RunCompleted", "RunFailed", "RunCancelled"]
             .map(String::from)
             .to_vec();
+        let queues = crate::queues::Queues::at(self.now()).capabilities().await;
 
         Ok(match Self::store()? {
             Store::Database(store) => {
@@ -200,6 +202,7 @@ impl Reader {
                     read_only: true,
                     schema,
                     payloads: policy.describe(),
+                    queues,
                 }
             }
             Store::Other { name, driver } => Capabilities {
@@ -231,6 +234,7 @@ impl Reader {
                     ),
                 },
                 payloads: policy.describe(),
+                queues,
             },
         })
     }

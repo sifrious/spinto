@@ -115,6 +115,8 @@ npx @modelcontextprotocol/inspector --cli https://your-app.example.com/spinto/mc
 <a name="tools"></a>
 ## Tools
 
+The queue tools, `list_queues`, `list_failed_jobs` and `inspect_batch`, are described in [Queues](queues.md#mcp-tools).
+
 | Tool | Reads |
 | --- | --- |
 | [`get_runtime_capabilities`](#get-runtime-capabilities) | What this installation can read, and the store's schema check. |

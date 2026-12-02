@@ -1,4 +1,4 @@
-use laravel::config::Section;
+use laravel::config::{Env, Section};
 
 /// The payload policies `SPINTO_PAYLOADS` accepts.
 pub const PAYLOAD_POLICIES: [&str; 2] = ["redacted", "hidden"];
@@ -30,6 +30,35 @@ pub struct SpintoConfig {
     /// A bearer token for the HTTP MCP endpoint. Unset keeps the endpoint off.
     #[env("SPINTO_MCP_TOKEN")]
     pub mcp_token: Option<String>,
+    /// This environment's page in Laravel Cloud, where Spinto links for what Cloud manages, such
+    /// as the managed queues' failed jobs. Unset, Spinto links to Cloud's front page.
+    #[env("SPINTO_CLOUD_URL")]
+    pub cloud_url: Option<String>,
+    /// Read, never set: the variable that gives the application's trace exporter an endpoint,
+    /// as the runtime reads it, or `None` when no exporter is configured.
+    #[env(with = trace_exporter)]
+    pub trace_exporter: Option<String>,
+}
+
+/// The variable that configures the runtime's OTLP trace exporter. None when `OTEL_SDK_DISABLED`
+/// is `true` or `OTEL_TRACES_EXPORTER` is `none`, which turn the exporter off.
+fn trace_exporter(env: &Env) -> Option<String> {
+    let set = |name: &str| {
+        env.get::<String>(name)
+            .filter(|value| !value.trim().is_empty())
+    };
+    let off = set("OTEL_SDK_DISABLED")
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+        || set("OTEL_TRACES_EXPORTER")
+            .is_some_and(|value| value.trim().eq_ignore_ascii_case("none"));
+
+    [
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+    ]
+    .into_iter()
+    .find(|name| !off && set(name).is_some())
+    .map(str::to_owned)
 }
 
 impl SpintoConfig {
@@ -55,6 +84,14 @@ impl SpintoConfig {
             problems.push(format!(
                 "SPINTO_PAYLOADS must be `redacted` or `hidden`, not `{}`: Spinto won't guess which payloads to show",
                 self.payloads
+            ));
+        }
+
+        if let Some(url) = &self.cloud_url
+            && !url.starts_with("https://")
+        {
+            problems.push(format!(
+                "SPINTO_CLOUD_URL must be an `https://` address, not `{url}`"
             ));
         }
 

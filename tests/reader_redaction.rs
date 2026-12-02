@@ -14,6 +14,7 @@ fn config(payloads: &str, redact_keys: &[&str], payload_limit: usize) -> SpintoC
         payload_limit,
         poll_seconds: 5,
         mcp_token: None,
+        ..SpintoConfig::default()
     }
 }
 

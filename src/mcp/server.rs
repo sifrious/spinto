@@ -27,10 +27,11 @@ and a try cut short by a killed worker isn't counted. Purged runs have no input,
 Wait tokens and resume values are deleted when a run ends. The graph is the observed order of entries, not the workflow's declared control flow. \
 Payloads pass through Spinto's payload policy (secret-looking keys and values redacted, or payloads hidden), and hidden context values are never returned.";
 
-const INSTRUCTIONS: &str = "Spinto reads a Laravel for Rust application's durable workflow runs: their status, journal entries, waits, failures and attributes, \
+const INSTRUCTIONS: &str = "Spinto reads a Laravel for Rust application's durable workflow runs (their status, journal entries, waits, failures and attributes) and its queues, failed jobs and batches, \
 the same records the Spinto dashboard shows. Every tool is read-only; nothing here can retry, cancel or resume a run. \
 Start with get_workflow_overview or search_workflows, list with list_workflow_runs / list_workflow_failures / list_waiting_workflows, \
 then open one run with inspect_workflow_run and one of its steps with inspect_workflow_step. \
+For queued jobs, list_queues shows each queue's depth, list_failed_jobs the failed jobs, and inspect_batch one batch and its jobs. \
 Every result carries `contractVersion` and `provenance` (the store, table and row it was read from, and when). \
 Spinto shows the application's view of a run. Deployments, server logs, queue workers and scaling belong to the hosting platform's own tools.";
 
@@ -88,7 +89,7 @@ impl SpintoMcp {
         match self.scope.run(work).await {
             Ok(answer) => answer.into_result(tool),
             Err(error) => {
-                tracing::warn!(tool, error = %error, "a Spinto MCP tool couldn't read the workflow store");
+                tracing::warn!(tool, error = %error, "a Spinto MCP tool couldn't read the application's records");
 
                 let (kind, message) = refusal(&error);
                 failure(tool, kind, message)
@@ -104,7 +105,7 @@ fn refusal(error: &laravel::Error) -> (&'static str, String) {
     let Some(refusal) = error.downcast_ref::<ReaderError>() else {
         return (
             "storeError",
-            "Spinto couldn't read the workflow store. The application's log has the error."
+            "Spinto couldn't read the application's records. The application's log has the error."
                 .to_owned(),
         );
     };
@@ -245,7 +246,7 @@ impl ServerHandler for SpintoMcp {
         .with_server_info(
             Implementation::new("spinto", env!("CARGO_PKG_VERSION"))
                 .with_title("Spinto")
-                .with_description("Read-only access to Laravel for Rust durable workflow runs."),
+                .with_description("Read-only access to Laravel for Rust durable workflow runs, queues, failed jobs and batches."),
         )
         .with_instructions(format!("{INSTRUCTIONS}\n\n{LIMITS}"))
     }
