@@ -604,6 +604,8 @@ pub struct Capabilities {
     pub read_only: bool,
     pub schema: SchemaCheck,
     pub payloads: String,
+    /// Queue sizes, failed jobs, batches, job history, tracing and the hosting platform.
+    pub queues: queues::QueueCapabilities,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -4,6 +4,8 @@
  * against these types by `npm run types:check`.
  */
 
+import type { QueueCapabilities } from './queues';
+
 export * from './queues';
 
 export const CONTRACT_VERSION = 'spinto.v1';
@@ -279,6 +281,7 @@ export interface Capabilities {
     readOnly: boolean;
     schema: SchemaCheck;
     payloads: string;
+    queues: QueueCapabilities;
 }
 
 /* ----- admin layer (src/contracts/admin.rs) ----- */
