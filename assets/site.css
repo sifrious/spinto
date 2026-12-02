@@ -303,7 +303,7 @@ figcaption { margin-top: 12px; color: var(--faint); font-size: 0.875rem; }
 
 /* Docs */
 
-.docs { display: grid; gap: 40px; padding: 48px 0 96px; }
+.docs { display: grid; gap: 40px; padding-top: 48px; padding-bottom: 96px; }
 @media (min-width: 900px) { .docs { grid-template-columns: 200px minmax(0, 1fr); gap: 64px; } }
 
 .docs-nav ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
@@ -327,6 +327,7 @@ figcaption { margin-top: 12px; color: var(--faint); font-size: 0.875rem; }
 .prose th, .prose td { padding: 8px 12px; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .prose th { background: var(--code-bg); color: var(--fg); font-weight: 600; }
 .prose td { color: var(--muted); }
+.prose th code { white-space: nowrap; }
 
 .prose div.highlighter-rouge, .prose pre.highlight { margin: 20px 0; }
 .prose pre.highlight {
@@ -352,6 +353,6 @@ figcaption { margin-top: 12px; color: var(--faint); font-size: 0.875rem; }
   .highlight .nf, .highlight .fm { color: #93c5fd; }
 }
 
-.notfound { padding: 120px 0; text-align: center; }
+.notfound { padding-top: 120px; padding-bottom: 120px; text-align: center; }
 .notfound h1 { font-size: 2rem; margin: 0; }
 .notfound p { color: var(--muted); }
