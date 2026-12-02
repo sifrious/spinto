@@ -9,7 +9,7 @@ export default function WaitingIndex(props: ListPageProps) {
         <ResourceList
             props={props}
             title="Waiting"
-            description="Unfinished runs that no worker is running right now: sleeping, waiting for a resume, or waiting to try a failed step again. Times the runtime has planned are marked scheduled until the store records them."
+            description="Unfinished runs no worker is running right now: queued, sleeping, waiting for a resume, or waiting to try a failed step again. Times the runtime has planned are marked scheduled until the store records them."
             noun="waiting runs"
             caption="Waiting runs, newest first"
             searchPlaceholder="Run ID prefix or attribute value"

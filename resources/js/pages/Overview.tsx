@@ -210,7 +210,8 @@ function ViewAll({ href, children }: { href: string; children: ReactNode }) {
 const statusOrder = ['running', 'waiting', 'pending', 'completed', 'failed', 'cancelled'];
 
 function WorkflowTotalsTable({ workflows, panel }: { workflows: WorkflowTotals[]; panel: Panel }) {
-    const present = new Set(workflows.flatMap((workflow) => Object.keys(workflow.byStatus)));
+    // Statuses some workflow has runs in; the reader lists every status, zeros included.
+    const present = new Set(workflows.flatMap((workflow) => Object.entries(workflow.byStatus).filter(([, count]) => count > 0).map(([status]) => status)));
     const statuses = [...statusOrder.filter((status) => present.has(status)), ...[...present].filter((status) => !statusOrder.includes(status)).sort()];
 
     return (

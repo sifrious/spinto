@@ -17,7 +17,7 @@ export default function WorkflowsIndex({ table, pollSeconds, rows }: WorkflowsPa
         <>
             <PageHeader
                 title="Workflows"
-                description="Every workflow name the store has runs of. Spinto sees what ran, not your code: the steps listed are the ones runs reached, in the order they first reached them, so a step no run has reached yet isn’t listed."
+                description="Every workflow name the store has runs of. Spinto sees what ran, not your code: the steps and sleeps listed are the ones the 20 most recent runs of each workflow reached, in the order they first reached them."
                 actions={<ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />}
             />
 
