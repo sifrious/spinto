@@ -102,7 +102,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - PDF files made by Spinto itself, and exports from a command line or MCP. The browser makes the PDF (R83); agents already get the same JSON from the MCP tools.
 - Horizon-style metric snapshots, tags, monitored tags, silencing and long-wait alerts. Each is new stored state; each waits until someone needs it.
 - Listing pending jobs. Only the database driver can list them; the counts in R20 come first.
-- Views of records Spinto doesn't read: declared workflow definitions, artifact lineage, people and approvals outside the runtime. A view that needs a record Spinto doesn't keep yet is listed as deferred in `resources/js/components/visualization/registry.ts`, with the record it waits for.
+- Views of records Spinto doesn't read: declared workflow definitions, artifact lineage, people and approvals outside the runtime. A view that needs a record Spinto doesn't keep is listed as deferred in `resources/js/components/visualization/registry.ts`, with the record it waits for.
 
 ## Assumptions
 - "Queue depth over time" starts as the current depth only. A depth history needs periodic sampling, which is new stored state; it waits until someone needs the history.

@@ -8,7 +8,7 @@ import { ClusterField } from './fields/ClusterField';
 import { LayerField } from './fields/LayerField';
 import { NetworkField } from './fields/NetworkField';
 import { TimelineField } from './fields/TimelineField';
-import { type Figure, mcp, onboardingGraph, onboardingTimeline, reader, recovery, statusIllustration } from './figures';
+import { attempts, type Figure, mcp, onboardingGraph, onboardingTimeline, reader, recovery, statusIllustration, tries } from './figures';
 
 const out = resolve(__dirname, '../../../../docs/images/visualizations');
 // Vitest leaves stylesheets out of the module graph, `?raw` included, so the test reads the file the bundle embeds.
@@ -25,6 +25,8 @@ const figures: [Figure<unknown>, () => ReactElement, string][] = [
     [recovery, () => <TimelineField input={recovery.input} title={recovery.title} description={recovery.description} />, 'figure.timeline@1'],
     [onboardingGraph, () => <NetworkField input={onboardingGraph.input} title={onboardingGraph.title} description={onboardingGraph.description} />, 'run.graph@1'],
     [onboardingTimeline, () => <TimelineField input={onboardingTimeline.input} title={onboardingTimeline.title} description={onboardingTimeline.description} />, 'run.timeline@1'],
+    [attempts, () => <NetworkField input={attempts.input} title={attempts.title} description={attempts.description} />, 'run.attempts@1'],
+    [tries, () => <TimelineField input={tries.input} title={tries.title} description={tries.description} />, 'run.tries@1'],
     [statusIllustration, () => <ClusterField input={statusIllustration.input} title={statusIllustration.title} description={statusIllustration.description} />, 'runs.byStatus@1'],
 ];
 

@@ -10,6 +10,7 @@
 - [Exporting an image](#exporting-an-image)
 - [The figures in these docs](#the-figures-in-these-docs)
 - [Adding a view](#adding-a-view)
+- [What the observer recorded](#what-the-observer-recorded)
 - [Views that wait for records](#views-that-wait-for-records)
 - [Testing](#testing)
 
@@ -92,6 +93,9 @@ Check results have their own outcomes, kept apart from run status: pass, fail, b
 | `runs.byStatus` | `ClusterField` | `statusClusters` | Runs gathered by their status now. |
 | `runs.failureGroups` | `ClusterField` | `failureClusters` | Failed runs by workflow, entry and first error line. |
 | `checks.matrix` | `MatrixField` | `checkMatrix` | Each run's result for each expected behavior. |
+| `run.attempts` | `NetworkField` | `attemptNetwork` | A run's job attempts, the advances inside them and the step tries inside those. |
+| `run.tries` | `TimelineField` | `tryTimeline` | Every observed step try, from its start to its end. |
+| `workers.timeline` | `TimelineField` | `workerTimeline` | Workers from when they started to their last check-in. |
 
 `viewsFor('diagnose', 'RunSummary')` returns the implemented views that suit an intent and read a record.
 
@@ -116,7 +120,7 @@ It opens at the end. The arrow buttons step between the times the store recorded
 
 Entries the run hadn't reached at the cursor are drawn faint, and the timeline stops at the cursor. `frameAt(detail, at)` in `projections/replay.ts` computes each entry's state at a moment, so a test can check any frame without rendering.
 
-The store keeps a step's try count and last error, not when each try ran, so a replay shows a step as running from its first reach to its finish.
+The store keeps a step's try count and last error, not when each try ran, so a replay shows a step as running from its first reach to its finish. The [try timeline](#what-the-observer-recorded) shows each try's own times where the observer recorded them.
 
 <a name="motion"></a>
 ## Motion
@@ -173,7 +177,7 @@ In the browser, pass the field's `<svg class="viz-svg">` element's `outerHTML` i
 <a name="the-figures-in-these-docs"></a>
 ## The figures in these docs
 
-The images in `docs/images/visualizations/` are drawn by the same fields. `figures.ts` defines them: illustrations are drawn by hand and marked as such, and the rest come from the serialized runs in `tests/fixtures/` and the worker-interruption script's log.
+The images in `docs/images/visualizations/` are drawn by the same fields. `figures.ts` defines them: illustrations are drawn by hand and marked as such, and the rest come from the serialized runs and observations in `tests/fixtures/` and the worker-interruption script's log.
 
 ![How Spinto reads a run.](images/visualizations/reader.svg)
 
@@ -195,13 +199,25 @@ SPINTO_WRITE_FIGURES=1 npx vitest run resources/js/components/visualization/figu
 
 Use an existing field if one fits. A new field needs a pure layout, validation with an issue code, a draw limit, a legend of the evidence classes it uses, and a screen-reader list in reading order.
 
+<a name="what-the-observer-recorded"></a>
+## What the observer recorded
+
+Three views read the `Observation` and `WorkerSighting` records Spinto keeps, so they show what the runtime overwrites: every try of a step, the job attempt that ran it, and the workers.
+
+![A worker killed mid-step: each job attempt, its advance and its step tries.](images/visualizations/attempts.svg)
+
+`attemptNetwork(tree)` in `projections/observed.ts` reads an `AttemptTree`. The attempt whose worker was killed has no observed outcome, so it is drawn as unknown. The job attempt that ran the step again reports its try as attempt 1, because the cut-short try was never counted. Marks are named by their place in the tree, not by entry and attempt number, so the two tries stay apart.
+
+![Every try of the same run, in time.](images/visualizations/tries.svg)
+
+`tryTimeline(tree)` draws a bar for each try with an observed start and end. The cut-short try has no observed end, so it gets a marker where it started instead of a bar.
+
+`workerTimeline(workers)` draws each worker from its start to its last check-in. A worker still checking in has its next check-in drawn as scheduled. One that missed it is marked not seen at the moment it was due. Job attempts aren't placed on workers, because the observations don't say which worker ran them.
+
 <a name="views-that-wait-for-records"></a>
 ## Views that wait for records
 
-Two views are listed as deferred, each with the record it waits for:
-
-- `attempts.layers`: job attempts, the advances inside them and the step tries inside those. It needs `Observation` records in the `spinto.v1` contract.
-- `workers.lanes`: workers over time. It needs `WorkerSighting` records.
+A view that needs a record Spinto doesn't keep goes in the registry with `status: 'deferred'` and the record it waits for in `waitsFor`. None is deferred today.
 
 Spinto doesn't draw declared workflow definitions, artifact lineage, or people and approvals outside the runtime, because it doesn't read them.
 

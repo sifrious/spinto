@@ -12,9 +12,11 @@ import completed from '../../../../tests/fixtures/run-detail.completed.json';
 import failed from '../../../../tests/fixtures/run-detail.failed.json';
 import retrying from '../../../../tests/fixtures/run-detail.retrying.json';
 import waiting from '../../../../tests/fixtures/run-detail.waiting.json';
+import workerSightings from '../../../../tests/fixtures/observations.workers.json';
 import page from '../../../../tests/fixtures/runs.page.json';
+import type { Workers } from '../../contracts/observations';
 import type { RunDetail, RunSummary } from '../../contracts/spinto';
-import { mcp, reader, recovery, statusIllustration } from '../../components/visualization/figures';
+import { attempts, mcp, reader, recovery, statusIllustration, tries } from '../../components/visualization/figures';
 import {
     checkMatrix,
     ClusterField,
@@ -29,6 +31,7 @@ import {
     statusClusters,
     TimelineField,
     usePlayhead,
+    workerTimeline,
     workflowShape,
 } from '../../components/visualization';
 import { usePrefersReducedMotion } from '../../hooks/useBrowser';
@@ -101,7 +104,16 @@ function Gallery() {
             <Section eyebrow="07 · checks.matrix">
                 <MatrixField input={checkMatrix([checksInterrupted as unknown as RunDetail, done, broken])} title="Behaviors across runs" description="A run with no result for a behavior shows as not evaluated." />
             </Section>
-            <Section eyebrow="08 · Illustrations">
+            <Section eyebrow="08 · run.attempts">
+                <Selectable render={(selected, onSelect) => <NetworkField input={attempts.input} title={attempts.title} description={attempts.description} selected={selected} onSelect={onSelect} />} />
+            </Section>
+            <Section eyebrow="09 · run.tries">
+                <TimelineField input={tries.input} title={tries.title} description={tries.description} />
+            </Section>
+            <Section eyebrow="10 · workers.timeline">
+                <TimelineField input={workerTimeline(workerSightings as unknown as Workers)} title="Workers" description="Each worker from when it started to its last check-in. The killed worker missed its next one." />
+            </Section>
+            <Section eyebrow="11 · Illustrations">
                 <div className="stack">
                     <ReaderIllustration reducedMotion={reducedMotion} />
                     <LayerField input={mcp.input} title={mcp.title} description={mcp.description} />

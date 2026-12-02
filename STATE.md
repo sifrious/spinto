@@ -106,6 +106,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | run comparison | two runs' entries matched by id: in both and alike, in both and different (status or tries), or in one only | R93 |
 | run groups | runs by status, or failed runs by workflow, failing entry and redacted first error line; the newest past the draw limit | R94 |
 | behavior matrix | each run's results for its workflow's declared behaviors; a missing result is not evaluated | R95 |
+| try timeline | each step try from an Observation with its start and end; a try with no observed end is a point at its start | R18, R19 |
 
 ## Constraints
 - C1: Spinto never writes to any external state source.

@@ -21,6 +21,7 @@ export * from './fields/layerLayout';
 export * from './fields/networkLayout';
 export * from './fields/timelineLayout';
 export * from './projections/checkMatrix';
+export * from './projections/observed';
 export * from './projections/replay';
 export * from './projections/runClusters';
 export * from './projections/runDiff';
