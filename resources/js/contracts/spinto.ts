@@ -124,7 +124,7 @@ export interface Entry {
     provenance: Provenance;
 }
 
-export type WaitState = 'waiting' | 'resumed' | 'timedOut' | 'claimed' | 'unknown';
+export type WaitState = 'waiting' | 'resumed' | 'timedOut' | 'claimed' | 'abandoned' | 'unknown';
 
 export interface WaitCondition {
     token: string;

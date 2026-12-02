@@ -370,6 +370,9 @@ pub enum WaitState {
     /// The wait ended, and the store no longer records whether a resume or its timeout ended it:
     /// the run's data was purged when it finished.
     Unknown,
+    /// The run ended (completed, failed or cancelled) while it waited: nothing resumed the wait,
+    /// and its timeout no longer applies.
+    Abandoned,
 }
 
 /// A point on the run's timeline. Ordered by `at`, then by the order the runtime recorded entries.
