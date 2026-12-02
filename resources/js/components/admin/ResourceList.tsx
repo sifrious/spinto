@@ -6,7 +6,7 @@ import { ConnectionStatus, EmptyState, PageHeader } from '../ui';
 import { BoundsNotice } from './BoundsNotice';
 import { CursorPagination, readTrail } from './CursorPagination';
 import { describeEmpty } from './emptyState';
-import { applyFilters, withQuery } from './query';
+import { applyFilters, newestPage, withQuery } from './query';
 import { ReadErrorCallout } from './ReadErrorCallout';
 import { ResourceFilters } from './ResourceFilters';
 import { ResourceTable } from './ResourceTable';
@@ -80,7 +80,7 @@ export function ListEmpty({ table, noun, paged, url }: { table: ListPageProps['t
     const empty = describeEmpty(table, { noun, paged });
 
     const action = empty.exhausted ? (
-        <Button size="sm" variant="outline" href={withQuery(url, { cursor: null, trail: null })}>
+        <Button size="sm" variant="outline" href={withQuery(url, newestPage)}>
             Back to the newest
         </Button>
     ) : empty.filtered ? (
