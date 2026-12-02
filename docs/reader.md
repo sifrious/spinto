@@ -4,7 +4,7 @@ title: "The Reader"
 nav_title: "The reader"
 permalink: /docs/reader/
 source: docs/architecture/reader.md
-source_commit: 0f15620e3f28b9fdc0baf4318ec8e6dc3279ea05
+source_commit: 548821a96f099205731d26581b6706979b2d5ec1
 ---
 {% raw %}
 
@@ -152,12 +152,16 @@ The timeline has one event per stored time, and each event's `field` names the c
 
 Events are ordered by time, then by journal order. A time still in the future, such as a pending retry or a wait's timeout, is a `scheduled` event and is never shown as having happened.
 
+An event a later record changed carries `earlier`: the `kind`, `label` and `detail` it had `until` that record arrived. An abandoned entry's event read as pending, with its timeout or wake time, until the run ended, and an interrupted try was a started try until an observation showed its job attempt had ended. Only the run page's replay reads `earlier`, for frames before `until`; the live view shows the event itself.
+
 <a name="waits"></a>
 ### Waits
 
 There is one `WaitCondition` per wait or inbox entry, and one per token the run owns in `workflow_waits` without having reached its wait (`claimed`). A delivered value the run hasn't read yet is `resumed`, with `resumedAt` from `workflow_resumes.created_at`. The store deletes resumes when a run ends, so a finished run's `resumedAt` is `unavailable`, and the entry's `finished_at` is when the run read the value.
 
 A completed wait without an output timed out. A purged run lost its outputs, so then only the times can tell: a wait that ended before its timeout was resumed, and otherwise the state is `unknown`.
+
+A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume. Every entry the store still has as `pending` is `abandoned` too, in the journal, the graph and the current entry: it has no finish time and no `wakeAt`, its duration runs to the run's end, and the timeline schedules nothing for it. The stored wake or timeout time it held moves to `lapsedWakeAt`, which nothing shows as upcoming; a replay of the run before its end shows it as the entry's `wakeAt`.
 
 <a name="the-execution-graph"></a>
 ### The Execution Graph
@@ -176,7 +180,7 @@ Every payload, error and attribute value passes through `PayloadPolicy` (`src/wo
 
 - `SPINTO_PAYLOADS=hidden` makes every payload `redacted`. Any value other than `redacted` hides payloads, so a typo never shows more.
 - A JSON key matching the denylist has its value replaced with `"[redacted]"`. A key is secret when it contains one of `password`, `passwd`, `secret`, `token`, `api_key`, `apikey`, `authorization`, `authkey`, `cookie`, `credential`, `private`, `creditcard`, `cardnumber`, `sessionid` or `sessid` (case-insensitive), when one of its words is `auth`, `oauth`, `session`, `card`, `cvv`, `cvc`, `iban` or `ssn`, when its last word is `key`, or when it contains a `SPINTO_REDACT_KEYS` substring. Words split at anything that isn't a letter and at camel-case boundaries, so `cardNumber`, `userSSN` and `cvc2` are secret while `author`, `discard` and `classname` are not. The long fragments still over-match on purpose: `tokenizer` is redacted.
-- String values anywhere are checked for credentials: `Bearer` tokens, `Basic` credentials, passwords in URLs, `password=...` pairs, provider-prefixed keys (`sk_live_`, `sk_test_`, `tok_`, `whsec_`, `ghp_`, `AKIA`, and others), JWTs, and long hex or mixed-case base64 strings. Email addresses and UUIDs are kept.
+- String values anywhere are checked for credentials: `Bearer` tokens, `Basic` credentials, passwords in URLs, `name=value` pairs whose name a JSON key would be secret by, provider-prefixed keys (`sk_live_`, `sk_test_`, `tok_`, `whsec_`, `ghp_`, `AKIA`, and others), JWTs, and long hex or mixed-case base64 strings. Email addresses and UUIDs are kept.
 - `redactedPaths` lists the JSON pointer of each replaced value, in document order.
 - Redacted JSON longer than `SPINTO_PAYLOAD_LIMIT` bytes is cut to a string and `truncated` is `true`. `bytes` is the stored size.
 - Error messages get the same value checks. `firstLine` is the first non-empty line, at most 300 characters.

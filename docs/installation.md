@@ -4,7 +4,7 @@ title: "Installation"
 nav_title: "Installation"
 permalink: /docs/installation/
 source: docs/installation.md
-source_commit: 0f15620e3f28b9fdc0baf4318ec8e6dc3279ea05
+source_commit: 548821a96f099205731d26581b6706979b2d5ec1
 ---
 {% raw %}
 
@@ -51,6 +51,12 @@ Application::configure()
     })
 ```
 
+Then run your application's migrations. Spinto registers two tables of its own, for the job attempts and worker check-ins it records (see [Observations](../observations/)):
+
+```shell
+cargo run -- migrate
+```
+
 Spinto's pages are now at `/spinto`, for the people `SpintoAccess` lets in.
 
 <a name="letting-people-in"></a>
@@ -94,6 +100,8 @@ Spinto reads its settings from the environment:
 | `SPINTO_POLL_SECONDS` | `5` | How often open pages re-read the store |
 | `SPINTO_MCP_TOKEN` | none | Turns on the HTTP [MCP endpoint](../mcp/) for agents holding this token |
 | `SPINTO_CLOUD_URL` | none | Your environment's page in Laravel Cloud, for [links to Cloud](../deployment/#cloud-url) |
+| `SPINTO_TRACE_URL` | none | Your trace viewer's page for one trace, with `{trace_id}` where the ID goes, for [trace links](../observations/#traces) |
+| `SPINTO_RETENTION_DAYS` | `7` | How many days of job attempts and worker check-ins Spinto keeps |
 
 Spinto refuses to boot with a setting it can't follow, such as an unknown payload policy, a path without a leading `/`, or a Cloud URL that isn't `https`, and says which one. It warns when the MCP token is short enough to guess.
 
@@ -107,6 +115,7 @@ npm ci && npm run build
 cargo build
 cd examples/onboarding
 cp .env.example .env                      # then set DATABASE_URL
+../../target/debug/onboarding key:generate # sets APP_KEY, which sessions need
 ../../target/debug/onboarding migrate
 ../../target/debug/onboarding db:seed      # prints the demo operator's password
 ../../target/debug/onboarding queue:work &
@@ -116,7 +125,15 @@ cp .env.example .env                      # then set DATABASE_URL
 
 Open `http://127.0.0.1:8000/spinto` and sign in as `ops@spinto.test` with the password `db:seed` printed.
 
-To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
+The run stops at once to wait for an approval. Approve customer 1, the customer `demo:start` printed, from another terminal in `examples/onboarding`:
+
+```shell
+../../target/debug/onboarding demo:approve 1
+```
+
+The run then fails to provision twice, retries, builds the welcome pack for 20 seconds, sleeps through a 10-second cooling-off period and completes. `demo:approve 1 --reject` rejects the customer instead.
+
+To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It takes everything but `DATABASE_URL` from the example's `.env` above, `APP_KEY` included. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
 
 ```shell
 DATABASE_URL=postgres://127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo

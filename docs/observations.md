@@ -4,7 +4,7 @@ title: "Observations"
 nav_title: "Observations"
 permalink: /docs/observations/
 source: docs/observations.md
-source_commit: 0f15620e3f28b9fdc0baf4318ec8e6dc3279ea05
+source_commit: 548821a96f099205731d26581b6706979b2d5ec1
 ---
 {% raw %}
 
@@ -104,8 +104,8 @@ Throughput windows start no earlier than retention does, and say so in their `ag
 
 The reader merges what Spinto observed into every run it returns, to the pages and to MCP alike:
 
-- **Tries.** A step's earlier tries take their times and redacted errors from `step-try`. A try backed by an observation has `source: observation`; the last try keeps the store's outcome and error. A counted try Spinto never saw stays unrecorded and says why.
-- **Tries a worker cut short.** A `step-started` with no `step-try` in the same job attempt is `interrupted` once that job attempt ended (the queue settled it, the same job ran again, or something else advanced the run) or once the run's lease lapsed. It goes before the counted try that repeated it, with the same number, because the runtime doesn't count it. Before then it is running, and an unfinished run's frontier names the step.
+- **Tries.** A step's earlier tries take their times and redacted errors from `step-try`. A try backed by an observation has `source: observation` and `startedAt`, the time of its `step-started`, which the store doesn't keep; the last try keeps the store's outcome and error. A counted try Spinto never saw stays unrecorded and says why.
+- **Tries a worker cut short.** A `step-started` with no `step-try` in the same job attempt is `interrupted` once that job attempt ended (the queue settled it, the same job ran again, or something else advanced the run) or once the run's lease lapsed. It goes before the counted try that repeated it, with the same number, because the runtime doesn't count it. Before then it is running, and an unfinished run's frontier names the step. Its timeline event keeps when that job attempt was first seen to have ended, as `earlier.until`, so a replay shows the try as started, not cut short, until then.
 - **Timeline.** Observed tries, advances and earlier run endings join the timeline with `source: observation`. A step with counted tries Spinto never saw gets a `gap` event instead of tries joined across the hole.
 - **Rerun entries.** `workflow:retry` deletes a failed entry, and its rerun counts from 1 again. Tries up to the one that failed for good before the new entry began belong to the deleted entry, so they stay in the timeline and out of the new entry's tries.
 - **Evidence.** An `observations` check passes with what was merged, is `notRun` when Spinto observed nothing of the run, and is `blocked` when the table can't be read.
@@ -124,6 +124,8 @@ Activity also uses the clock and the waits table: a waiting run whose wake time 
 | `job(job)` | `JobHistory` | One job's attempts in order, including numbers Spinto never saw, its final error, and its run links. |
 | `workers()` | `Workers` | Every worker's check-in and whether it is still seen. |
 | `attempt_tree(run_id)` | `AttemptTree` | A run's job attempts, the advance in each, and the step tries in each advance. |
+
+Job names, workers' hosts and queues, and error lines go through the payload policy's value patterns before they're shown, so a credential in one reads `[redacted]`. A `name` filter that the patterns would change matches nothing, so it can't confirm a guess.
 
 The MCP server offers the same records through `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`. `inspect_workflow_run` and `inspect_workflow_step` include observed tries because the reader merges them.
 
