@@ -148,6 +148,13 @@ describe('the traces page', () => {
         expect(rows[0]!.textContent).toContain('tracing isn’t configured');
     });
 
+    it('says when the jobs to filter by aren’t all of them', () => {
+        const names = { ...coarse, id: 'jobNames', label: 'Jobs by name' };
+        renderPage('Traces/Index', TracesIndex, { table: attemptsTable(), pollSeconds: 0, tracing: off, filterBounds: [names], rows: { state: 'ok', value: observed.attempts() } }, '/spinto/traces');
+
+        expect(document.querySelector('[data-bound="jobNames"]')).toBeTruthy();
+    });
+
     it('says why there is no next page through a coarser connection, and which setting to change', () => {
         renderPage('Traces/Index', TracesIndex, { table: attemptsTable(), pollSeconds: 0, tracing: off, rows: { state: 'ok', value: { ...observed.attempts(), nextCursor: null, bounds: [coarse] } } }, '/spinto/traces');
 

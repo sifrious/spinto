@@ -144,7 +144,11 @@ impl Reader {
             None => None,
         };
         let after = given(filters.cursor.as_ref())
-            .map(|cursor| cursor::decode::<AttemptKey>(&cursor))
+            .map(|cursor| {
+                cursor::decode::<AttemptKey>(&cursor, |(at, job, _)| {
+                    *at >= Timestamp::UNIX_EPOCH && !job.contains('\0')
+                })
+            })
             .transpose()?;
         if after.as_ref().is_some_and(|(at, _, _)| !carries(*at)) {
             return Err(ReaderError::InvalidFilter(COARSE.into()).into_error());
@@ -226,14 +230,16 @@ impl Reader {
             asked.unwrap_or(retained)
         };
 
-        let mut counts = store::attempt_counts(Some(since))
+        let (mut counts, names_cut) = store::attempt_counts(Some(since))
             .await
             .map_err(unreadable)?;
         let durations = store::attempt_durations(Some(since), DURATION_SAMPLE + 1)
             .await
             .map_err(unreadable)?;
-        let groups_cut = counts.len() as u64 > MAX_GROUPS;
-        counts.truncate(MAX_GROUPS as usize);
+        if names_cut {
+            // Names the value patterns change can show alike, and the others may not be among these.
+            counts.retain(|(name, _, _)| redact_text(name) == *name);
+        }
 
         let mut throughput = derive::throughput(
             range,
@@ -248,7 +254,7 @@ impl Reader {
             throughput.bounds.push(sampled_durations("job attempts"));
         }
         // The numbers over every job stay exact: they're counted apart from the jobs.
-        if groups_cut {
+        if names_cut {
             let totals = store::outcome_counts(Some(since))
                 .await
                 .map_err(unreadable)?;
@@ -260,11 +266,11 @@ impl Reader {
             throughput.per_minute = derive::rate(throughput.attempts, since, now).1;
             throughput.bounds.push(ReadBound::cut(
                 "jobNames",
-                "Jobs by name and outcome",
+                "Jobs by name",
                 MAX_GROUPS,
-                MAX_GROUPS,
+                throughput.jobs.len() as u64,
                 Known::unknown("Spinto didn't count them"),
-                format!("The jobs with the {MAX_GROUPS} largest counts are listed. The totals above them count every attempt."),
+                format!("The {MAX_GROUPS} jobs with the most attempts are listed, each with all of its attempts. A job whose name the payload policy changes isn't. The totals count every job's."),
             ));
         }
 
@@ -391,6 +397,9 @@ pub(crate) async fn observe(detail: &mut RunDetail, names: &mut Names) -> Eviden
                 "Run `migrate` if the table is missing. Earlier tries' errors and times, and tries a stopped worker cut short, aren't shown.",
                 Source::Observation,
             ));
+            detail.facts.observation.detail = format!(
+                "Spinto couldn't read `{OBSERVATIONS}`, so it can't tell what it observed of the run."
+            );
 
             EvidenceCheck {
                 id: "observations".into(),

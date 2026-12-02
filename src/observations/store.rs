@@ -199,21 +199,35 @@ pub async fn around(attempts: &[ObservationRow]) -> laravel::Result<Newest> {
     Ok(found)
 }
 
-/// Job attempts since `since`, counted by job name and outcome: at most one group more than
-/// [`MAX_GROUPS`], the largest first.
+/// Job attempts since `since`, counted by job name and outcome, and whether there are more names than
+/// the [`MAX_GROUPS`] with the most attempts, which these are. Each name has every outcome it had.
 pub async fn attempt_counts(
     since: Option<Timestamp>,
-) -> laravel::Result<Vec<(String, String, i64)>> {
-    observations()
-        .filter(col("kind").eq(JOB_ATTEMPT))
-        .when_some(since, |q, since| q.filter(col("at").ge(since)))
-        .select(("name", "outcome", col("*").count().alias("attempts")))
-        .group_by(["name", "outcome"])
+) -> laravel::Result<(Vec<(String, String, i64)>, bool)> {
+    let attempts = || {
+        observations()
+            .filter(col("kind").eq(JOB_ATTEMPT))
+            .when_some(since, |q, since| q.filter(col("at").ge(since)))
+    };
+    let mut names: Vec<(String, i64)> = attempts()
+        .select(("name", col("*").count().alias("attempts")))
+        .group_by(["name"])
         .order_by(col("attempts").desc())
         .order_by("name")
         .limit(MAX_GROUPS + 1)
         .get()
-        .await
+        .await?;
+    let more = names.len() as u64 > MAX_GROUPS;
+    names.truncate(MAX_GROUPS as usize);
+    let names: Vec<String> = names.into_iter().map(|(name, _)| name).collect();
+    let counts = attempts()
+        .filter(col("name").is_in(names))
+        .select(("name", "outcome", col("*").count().alias("attempts")))
+        .group_by(["name", "outcome"])
+        .get()
+        .await?;
+
+    Ok((counts, more))
 }
 
 /// Job attempts since `since`, counted by outcome alone.

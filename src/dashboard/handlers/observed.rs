@@ -11,6 +11,7 @@ use super::list::{self, Outcome, column};
 use crate::config::SpintoConfig;
 use crate::contracts::Known;
 use crate::contracts::admin::{ColumnKind, EmptyState, Filter, FilterKind, FilterOption, Table};
+use crate::contracts::evidence::ReadBound;
 use crate::observations::JobFilters;
 use crate::queues::{Queues, derive};
 use crate::workflows::Reader;
@@ -142,6 +143,12 @@ pub async fn traces(Query(query): Query<AttemptsQuery>) -> Page {
     {
         names.push(option(name, name, None));
     }
+    let filter_bounds: Vec<ReadBound> = counts
+        .iter()
+        .flat_map(|counts| &counts.bounds)
+        .filter(|bound| bound.id == "jobNames")
+        .cloned()
+        .collect();
     let outcomes = OUTCOMES
         .iter()
         .map(|outcome| {
@@ -209,6 +216,7 @@ pub async fn traces(Query(query): Query<AttemptsQuery>) -> Page {
             table => table,
             "pollSeconds" => settings.poll_seconds,
             tracing => tracing(),
+            "filterBounds" => filter_bounds,
             rows => rows,
         },
     )

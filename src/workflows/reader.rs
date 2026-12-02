@@ -824,7 +824,9 @@ impl Reader {
         per_page: Option<u32>,
     ) -> laravel::Result<Option<Paginated<Entry>>> {
         let per_page = per_page.unwrap_or(DEFAULT_PER_PAGE).clamp(1, MAX_PER_PAGE);
-        let before = cursor.map(crate::cursor::decode::<i64>).transpose()?;
+        let before = cursor
+            .map(|cursor| crate::cursor::decode::<i64>(cursor, |_| true))
+            .transpose()?;
         let mut runs = store
             .run_rows(store.runs().filter(col("id").eq(id)))
             .await?;

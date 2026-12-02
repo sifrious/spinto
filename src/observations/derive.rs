@@ -1335,7 +1335,9 @@ pub fn observe(
     if unread {
         fact.completeness = Completeness::Partial;
     }
-    fact.detail = if seen {
+    fact.detail = if seen && unread {
+        "Spinto has more observations of the run than it reads, so the oldest are missing here. Its observers don't record yet what they covered, so others may be missing too.".into()
+    } else if seen {
         "Spinto observed parts of the run. Its observers don't record yet what they covered, so it can't tell whether something is missing.".into()
     } else {
         text.clone()
