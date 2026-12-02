@@ -1,0 +1,24 @@
+import { ReadErrorCallout, type Outcome } from '../components/admin';
+import { capabilityGroups } from '../components/environment/capabilities';
+import { CapabilityList } from '../components/environment/CapabilityList';
+import { PageHeader } from '../components/ui';
+import type { Capabilities } from '../contracts/spinto';
+
+/** The props `src/dashboard/handlers/environment.rs` renders. */
+export type EnvironmentPageProps = {
+    capabilities: Outcome<Capabilities>;
+};
+
+/** What this deployment lets Spinto read, and why it can't read the rest. */
+export default function Environment({ capabilities }: EnvironmentPageProps) {
+    return (
+        <>
+            <PageHeader
+                title="Environment"
+                description="What this deployment lets Spinto read, and why it can’t read the rest. Spinto works it out from the application’s configuration and the store’s tables each time this page opens."
+            />
+
+            {capabilities.state === 'error' ? <ReadErrorCallout error={capabilities.error} /> : <CapabilityList groups={capabilityGroups(capabilities.value)} />}
+        </>
+    );
+}

@@ -2,7 +2,7 @@ import { Header, Main, Navlist, Radio, Sidebar, Tooltip, useAppearance, type App
 import { Bars2Icon, ComputerDesktopIcon, LockClosedIcon, MoonIcon, SunIcon } from '@fluxui-dev/react/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import type { Panel, SharedProps } from '../contracts/spinto';
+import type { NavigationItem, Panel, SharedProps } from '../contracts/spinto';
 import { toneColor } from '../components/ui';
 import { navigationIcon } from './navigationIcons';
 
@@ -36,26 +36,28 @@ export default function AppShell({ children }: { children: ReactNode }) {
                     <Sidebar.Collapse className="lg:hidden" tooltip="Close menu" />
                 </Sidebar.Header>
 
-                <Sidebar.Nav aria-label="Spinto">
-                    {panel.navigation.map((item) => (
-                        <Sidebar.Item
-                            key={item.key}
-                            href={item.href}
-                            icon={navigationIcon(item.icon)}
-                            // The overview's href is the panel's root, which would otherwise match every page under it.
-                            current={item.href === panel.path ? samePath(url, panel.path) : undefined}
-                            badge={
-                                item.badge ? (
-                                    <Navlist.Badge color={toneColor[item.badge.tone]}>
-                                        {item.badge.count}
-                                        <span className="sr-only"> {item.badge.tone === 'danger' ? 'need attention' : ''}</span>
-                                    </Navlist.Badge>
-                                ) : undefined
-                            }
-                        >
-                            {item.label}
-                        </Sidebar.Item>
-                    ))}
+                <Sidebar.Nav aria-label="Spinto" className="gap-4">
+                    {navigationSections(panel.navigation).map((section, index) =>
+                        section.group ? (
+                            <Sidebar.Group
+                                key={section.group}
+                                // Flux's heading is lighter than AA allows on the sidebar's background.
+                                heading={<span className="text-zinc-500 dark:text-zinc-400">{section.group}</span>}
+                                role="group"
+                                aria-label={section.group}
+                            >
+                                {section.items.map((item) => (
+                                    <NavigationLink key={item.key} item={item} panel={panel} url={url} />
+                                ))}
+                            </Sidebar.Group>
+                        ) : (
+                            <Sidebar.Group key={`items-${index}`}>
+                                {section.items.map((item) => (
+                                    <NavigationLink key={item.key} item={item} panel={panel} url={url} />
+                                ))}
+                            </Sidebar.Group>
+                        ),
+                    )}
                 </Sidebar.Nav>
 
                 <Sidebar.Spacer />
@@ -85,6 +87,46 @@ export default function AppShell({ children }: { children: ReactNode }) {
             </Main>
         </div>
     );
+}
+
+/** One page in the sidebar, with its icon and, when it has one, the count that needs attention. */
+function NavigationLink({ item, panel, url }: { item: NavigationItem; panel: Panel; url: string }) {
+    return (
+        <Sidebar.Item
+            href={item.href}
+            icon={navigationIcon(item.icon)}
+            // The overview's href is the panel's root, which would otherwise match every page under it.
+            current={item.href === panel.path ? samePath(url, panel.path) : undefined}
+            badge={
+                item.badge ? (
+                    <Navlist.Badge color={toneColor[item.badge.tone]}>
+                        {item.badge.count}
+                        <span className="sr-only"> {item.badge.tone === 'danger' ? 'need attention' : ''}</span>
+                    </Navlist.Badge>
+                ) : undefined
+            }
+        >
+            {item.label}
+        </Sidebar.Item>
+    );
+}
+
+/**
+ * The navigation as the sidebar lists it: runs of adjacent items that share a group, in the server's order. An item
+ * without a group is listed on its own, between the groups around it, as Filament lists ungrouped items.
+ */
+export function navigationSections(items: NavigationItem[]): Array<{ group: string | null; items: NavigationItem[] }> {
+    const sections: Array<{ group: string | null; items: NavigationItem[] }> = [];
+
+    for (const item of items) {
+        const group = item.group ?? null;
+        const last = sections.at(-1);
+
+        if (last && last.group === group) last.items.push(item);
+        else sections.push({ group, items: [item] });
+    }
+
+    return sections;
 }
 
 function Brand({ panel }: { panel: Panel }) {
