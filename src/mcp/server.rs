@@ -295,6 +295,7 @@ pub enum Include {
 pub struct OverviewParams {
     /// The range counts cover: `1h`, `24h`, `7d`, `30d` or `all`. Defaults to `24h`.
     #[serde(default)]
+    #[schemars(with = "Range", transform = optional)]
     pub range: Option<Range>,
 }
 
@@ -304,24 +305,31 @@ pub struct OverviewParams {
 pub struct ListRunsParams {
     /// Only runs with this status, as the runtime saved it.
     #[serde(default)]
+    #[schemars(with = "Status", transform = optional)]
     pub status: Option<Status>,
     /// Only runs of this workflow, by its registered name, such as `customers.onboard`.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub workflow: Option<String>,
     /// Only runs with this attribute, written `name=value`, such as `customer=42`.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub attribute: Option<String>,
     /// A run ID prefix, or text matched against attribute values.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub search: Option<String>,
     /// Only runs created in this range: `1h`, `24h`, `7d`, `30d` or `all`. Defaults to `all`.
     #[serde(default)]
+    #[schemars(with = "Range", transform = optional)]
     pub range: Option<Range>,
     /// The `nextCursor` of the previous page.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub cursor: Option<String>,
     /// Runs per page, from 1 to 100. Defaults to 20.
     #[serde(default)]
+    #[schemars(with = "u32", range(min = 1, max = 100), transform = optional)]
     pub limit: Option<u32>,
 }
 
@@ -331,21 +339,27 @@ pub struct ListRunsParams {
 pub struct FilteredListParams {
     /// Only runs of this workflow, by its registered name, such as `customers.onboard`.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub workflow: Option<String>,
     /// Only runs with this attribute, written `name=value`, such as `customer=42`.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub attribute: Option<String>,
     /// A run ID prefix, or text matched against attribute values.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub search: Option<String>,
     /// Only runs created in this range: `1h`, `24h`, `7d`, `30d` or `all`. Defaults to `all`.
     #[serde(default)]
+    #[schemars(with = "Range", transform = optional)]
     pub range: Option<Range>,
     /// The `nextCursor` of the previous page.
     #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
     pub cursor: Option<String>,
     /// Runs per page, from 1 to 100. Defaults to 20.
     #[serde(default)]
+    #[schemars(with = "u32", range(min = 1, max = 100), transform = optional)]
     pub limit: Option<u32>,
 }
 
@@ -357,6 +371,7 @@ pub struct GetRunParams {
     pub run_id: String,
     /// What to add besides the summary, error, waits and evidence. Defaults to `["entries"]`.
     #[serde(default)]
+    #[schemars(with = "Vec<Include>", transform = optional)]
     pub include: Option<Vec<Include>>,
 }
 
@@ -374,11 +389,18 @@ pub struct GetEntryParams {
 #[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct SearchParams {
-    /// The text to look for, at least 2 characters.
+    /// The text to look for, 2 to 200 characters.
+    #[schemars(length(min = 2, max = 200))]
     pub query: String,
     /// The most matches to return, from 1 to 50. Defaults to 20.
     #[serde(default)]
+    #[schemars(with = "u32", range(min = 1, max = 50), transform = optional)]
     pub limit: Option<u32>,
+}
+
+/// An optional parameter is simply absent: no `null` type, and no `null` default.
+fn optional(schema: &mut rmcp::schemars::Schema) {
+    schema.remove("default");
 }
 
 const DEFAULT_PAGE: u32 = 20;
