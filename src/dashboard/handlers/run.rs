@@ -55,6 +55,7 @@ pub async fn show(
             return Ok(unreadable(&id, reason, error.status(), poll_ms));
         }
     };
+    let detail = crate::checks::checked(detail).await?;
 
     let requested = query.entry.as_deref().and_then(entry_id);
     let selected = requested.filter(|entry| has_node(&detail, entry));

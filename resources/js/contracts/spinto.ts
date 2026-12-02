@@ -183,6 +183,7 @@ export interface EvidenceCheck {
     detail: string;
     source: Source;
 }
+export * from './checks';
 
 export interface RunDetail {
     run: RunSummary;

@@ -10,6 +10,7 @@
 //!
 //! Spinto reads the workflow store's tables and never writes to them.
 
+pub mod checks;
 pub mod config;
 pub mod contracts;
 mod dashboard;

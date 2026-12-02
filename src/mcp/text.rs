@@ -10,8 +10,8 @@ use serde::Serialize;
 use super::search::SearchOutcome;
 use super::tools::Include;
 use crate::contracts::{
-    Capabilities, Entry, ErrorRecord, Known, Overview, Paginated, Payload, RunDetail, RunSummary,
-    WorkflowDefinition,
+    Capabilities, CheckOutcome, Entry, ErrorRecord, Known, Overview, Paginated, Payload, RunDetail,
+    RunSummary, WorkflowDefinition,
 };
 
 pub fn capabilities(capabilities: &Capabilities) -> String {
@@ -257,6 +257,21 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
 
     if !checks.is_empty() {
         let _ = writeln!(text, "Evidence: {}.", checks.join(", "));
+    }
+
+    // A check that didn't pass says why, so an agent reading only the text can act on it.
+    for check in detail
+        .evidence
+        .iter()
+        .filter(|check| check.outcome != CheckOutcome::Pass)
+    {
+        let _ = writeln!(
+            text,
+            "- {} ({}): {}",
+            check.label,
+            word(&check.outcome),
+            check.detail
+        );
     }
 
     if include.contains(&Include::Payloads) {

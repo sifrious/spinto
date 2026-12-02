@@ -34,17 +34,29 @@ pub trait Authorize: Send + Sync + 'static {
 /// Spinto's service provider. Without [`authorize`](Self::authorize), every request is refused.
 pub struct Spinto {
     gate: Option<Arc<dyn dashboard::Gate>>,
+    behaviors: Vec<crate::checks::Behavior>,
 }
 
 impl Spinto {
     #[must_use]
     pub fn new() -> Self {
-        Self { gate: None }
+        Self {
+            gate: None,
+            behaviors: Vec::new(),
+        }
     }
 
     #[must_use]
     pub fn authorize(mut self, gate: impl Authorize) -> Self {
         self.gate = Some(Arc::new(dashboard::AuthorizeGate(gate)));
+        self
+    }
+
+    /// Declares expected behaviors. Each run of a behavior's workflow shows the behavior's result
+    /// beside the run's own status, which the result never changes. See [`crate::checks`].
+    #[must_use]
+    pub fn expect(mut self, behaviors: impl IntoIterator<Item = crate::checks::Behavior>) -> Self {
+        self.behaviors.extend(behaviors);
         self
     }
 }
@@ -68,6 +80,7 @@ impl ServiceProvider for Spinto {
         }
 
         dashboard::register(app, &settings, self.gate.clone());
+        crate::checks::register(app, &self.behaviors);
         crate::mcp::register(app, &settings);
         app.discover(env!("CARGO_CRATE_NAME"));
     }

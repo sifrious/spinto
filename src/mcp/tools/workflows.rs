@@ -416,6 +416,7 @@ impl SpintoMcp {
             let Some(detail) = Reader::new().run(&id).await? else {
                 return not_found(&id);
             };
+            let detail = crate::checks::checked(detail).await?;
             let text = text::run(&detail, &include);
             let provenance = detail.run.provenance.clone();
 

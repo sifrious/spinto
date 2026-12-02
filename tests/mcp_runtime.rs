@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use laravel::Application;
 use mcp_support::{Stdio, example, example_dir, structured, text};
 use serde_json::{Value, json};
+use spinto::contracts::checks::EXPECTATION_PREFIX;
 use spinto::workflows::Reader;
 
 /// The demo puts these in a run's input and in a step's output. No tool may ever show them.
@@ -106,6 +107,19 @@ fn waiting_for_approval(run: &str) -> bool {
             .iter()
             .any(|step| step["kind"] == "wait" && step["status"] == "pending")
     })
+}
+
+/// Removes the host's expected-behavior checks, which the tools add beside the reader's own
+/// evidence, and returns how many there were. The rest must be the reader's record unchanged.
+fn without_expectations(run: &mut Value) -> usize {
+    let evidence = run["evidence"].as_array_mut().expect("evidence");
+    let before = evidence.len();
+    evidence.retain(|check| {
+        !check["id"]
+            .as_str()
+            .is_some_and(|id| id.starts_with(EXPECTATION_PREFIX))
+    });
+    before - evidence.len()
 }
 
 /// Removes what differs between two reads of the same records: when each was read, and the
@@ -299,6 +313,10 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     let mut got = structured(&result)["result"].clone();
     assert_eq!(got["omitted"], json!([]));
     got.as_object_mut().expect("a run").remove("omitted");
+    assert!(
+        without_expectations(&mut got) > 0,
+        "the example's expected behaviors were evaluated"
+    );
     assert_eq!(
         normalized(got),
         normalized(serde_json::to_value(&expected_approved).expect("serializes")),
@@ -478,6 +496,10 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     let reply: Value = serde_json::from_str(&body).expect("JSON");
     let mut got = reply["result"]["structuredContent"]["result"].clone();
     got.as_object_mut().expect("a run").remove("omitted");
+    assert!(
+        without_expectations(&mut got) > 0,
+        "the example's expected behaviors were evaluated"
+    );
     assert_eq!(
         normalized(got),
         normalized(serde_json::to_value(&expected_approved).expect("serializes")),
