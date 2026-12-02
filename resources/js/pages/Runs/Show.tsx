@@ -13,7 +13,7 @@ import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ImageMenu } from '../../components/visualization/export/ImageMenu';
 import { attemptTreeImage, graphImage, timelineImage } from '../../components/visualization/export/images';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
-import { ReplayControls } from '../../components/workflows/ReplayControls';
+import { AsRead, ReplayControls } from '../../components/workflows/ReplayControls';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
@@ -134,6 +134,7 @@ function RunPage({
                 runsHref={runsHref}
                 connection={
                     <div className="flex flex-wrap items-center gap-3">
+                        {replayed && <AsRead />}
                         <ExportControl kind="run" runId={detail.run.id} noun="this run" />
                         <RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />
                     </div>
@@ -231,6 +232,11 @@ function RunPage({
                                         The queue jobs that advanced this run, as Spinto’s observer saw them: each attempt, the advance it ran, and the step tries
                                         inside it. Select a step try to inspect its entry, or a job to see its history.
                                     </Text>
+                                    {replayed && (
+                                        <div className="mt-2">
+                                            <AsRead />
+                                        </div>
+                                    )}
                                 </div>
                                 {attempts.state === 'ok' && attempts.value && (
                                     <ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(attempts.value!, fresh.run)} />
@@ -257,6 +263,7 @@ function RunPage({
                             <Heading id="run-details-heading" size="lg" level={2}>
                                 Run details
                             </Heading>
+                            {replayed && <AsRead />}
                             <RunInspector detail={fresh} now={now} />
                         </section>
                     )}
@@ -265,6 +272,11 @@ function RunPage({
                 {wide && (
                     <aside aria-label="Inspector" className="min-w-0">
                         <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
+                            {replayed && (
+                                <div className="mb-3">
+                                    <AsRead />
+                                </div>
+                            )}
                             <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} />
                         </div>
                     </aside>
@@ -283,6 +295,7 @@ function RunPage({
                 >
                     {selected !== null && (
                         <div className="space-y-6 pt-2">
+                            {replayed && <AsRead />}
                             <InspectorHeading detail={fresh} selected={selected} />
                             <Inspector detail={fresh} selected={selected} onClose={() => select(null)} now={now} bare />
                         </div>

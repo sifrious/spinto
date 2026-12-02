@@ -290,6 +290,9 @@ describe('replaying a run (SPEC R90)', () => {
         expect(timelineEntries()).toEqual([]);
         expect(document.body.textContent).toContain('+0.000s: Run created.');
         expect(document.body.textContent).toContain('at ×4 speed');
+        // What the replay doesn't move says so: the header and the inspector.
+        expect(document.querySelectorAll('[data-as-read]')).toHaveLength(2);
+        expect(document.body.textContent).toContain('The run’s header, the inspector and Job attempts, each marked “As read”, show the run as Spinto read it.');
 
         next();
 
@@ -308,6 +311,7 @@ describe('replaying a run (SPEC R90)', () => {
         replay();
 
         expect(screen.queryByRole('group', { name: 'Replay controls' })).toBeNull();
+        expect(document.querySelector('[data-as-read]')).toBeNull();
     });
 
     it('plays at the speed on screen, waiting the real time between moments divided by it', () => {

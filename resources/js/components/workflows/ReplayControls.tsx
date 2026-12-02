@@ -1,4 +1,4 @@
-import { Button, Text } from '@fluxui-dev/react';
+import { Badge, Button, Text } from '@fluxui-dev/react';
 import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@fluxui-dev/react/icons';
 import { useEffect, useMemo, useState } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
@@ -6,9 +6,9 @@ import { formatOffset } from '../ui';
 import { lastRecorded, replayStops } from './replay';
 
 /** Playback speeds, as multiples of real time. */
-export const SPEEDS = [1, 4, 16, 60] as const;
+const SPEEDS = [1, 4, 16, 60] as const;
 
-export interface ReplayControlsProps {
+interface ReplayControlsProps {
     /** The run as read: the replay's stops come from its recorded times. */
     detail: RunDetail;
     /** The moment shown, in milliseconds since the epoch. */
@@ -22,6 +22,15 @@ export interface ReplayControlsProps {
  * moment, and the speed, which stays on screen. Playing waits the real time between two moments divided by the speed,
  * and draws nothing between them. Under reduced motion it doesn't play; the reader steps or drags instead (R91).
  */
+/** Marks a part of the run page that a replay doesn't move: it shows the run as Spinto read it. */
+export function AsRead() {
+    return (
+        <Badge size="sm" color="zinc" data-as-read>
+            As read, not replayed
+        </Badge>
+    );
+}
+
 export function ReplayControls({ detail, at, onMove, reducedMotion }: ReplayControlsProps) {
     const stops = useMemo(() => replayStops(detail), [detail]);
     const [speed, setSpeed] = useState<number>(4);
@@ -99,8 +108,8 @@ export function ReplayControls({ detail, at, onMove, reducedMotion }: ReplayCont
                     <span className="font-mono tabular-nums">{offset}</span>: {what}.
                 </output>{' '}
                 <span className="text-zinc-500 dark:text-zinc-400">
-                    Moment {index + 1} of {stops.length}, at ×{speed} speed.{reducedMotion && ' Playback is off because your system asks for reduced motion; step or drag instead.'} The
-                    inspector shows the run as read.
+                    Moment {index + 1} of {stops.length}, at ×{speed} speed.{reducedMotion && ' Playback is off because your system asks for reduced motion; step or drag instead.'} Only
+                    the graph and the timeline are replayed. The run’s header, the inspector and Job attempts, each marked “As read”, show the run as Spinto read it.
                 </span>
             </Text>
         </div>
