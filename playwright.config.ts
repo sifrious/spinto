@@ -20,6 +20,7 @@ export default defineConfig({
     projects: [
         { name: 'preview', use: { baseURL: 'http://127.0.0.1:5199' }, testMatch: 'preview.spec.ts' },
         { name: 'app', use: { baseURL: process.env.SPINTO_APP_URL ?? 'http://127.0.0.1:8102' }, testMatch: 'app.spec.ts' },
+        { name: 'exports', use: { baseURL: process.env.SPINTO_APP_URL ?? 'http://127.0.0.1:8102', acceptDownloads: true }, testMatch: 'exports.spec.ts' },
     ],
     webServer: {
         command: 'npx vite --port 5199 --strictPort --host 127.0.0.1',

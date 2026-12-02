@@ -1,4 +1,5 @@
 import { ReadErrorCallout, ResourceFilters, useLiveReload, type Outcome } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { FailedJobsTable } from '../../components/queues/FailedJobs';
 import { ConnectionStatus, PageHeader } from '../../components/ui';
 import type { FailedJobs, Table } from '../../contracts/spinto';
@@ -19,7 +20,12 @@ export default function FailedJobsIndex({ table, pollSeconds, jobs }: FailedJobs
             <PageHeader
                 title="Failed jobs"
                 description="Jobs that failed for good, newest first, with the first line of each error. Spinto only reads them: each job, and the list as a whole, shows the command that retries or deletes it."
-                actions={<ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />}
+                actions={
+                    <>
+                        <ExportControl kind="queues" noun="failed jobs" filters={table.filters} sections={['failedJobs']} />
+                        <ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />
+                    </>
+                }
             />
             <ResourceFilters filters={table.filters} label="Filter failed jobs" searchPlaceholder="Queue name" />
             {jobs.state === 'error' ? <ReadErrorCallout error={jobs.error} /> : <FailedJobsTable table={table} jobs={jobs.value} />}

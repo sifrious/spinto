@@ -139,7 +139,7 @@ function Brand({ panel }: { panel: Panel }) {
 }
 
 /** Spinto's mark: a turn, nearly complete, in the accent colour. */
-function BrandMark() {
+export function BrandMark() {
     return (
         <svg viewBox="0 0 24 24" className="size-6 shrink-0" aria-hidden="true">
             <rect width="24" height="24" rx="6" className="fill-(--color-accent)" />

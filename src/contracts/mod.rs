@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod admin;
 pub mod checks;
+pub mod exports;
 pub mod observations;
 pub mod queues;
 

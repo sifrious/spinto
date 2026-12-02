@@ -4,11 +4,14 @@ import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { AttemptTree, RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type Outcome, type ReadError } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { jobHref } from '../../components/jobs/links';
 import { AttemptWaterfall } from '../../components/traces/AttemptWaterfall';
 import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
+import { ImageMenu } from '../../components/visualization/export/ImageMenu';
+import { attemptTreeImage, graphImage, timelineImage } from '../../components/visualization/export/images';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
@@ -120,7 +123,12 @@ function RunPage({
             <RunHeader
                 detail={fresh}
                 runsHref={runsHref}
-                connection={<RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />}
+                connection={
+                    <div className="flex flex-wrap items-center gap-3">
+                        <ExportControl kind="run" runId={detail.run.id} noun="this run" />
+                        <RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />
+                    </div>
+                }
                 onInspect={(id) => select(id)}
             />
 
@@ -145,13 +153,16 @@ function RunPage({
                                     What ran, in the order the store recorded it. Entries stacked in one column overlapped in time.
                                 </Text>
                             </div>
-                            <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
-                                <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
-                                    Graph
-                                </Button>
-                                <Button size="xs" variant={view === 'list' ? 'filled' : 'ghost'} icon={ListBulletIcon} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-                                    List
-                                </Button>
+                            <div className="flex items-center gap-3">
+                                <ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />
+                                <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
+                                    <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+                                        Graph
+                                    </Button>
+                                    <Button size="xs" variant={view === 'list' ? 'filled' : 'ghost'} icon={ListBulletIcon} aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                                        List
+                                    </Button>
+                                </div>
                             </div>
                         </div>
                         {view === 'graph' ? (
@@ -170,27 +181,35 @@ function RunPage({
                     </section>
 
                     <section aria-labelledby="timeline-heading" className="space-y-3">
-                        <div>
-                            <Heading id="timeline-heading" size="lg" level={2}>
-                                Timeline
-                            </Heading>
-                            <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
-                                Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
-                            </Text>
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                            <div>
+                                <Heading id="timeline-heading" size="lg" level={2}>
+                                    Timeline
+                                </Heading>
+                                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
+                                    Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
+                                </Text>
+                            </div>
+                            <ImageMenu what="timeline" label="timeline" image={() => timelineImage(fresh, Date.now())} />
                         </div>
                         <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
                     </section>
 
                     {attempts && (
                         <section aria-labelledby="attempts-heading" className="space-y-3">
-                            <div>
-                                <Heading id="attempts-heading" size="lg" level={2}>
-                                    Job attempts
-                                </Heading>
-                                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
-                                    The queue jobs that advanced this run, as Spinto’s observer saw them: each attempt, the advance it ran, and the step tries
-                                    inside it. Select a step try to inspect its entry, or a job to see its history.
-                                </Text>
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <div>
+                                    <Heading id="attempts-heading" size="lg" level={2}>
+                                        Job attempts
+                                    </Heading>
+                                    <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
+                                        The queue jobs that advanced this run, as Spinto’s observer saw them: each attempt, the advance it ran, and the step tries
+                                        inside it. Select a step try to inspect its entry, or a job to see its history.
+                                    </Text>
+                                </div>
+                                {attempts.state === 'ok' && attempts.value && (
+                                    <ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(attempts.value!, fresh.run)} />
+                                )}
                             </div>
                             {attempts.state === 'error' ? (
                                 <ReadErrorCallout error={attempts.error} />
