@@ -1,5 +1,6 @@
 import { ReadErrorCallout, type Outcome } from '../components/admin';
 import { capabilityGroups } from '../components/environment/capabilities';
+import { ExportControl } from '../components/export/ExportControl';
 import { CapabilityList } from '../components/environment/CapabilityList';
 import { CloudOwned } from '../components/platform/Cloud';
 import { PageHeader } from '../components/ui';
@@ -17,6 +18,7 @@ export default function Environment({ capabilities }: EnvironmentPageProps) {
             <PageHeader
                 title="Environment"
                 description="What this deployment lets Spinto read, and why it can’t read the rest. Spinto works it out from the application’s configuration and the store’s tables each time this page opens."
+                actions={<ExportControl kind="environment" noun="the environment" />}
             />
 
             {capabilities.state === 'error' ? (

@@ -9,7 +9,8 @@ import { directionForKey, keyOrigin, listNeighbour } from './selection';
 import { entryState, kindLabel } from './status';
 import { type TimelineItem, groupTimeline, isScheduled, runSpan, timelineEntryIds } from './timeline';
 
-const eventWords: Partial<Record<TimelineKind, string>> = {
+/** What each timeline event is called, for the page and its exported image. */
+export const eventWords: Partial<Record<TimelineKind, string>> = {
     runCreated: 'Run created',
     entryReached: 'Reached',
     entryCompleted: 'Finished',
@@ -23,7 +24,7 @@ const eventWords: Partial<Record<TimelineKind, string>> = {
     runCancelled: 'Run cancelled',
 };
 
-const runEventStatus: Partial<Record<TimelineKind, string>> = {
+export const runEventStatus: Partial<Record<TimelineKind, string>> = {
     runCompleted: 'completed',
     runFailed: 'failed',
     runCancelled: 'cancelled',

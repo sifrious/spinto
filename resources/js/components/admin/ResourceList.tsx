@@ -24,13 +24,15 @@ export type ResourceListProps<Row extends object> = {
     cells?: Partial<Record<string, (row: Row) => ReactNode>>;
     /** Shown between the filters and the table, such as a note about what the list leaves out. */
     notice?: ReactNode;
+    /** Controls in the header before the live status, such as the Export button. */
+    actions?: ReactNode;
 };
 
 /**
  * A list page: header with live status, filters, the table (or why it's empty, or why the store couldn't be read),
  * and cursor pagination. The rows re-read the store every `pollSeconds` with a partial reload of `rows` only.
  */
-export function ResourceList<Row extends object>({ props, title, description, noun, caption, searchPlaceholder, cells, notice }: ResourceListProps<Row>) {
+export function ResourceList<Row extends object>({ props, title, description, noun, caption, searchPlaceholder, cells, notice, actions }: ResourceListProps<Row>) {
     const { url } = usePage();
     const live = useLiveReload(['rows'], props.pollSeconds);
     const { table, rows } = props;
@@ -41,7 +43,12 @@ export function ResourceList<Row extends object>({ props, title, description, no
             <PageHeader
                 title={title}
                 description={description}
-                actions={<ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />}
+                actions={
+                    <>
+                        {actions}
+                        <ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />
+                    </>
+                }
             />
 
             <ResourceFilters filters={table.filters} label={`Filter ${noun}`} searchPlaceholder={searchPlaceholder} />

@@ -302,6 +302,7 @@ export interface Capabilities {
 }
 
 export * from './observations';
+export * from './exports';
 
 /* ----- admin layer (src/contracts/admin.rs) ----- */
 
@@ -324,6 +325,8 @@ export interface Panel {
     navigation: NavigationItem[];
     contractVersion: string;
     readOnly: boolean;
+    /** The payload policy, so an export offers payloads only when they may be shown. */
+    payloads: 'redacted' | 'hidden';
 }
 
 export type ColumnKind = 'text' | 'identifier' | 'status' | 'timestamp' | 'duration' | 'entry' | 'count' | 'error';

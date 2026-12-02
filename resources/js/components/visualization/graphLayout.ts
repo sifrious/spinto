@@ -42,11 +42,12 @@ export function isTerminal(node: GraphNode): boolean {
     return node.kind === 'start' || node.kind === 'end';
 }
 
-function sizeOf(node: GraphNode): { width: number; height: number } {
-    return isTerminal(node) ? { width: TERMINAL_WIDTH, height: TERMINAL_HEIGHT } : { width: NODE_WIDTH, height: NODE_HEIGHT };
+function sizeOf(node: GraphNode, nodeHeight: number): { width: number; height: number } {
+    return isTerminal(node) ? { width: TERMINAL_WIDTH, height: TERMINAL_HEIGHT } : { width: NODE_WIDTH, height: nodeHeight };
 }
 
-export function layoutGraph(graph: ExecutionGraph): GraphLayout {
+/** `nodeHeight` makes every entry's card taller, for an exported image whose labels wrap onto more lines. */
+export function layoutGraph(graph: ExecutionGraph, nodeHeight = NODE_HEIGHT): GraphLayout {
     if (graph.nodes.length === 0) return { nodes: [], edges: [], width: 0, height: 0 };
 
     const columns = new Map<number, GraphNode[]>();
@@ -58,21 +59,21 @@ export function layoutGraph(graph: ExecutionGraph): GraphLayout {
     const order = [...columns.keys()].sort((a, b) => a - b);
     const lanesIn = (column: number) => Math.max(...(columns.get(column) ?? []).map((node) => node.lane)) + 1;
     const maxLanes = Math.max(...order.map(lanesIn));
-    const slot = NODE_HEIGHT + LANE_GAP;
-    const height = PADDING * 2 + maxLanes * NODE_HEIGHT + (maxLanes - 1) * LANE_GAP;
+    const slot = nodeHeight + LANE_GAP;
+    const height = PADDING * 2 + maxLanes * nodeHeight + (maxLanes - 1) * LANE_GAP;
 
     const placed: PlacedNode[] = [];
     let x = PADDING;
 
     for (const column of order) {
         const nodes = columns.get(column) ?? [];
-        const width = Math.max(...nodes.map((node) => sizeOf(node).width));
+        const width = Math.max(...nodes.map((node) => sizeOf(node, nodeHeight).width));
         // A column with fewer lanes than the tallest sits in the middle, so parallel entries fan out and back in.
         const offset = ((maxLanes - lanesIn(column)) * slot) / 2;
 
         for (const node of nodes) {
-            const size = sizeOf(node);
-            const top = PADDING + offset + node.lane * slot + (NODE_HEIGHT - size.height) / 2;
+            const size = sizeOf(node, nodeHeight);
+            const top = PADDING + offset + node.lane * slot + (nodeHeight - size.height) / 2;
 
             placed.push({ node, x: x + (width - size.width) / 2, y: top, ...size });
         }

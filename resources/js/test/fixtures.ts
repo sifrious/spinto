@@ -31,6 +31,7 @@ export const panel: Panel = {
     ],
     contractVersion: 'spinto.v1',
     readOnly: true,
+    payloads: 'redacted',
 };
 
 export function run(overrides: Partial<RunSummary> = {}): RunSummary {

@@ -16,6 +16,9 @@ pub struct Panel {
     pub navigation: Vec<NavigationItem>,
     pub contract_version: String,
     pub read_only: bool,
+    /// The payload policy, `redacted` or `hidden`, so an export offers payloads only when they
+    /// may be shown.
+    pub payloads: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -5,7 +5,8 @@ import { StatusBadge, Time, withCode } from '../../ui';
 import { splitChecks } from '../../verification/behaviors';
 import { Section } from './Section';
 
-const sources: Record<Source, string> = {
+/** Where a record came from, in words. */
+export const sources: Record<Source, string> = {
     workflowStore: 'workflow store',
     runtimeApi: 'runtime API',
     derived: 'derived',
