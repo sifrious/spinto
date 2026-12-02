@@ -241,10 +241,13 @@ impl Match {
     }
 }
 
+/// What makes two matches the same: field, run ID, entry ID and workflow.
+type MatchKey = (String, Option<String>, Option<String>, Option<String>);
+
 /// Matches in the order they were found, each once, up to the limit.
 struct Matches {
     found: Vec<Match>,
-    seen: HashSet<(String, Option<String>, Option<String>, Option<String>)>,
+    seen: HashSet<MatchKey>,
     limit: usize,
     truncated: bool,
 }

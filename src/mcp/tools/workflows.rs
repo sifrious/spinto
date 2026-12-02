@@ -254,15 +254,15 @@ fn non_empty(value: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn run_id(tool: &str, id: &str) -> Result<String, CallToolResult> {
+fn run_id(tool: &str, id: &str) -> Result<String, Box<CallToolResult>> {
     let id = id.trim();
 
     if id.is_empty() || id.len() > MAX_ID {
-        return Err(failure(
+        return Err(Box::new(failure(
             tool,
             "invalidArgument",
             "`run_id` must be a run's ID.".into(),
-        ));
+        )));
     }
 
     Ok(id.to_owned())
@@ -408,7 +408,7 @@ impl SpintoMcp {
     async fn get_run(&self, Parameters(params): Parameters<GetRunParams>) -> CallToolResult {
         let id = match run_id("inspect_workflow_run", &params.run_id) {
             Ok(id) => id,
-            Err(invalid) => return invalid,
+            Err(invalid) => return *invalid,
         };
         let include = params.include.unwrap_or_else(|| vec![Include::Entries]);
 
@@ -432,7 +432,7 @@ impl SpintoMcp {
     async fn get_entry(&self, Parameters(params): Parameters<GetEntryParams>) -> CallToolResult {
         let id = match run_id("inspect_workflow_step", &params.run_id) {
             Ok(id) => id,
-            Err(invalid) => return invalid,
+            Err(invalid) => return *invalid,
         };
         let wanted = params.entry_id.trim().to_owned();
 

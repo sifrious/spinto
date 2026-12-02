@@ -69,7 +69,7 @@ async fn post(
         .body(body.to_string());
 
     for (name, value) in headers {
-        request = request.header(*name, value.as_str());
+        request = request.header(name, value.as_str());
     }
 
     if let Some(token) = token {
@@ -328,7 +328,7 @@ async fn a_host_the_application_does_not_serve_is_forbidden() {
         .body(body.to_string());
 
     for (name, value) in &headers {
-        request = request.header(*name, value.as_str());
+        request = request.header(name, value.as_str());
     }
 
     request.await.assert_forbidden();
@@ -369,7 +369,7 @@ async fn the_endpoint_follows_the_dashboard_path() {
         .body(body.to_string());
 
     for (name, value) in &headers {
-        request = request.header(*name, value.as_str());
+        request = request.header(name, value.as_str());
     }
 
     request.await.assert_ok();
