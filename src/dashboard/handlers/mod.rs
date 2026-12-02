@@ -1,12 +1,25 @@
+//! Page handlers. Each page's handler lives in its own module.
+
+mod failures;
+mod overview;
+mod run;
+mod runs;
+mod waiting;
+mod workflows;
+
 use laravel::routing::Router;
-use laravel::inertia::{self, Page, props};
 
 use crate::config::SpintoConfig;
-use crate::contracts::admin::{NavigationItem, Panel};
 use crate::contracts::CONTRACT_VERSION;
+use crate::contracts::admin::{NavigationItem, Panel};
 
 pub fn routes(route: &mut Router) {
-    route.get("/", overview);
+    route.get("/", overview::show);
+    route.get("/runs", runs::index);
+    route.get("/runs/{run}", run::show);
+    route.get("/failures", failures::index);
+    route.get("/waiting", waiting::index);
+    route.get("/workflows", workflows::index);
 }
 
 /// The panel every page receives as the `spinto` shared prop.
@@ -34,8 +47,4 @@ pub fn shared(settings: &SpintoConfig) -> Panel {
         contract_version: CONTRACT_VERSION.into(),
         read_only: true,
     }
-}
-
-pub async fn overview() -> Page {
-    inertia::render("Overview", props! { ready => true })
 }
