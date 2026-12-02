@@ -149,13 +149,15 @@ fn without_expectations(run: &mut Value) -> usize {
     before - evidence.len()
 }
 
-/// Removes what differs between two reads of the same records: when each was read, and the
-/// elapsed time of anything still running.
+/// Removes what differs between two reads of the same records: when each was read, the elapsed time
+/// of anything still running, and how the declared behaviors did, which only the tools evaluate.
 fn normalized(mut value: Value) -> Value {
     fn strip(value: &mut Value) {
         match value {
             Value::Object(map) => {
-                map.remove("readAt");
+                for key in ["readAt", "readStartedAt", "readFinishedAt", "behavior"] {
+                    map.remove(key);
+                }
 
                 if map.get("durationIsFinal") == Some(&Value::Bool(false)) {
                     map.remove("durationMs");
