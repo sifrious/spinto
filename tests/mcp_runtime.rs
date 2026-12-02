@@ -149,13 +149,15 @@ fn without_expectations(run: &mut Value) -> usize {
     before - evidence.len()
 }
 
-/// Removes what differs between two reads of the same records: when each was read, and the
-/// elapsed time of anything still running.
+/// Removes what differs between two reads of the same records: when each was read, the elapsed time
+/// of anything still running, and how the declared behaviors did, which only the tools evaluate.
 fn normalized(mut value: Value) -> Value {
     fn strip(value: &mut Value) {
         match value {
             Value::Object(map) => {
-                map.remove("readAt");
+                for key in ["readAt", "readStartedAt", "readFinishedAt", "behavior"] {
+                    map.remove(key);
+                }
 
                 if map.get("durationIsFinal") == Some(&Value::Bool(false)) {
                     map.remove("durationMs");
@@ -330,6 +332,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(structured(&result)["provenance"]["source"], "workflowStore");
 
     let mut got = structured(&result)["result"].clone();
+    let whole = got.clone();
     assert_eq!(got["omitted"], json!([]));
     got.as_object_mut().expect("a run").remove("omitted");
     assert!(
@@ -475,7 +478,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     let result = stdio.call("search_workflows", json!({ "query": "tok_live_demo" }));
     assert_eq!(structured(&result)["result"]["matches"], json!([]));
 
-    // The resource is the same record.
+    // The resource is the same record, declared behaviors included.
     let reply = stdio.request(
         "resources/read",
         json!({ "uri": format!("spinto://runs/{approved}") }),
@@ -487,9 +490,10 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     )
     .expect("JSON");
     assert_eq!(
-        normalized(document["result"].clone()),
-        normalized(serde_json::to_value(&expected_approved).expect("serializes"))
+        document["result"]["facts"]["behavior"],
+        whole["facts"]["behavior"]
     );
+    assert_eq!(normalized(document["result"].clone()), normalized(whole));
 
     let transcript = stdio.transcript.join("\n");
     assert!(stdio.close().success());

@@ -51,7 +51,7 @@ describe('pages with recorded reader output', () => {
     });
 
     it('lists recorded workflows', () => {
-        renderPage('Workflows/Index', WorkflowsIndex, { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: workflows } }, '/spinto/workflows');
+        renderPage('Workflows/Index', WorkflowsIndex, { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: { items: workflows, bounds: [] } } }, '/spinto/workflows');
 
         const table = screen.getByRole('table', { name: 'Workflows, by name' });
 

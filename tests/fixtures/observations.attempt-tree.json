@@ -1,11 +1,11 @@
 {
-  "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+  "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
   "jobAttempts": [
     {
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353c-1da1-764f-8378-e52118871d53",
+          "job": "database:01a23813-da8f-7442-a87f-d910595a20ff",
           "attempt": 1,
           "name": {
             "state": "value",
@@ -21,17 +21,17 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:02.949926Z"
+            "value": "2026-12-02T18:45:55.971705Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 24
+            "value": 8
           },
           "error": {
             "state": "none"
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -49,15 +49,15 @@
           },
           "startedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:02.931149Z"
+            "value": "2026-12-02T18:45:55.965101Z"
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:02.948149Z"
+            "value": "2026-12-02T18:45:55.971101Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 17
+            "value": 6
           },
           "tries": [
             {
@@ -70,15 +70,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.930827Z"
+                "value": "2026-12-02T18:45:55.964827Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.933506Z"
+                "value": "2026-12-02T18:45:55.965862Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 2
+                "value": 1
               },
               "error": {
                 "state": "none"
@@ -94,11 +94,11 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.935262Z"
+                "value": "2026-12-02T18:45:55.966818Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.935601Z"
+                "value": "2026-12-02T18:45:55.967038Z"
               },
               "durationMs": {
                 "state": "value",
@@ -118,11 +118,11 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.936522Z"
+                "value": "2026-12-02T18:45:55.967428Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.937063Z"
+                "value": "2026-12-02T18:45:55.96765Z"
               },
               "durationMs": {
                 "state": "value",
@@ -142,15 +142,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.936588Z"
+                "value": "2026-12-02T18:45:55.967519Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:02.937889Z"
+                "value": "2026-12-02T18:45:55.968097Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 1
+                "value": 0
               },
               "error": {
                 "state": "none"
@@ -164,7 +164,7 @@
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353c-21ef-7f43-87f7-3151bb474b48",
+          "job": "database:01a23813-dec8-7768-801f-838aba00f325",
           "attempt": 1,
           "name": {
             "state": "value",
@@ -180,17 +180,17 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:03.98064Z"
+            "value": "2026-12-02T18:45:56.993652Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 23
+            "value": 19
           },
           "error": {
             "state": "none"
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -208,15 +208,15 @@
           },
           "startedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:03.961463Z"
+            "value": "2026-12-02T18:45:56.976249Z"
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:03.979463Z"
+            "value": "2026-12-02T18:45:56.993249Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 18
+            "value": 17
           },
           "tries": [
             {
@@ -229,15 +229,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:03.965133Z"
+                "value": "2026-12-02T18:45:56.978176Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:03.968206Z"
+                "value": "2026-12-02T18:45:56.979152Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 3
+                "value": 0
               },
               "error": {
                 "state": "value",
@@ -255,7 +255,7 @@
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353c-25ab-780b-be5d-44ead8f95a0d",
+          "job": "database:01a23813-e281-7aaf-9bd2-5f0b08661a65",
           "attempt": 1,
           "name": {
             "state": "value",
@@ -271,17 +271,17 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:09.003718Z"
+            "value": "2026-12-02T18:46:02.017535Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 7
+            "value": 3
           },
           "error": {
             "state": "none"
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -299,15 +299,15 @@
           },
           "startedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:08.999589Z"
+            "value": "2026-12-02T18:46:02.015044Z"
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:31:09.002589Z"
+            "value": "2026-12-02T18:46:02.017044Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 3
+            "value": 2
           },
           "tries": [
             {
@@ -320,15 +320,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:08.998885Z"
+                "value": "2026-12-02T18:46:02.014828Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:09.000879Z"
+                "value": "2026-12-02T18:46:02.015529Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 1
+                "value": 0
               },
               "error": {
                 "state": "value",
@@ -346,7 +346,7 @@
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+          "job": "database:01a23813-f621-7947-bab0-ba510d195123",
           "attempt": 1,
           "name": {
             "state": "unknown",
@@ -369,10 +369,11 @@
             "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
           },
           "error": {
-            "state": "none"
+            "state": "unknown",
+            "reason": "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running."
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -411,11 +412,11 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:19.041373Z"
+                "value": "2026-12-02T18:46:12.051294Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:19.042231Z"
+                "value": "2026-12-02T18:46:12.051881Z"
               },
               "durationMs": {
                 "state": "value",
@@ -435,7 +436,7 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:31:19.043053Z"
+                "value": "2026-12-02T18:46:12.0524Z"
               },
               "finishedAt": {
                 "state": "unknown",
@@ -457,7 +458,7 @@
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+          "job": "database:01a23813-f621-7947-bab0-ba510d195123",
           "attempt": 2,
           "name": {
             "state": "value",
@@ -473,17 +474,17 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:39.189016Z"
+            "value": "2026-12-02T18:47:32.231478Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 20020
+            "value": 20009
           },
           "error": {
             "state": "none"
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -501,15 +502,15 @@
           },
           "startedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:19.17704Z"
+            "value": "2026-12-02T18:47:12.224431Z"
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:39.18604Z"
+            "value": "2026-12-02T18:47:32.230431Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 20009
+            "value": 20006
           },
           "tries": [
             {
@@ -522,15 +523,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:32:19.176424Z"
+                "value": "2026-12-02T18:47:12.224436Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:32:39.182052Z"
+                "value": "2026-12-02T18:47:32.227256Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 20005
+                "value": 20002
               },
               "error": {
                 "state": "none"
@@ -544,7 +545,7 @@
       "attempt": {
         "state": "value",
         "value": {
-          "job": "database:01a2353d-9992-7387-bb93-318ccf43fce2",
+          "job": "database:01a23815-5686-7911-b4bc-3892b0b3f5e0",
           "attempt": 1,
           "name": {
             "state": "value",
@@ -560,17 +561,17 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:49.273327Z"
+            "value": "2026-12-02T18:47:42.267207Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 13
+            "value": 6
           },
           "error": {
             "state": "none"
           },
           "runs": [
-            "01a2353c-1da0-7407-9bb8-471bef8474fa"
+            "01a23813-da8e-79e0-b1aa-6b15fe285bb6"
           ],
           "trace": {
             "state": "unsupported",
@@ -588,15 +589,15 @@
           },
           "startedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:49.263892Z"
+            "value": "2026-12-02T18:47:42.262857Z"
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T05:32:49.272892Z"
+            "value": "2026-12-02T18:47:42.266857Z"
           },
           "durationMs": {
             "state": "value",
-            "value": 9
+            "value": 4
           },
           "tries": [
             {
@@ -609,15 +610,15 @@
               },
               "startedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:32:49.265122Z"
+                "value": "2026-12-02T18:47:42.263377Z"
               },
               "finishedAt": {
                 "state": "value",
-                "value": "2026-12-02T05:32:49.266399Z"
+                "value": "2026-12-02T18:47:42.26393Z"
               },
               "durationMs": {
                 "state": "value",
-                "value": 1
+                "value": 0
               },
               "error": {
                 "state": "none"
@@ -630,13 +631,13 @@
   ],
   "links": [
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353c-1da1-764f-8378-e52118871d53",
+      "job": "database:01a23813-da8f-7442-a87f-d910595a20ff",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T05:31:02.948149Z"
+        "value": "2026-12-02T18:45:55.971101Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -649,13 +650,13 @@
       "source": "observation"
     },
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353c-21ef-7f43-87f7-3151bb474b48",
+      "job": "database:01a23813-dec8-7768-801f-838aba00f325",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T05:31:03.979463Z"
+        "value": "2026-12-02T18:45:56.993249Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -668,13 +669,13 @@
       "source": "observation"
     },
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353c-25ab-780b-be5d-44ead8f95a0d",
+      "job": "database:01a23813-e281-7aaf-9bd2-5f0b08661a65",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T05:31:09.002589Z"
+        "value": "2026-12-02T18:46:02.017044Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -687,9 +688,9 @@
       "source": "observation"
     },
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "unknown",
@@ -706,13 +707,13 @@
       "source": "observation"
     },
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353c-394a-7a05-904a-a80a55113dce",
+      "job": "database:01a23813-f621-7947-bab0-ba510d195123",
       "jobAttempt": 2,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T05:32:39.18604Z"
+        "value": "2026-12-02T18:47:32.230431Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -725,13 +726,13 @@
       "source": "observation"
     },
     {
-      "runId": "01a2353c-1da0-7407-9bb8-471bef8474fa",
+      "runId": "01a23813-da8e-79e0-b1aa-6b15fe285bb6",
       "workflow": "customers.onboard",
-      "job": "database:01a2353d-9992-7387-bb93-318ccf43fce2",
+      "job": "database:01a23815-5686-7911-b4bc-3892b0b3f5e0",
       "jobAttempt": 1,
       "advancedAt": {
         "state": "value",
-        "value": "2026-12-02T05:32:49.272892Z"
+        "value": "2026-12-02T18:47:42.266857Z"
       },
       "advanceOutcome": {
         "state": "value",
@@ -750,7 +751,7 @@
     "store": "spinto",
     "connection": null,
     "table": "spinto_observations",
-    "key": "subject=01a2353c-1da0-7407-9bb8-471bef8474fa",
-    "readAt": "2026-12-02T05:32:53.500784Z"
+    "key": "subject=01a23813-da8e-79e0-b1aa-6b15fe285bb6",
+    "readAt": "2026-12-02T18:47:46.512051Z"
   }
 }

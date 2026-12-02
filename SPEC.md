@@ -82,7 +82,10 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 ### Evidence
 | ID | E/A | Requirement |
 |----|-----|-------------|
-| R100 | E | When a developer or an agent reads a run, the system shows these as separate facts, none derived from another: what the runtime says about the run, whether Spinto holds everything it was asked to show, what Spinto's observer covered, whether the records agree with the runtime, whether they were read at one moment, and whether the declared behaviors held. |
+| R100 | E | When a developer or an agent reads a run, the system shows these as separate facts, none standing in for another: what the runtime says about the run, whether Spinto holds everything it was asked to show, what Spinto's observer covered, whether the records agree with the runtime, whether they were read at one moment, and whether the declared behaviors held. |
+| R101 | E | When a developer or an agent pages through a list, the system shows every record that was in it at the start, and wasn't deleted since, exactly once and in one order, however many records share a time. |
+| R102 | E | When a limit, a sample or a budget leaves part of a run, a list or a count out, the system says so wherever it shows the rest, in a record and in words: a page, a partial reload, an MCP tool, a JSON report and a printed one. |
+| R103 | E | When a journal is longer than Spinto reads, the system shows its newest entries, marks where the others belong, says where the run stands from its whole journal or that it can't, and offers a cursor to page through the others. |
 
 ### Technology the owner chose
 | ID | E/A | Requirement |

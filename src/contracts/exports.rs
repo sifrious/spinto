@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::evidence::RunFacts;
 use super::observations::AttemptTree;
 use super::queues::{BatchSummary, FailedJobs, QueueDepth};
 use super::{
@@ -93,6 +94,9 @@ pub struct ReportRecords {
     pub waits: Option<Vec<WaitCondition>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub evidence: Option<Vec<EvidenceCheck>>,
+    /// How far the run's records can be trusted. One run: always, whatever the export leaves out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub facts: Option<RunFacts>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attempt_tree: Option<AttemptTree>,
     #[serde(skip_serializing_if = "Option::is_none")]

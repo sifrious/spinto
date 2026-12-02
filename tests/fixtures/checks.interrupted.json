@@ -1,21 +1,21 @@
 {
   "run": {
-    "id": "01a2351c-b909-7597-8069-1ccadfca9fba",
+    "id": "01a23815-c4de-7c85-8c15-74d990b35533",
     "workflow": "customers.onboard",
     "status": "completed",
     "statusRaw": "completed",
     "activity": "finished",
     "queue": "database:default",
-    "createdAt": "2026-12-02T04:56:44.553698Z",
+    "createdAt": "2026-12-02T18:48:00.478564Z",
     "finishedAt": {
       "state": "value",
-      "value": "2026-12-02T04:57:49.749265Z"
+      "value": "2026-12-02T18:48:56.587439Z"
     },
     "wakeAt": {
       "state": "none"
     },
-    "lastActivityAt": "2026-12-02T04:57:49.749265Z",
-    "durationMs": 65195,
+    "lastActivityAt": "2026-12-02T18:48:56.587439Z",
+    "durationMs": 56108,
     "durationIsFinal": true,
     "currentEntry": {
       "state": "value",
@@ -46,8 +46,8 @@
       "store": "database",
       "connection": null,
       "table": "workflow_runs",
-      "key": "id=01a2351c-b909-7597-8069-1ccadfca9fba",
-      "readAt": "2026-12-02T04:58:00.064764Z"
+      "key": "id=01a23815-c4de-7c85-8c15-74d990b35533",
+      "readAt": "2026-12-02T18:48:57.695403Z"
     }
   },
   "input": {
@@ -98,22 +98,25 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:56:44.612231Z",
+      "startedAt": "2026-12-02T18:48:03.460273Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:56:44.613722Z"
+        "value": "2026-12-02T18:48:03.461449Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
       "output": {
         "state": "value",
         "value": {
-          "json": "bonnie.kshlerin@example.net",
+          "json": "easton.grady@example.org",
           "redactedPaths": [],
           "truncated": false,
-          "bytes": 29
+          "bytes": 26
         }
       },
       "error": {
@@ -132,7 +135,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:56:44.613722Z"
+            "value": "2026-12-02T18:48:03.461449Z"
           },
           "retryAt": {
             "state": "none"
@@ -145,8 +148,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=validate customer",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=validate customer",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -158,12 +161,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:56:44.618488Z",
+      "startedAt": "2026-12-02T18:48:03.462285Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:56:44.619006Z"
+        "value": "2026-12-02T18:48:03.46261Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -197,7 +203,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:56:44.619006Z"
+            "value": "2026-12-02T18:48:03.46261Z"
           },
           "retryAt": {
             "state": "none"
@@ -210,8 +216,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=create account",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=create account",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -223,12 +229,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:56:44.6197Z",
+      "startedAt": "2026-12-02T18:48:03.463049Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:56:44.620099Z"
+        "value": "2026-12-02T18:48:03.463339Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -257,7 +266,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:56:44.620099Z"
+            "value": "2026-12-02T18:48:03.463339Z"
           },
           "retryAt": {
             "state": "none"
@@ -270,8 +279,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=create billing profile",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=create billing profile",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -283,12 +292,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:56:44.619782Z",
+      "startedAt": "2026-12-02T18:48:03.463125Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:56:44.628537Z"
+        "value": "2026-12-02T18:48:03.467117Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -306,7 +318,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 8
+        "value": 3
       },
       "attempts": [
         {
@@ -317,7 +329,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:56:44.628537Z"
+            "value": "2026-12-02T18:48:03.467117Z"
           },
           "retryAt": {
             "state": "none"
@@ -330,8 +342,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=reserve subdomain",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=reserve subdomain",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -343,14 +355,18 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 0,
-      "startedAt": "2026-12-02T04:56:44.632635Z",
+      "startedAt": "2026-12-02T18:48:03.46843Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:56:59.668202Z"
+        "value": "2026-12-02T18:48:06.481077Z"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-09T04:56:44.632635Z"
+        "value": "2026-12-09T18:48:03.46843Z"
+      },
+      "endedBy": {
+        "state": "value",
+        "value": "resumed"
       },
       "timedOut": false,
       "output": {
@@ -371,7 +387,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 15035
+        "value": 3012
       },
       "attempts": [],
       "provenance": {
@@ -379,8 +395,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=wait, name=customers.1.approval",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -392,12 +408,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 3,
-      "startedAt": "2026-12-02T04:56:59.669265Z",
+      "startedAt": "2026-12-02T18:48:06.481601Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:57:17.721166Z"
+        "value": "2026-12-02T18:48:24.512117Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -415,7 +434,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 18051
+        "value": 18030
       },
       "attempts": [
         {
@@ -423,7 +442,7 @@
           "outcome": "failed",
           "error": {
             "state": "unsupported",
-            "reason": "the runtime keeps only the latest failed try's error, and clears it when a later try succeeds"
+            "reason": "the runtime keeps only the latest failed try's error, and Spinto didn't observe this try: it ran before Spinto was installed or outside its retention window, the observer missed it, or it is older than the observations this read reached"
           },
           "finishedAt": {
             "state": "unsupported",
@@ -440,7 +459,7 @@
           "outcome": "failed",
           "error": {
             "state": "unsupported",
-            "reason": "the runtime keeps only the latest failed try's error, and clears it when a later try succeeds"
+            "reason": "the runtime keeps only the latest failed try's error, and Spinto didn't observe this try: it ran before Spinto was installed or outside its retention window, the observer missed it, or it is older than the observations this read reached"
           },
           "finishedAt": {
             "state": "unsupported",
@@ -460,7 +479,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:57:17.721166Z"
+            "value": "2026-12-02T18:48:24.512117Z"
           },
           "retryAt": {
             "state": "none"
@@ -473,8 +492,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=provision workspace",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=provision workspace",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -486,12 +505,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:57:17.722772Z",
+      "startedAt": "2026-12-02T18:48:24.512383Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:57:37.724535Z"
+        "value": "2026-12-02T18:48:44.515681Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -509,7 +531,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 20001
+        "value": 20003
       },
       "attempts": [
         {
@@ -535,7 +557,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:57:37.724535Z"
+            "value": "2026-12-02T18:48:44.515681Z"
           },
           "retryAt": {
             "state": "none"
@@ -548,8 +570,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=build welcome pack",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=build welcome pack",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -561,14 +583,17 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 0,
-      "startedAt": "2026-12-02T04:57:37.726766Z",
+      "startedAt": "2026-12-02T18:48:44.516183Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:57:49.746167Z"
+        "value": "2026-12-02T18:48:56.586432Z"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-02T04:57:47.726766Z"
+        "value": "2026-12-02T18:48:54.516183Z"
+      },
+      "endedBy": {
+        "state": "none"
       },
       "timedOut": false,
       "output": {
@@ -579,7 +604,7 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 12019
+        "value": 12070
       },
       "attempts": [],
       "provenance": {
@@ -587,8 +612,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=sleep, name=cooling-off period",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=sleep, name=cooling-off period",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     },
     {
@@ -600,12 +625,15 @@
       "status": "completed",
       "statusRaw": "completed",
       "tries": 1,
-      "startedAt": "2026-12-02T04:57:49.747222Z",
+      "startedAt": "2026-12-02T18:48:56.586812Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T04:57:49.747991Z"
+        "value": "2026-12-02T18:48:56.587088Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -634,7 +662,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T04:57:49.747991Z"
+            "value": "2026-12-02T18:48:56.587088Z"
           },
           "retryAt": {
             "state": "none"
@@ -647,8 +675,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=send welcome email",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=send welcome email",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     }
   ],
@@ -663,11 +691,11 @@
       "state": "resumed",
       "since": {
         "state": "value",
-        "value": "2026-12-02T04:56:44.632635Z"
+        "value": "2026-12-02T18:48:03.46843Z"
       },
       "timeoutAt": {
         "state": "value",
-        "value": "2026-12-09T04:56:44.632635Z"
+        "value": "2026-12-09T18:48:03.46843Z"
       },
       "resumedAt": {
         "state": "unavailable",
@@ -678,15 +706,15 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=wait, name=customers.1.approval",
-        "readAt": "2026-12-02T04:58:00.064764Z"
+        "key": "run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=wait, name=customers.1.approval",
+        "readAt": "2026-12-02T18:48:57.695403Z"
       }
     }
   ],
   "timeline": [
     {
       "seq": 0,
-      "at": "2026-12-02T04:56:44.553698Z",
+      "at": "2026-12-02T18:48:00.478564Z",
       "kind": "runCreated",
       "entryId": null,
       "label": "Run created",
@@ -696,7 +724,7 @@
     },
     {
       "seq": 1,
-      "at": "2026-12-02T04:56:44.612231Z",
+      "at": "2026-12-02T18:48:03.460273Z",
       "kind": "entryReached",
       "entryId": "step:validate customer",
       "label": "Reached validate customer",
@@ -706,7 +734,7 @@
     },
     {
       "seq": 2,
-      "at": "2026-12-02T04:56:44.613722Z",
+      "at": "2026-12-02T18:48:03.461449Z",
       "kind": "entryCompleted",
       "entryId": "step:validate customer",
       "label": "Finished validate customer",
@@ -716,7 +744,7 @@
     },
     {
       "seq": 3,
-      "at": "2026-12-02T04:56:44.618488Z",
+      "at": "2026-12-02T18:48:03.462285Z",
       "kind": "entryReached",
       "entryId": "step:create account",
       "label": "Reached create account",
@@ -726,7 +754,7 @@
     },
     {
       "seq": 4,
-      "at": "2026-12-02T04:56:44.619006Z",
+      "at": "2026-12-02T18:48:03.46261Z",
       "kind": "entryCompleted",
       "entryId": "step:create account",
       "label": "Finished create account",
@@ -736,7 +764,7 @@
     },
     {
       "seq": 5,
-      "at": "2026-12-02T04:56:44.6197Z",
+      "at": "2026-12-02T18:48:03.463049Z",
       "kind": "entryReached",
       "entryId": "step:create billing profile",
       "label": "Reached create billing profile",
@@ -746,7 +774,7 @@
     },
     {
       "seq": 6,
-      "at": "2026-12-02T04:56:44.619782Z",
+      "at": "2026-12-02T18:48:03.463125Z",
       "kind": "entryReached",
       "entryId": "step:reserve subdomain",
       "label": "Reached reserve subdomain",
@@ -756,7 +784,7 @@
     },
     {
       "seq": 7,
-      "at": "2026-12-02T04:56:44.620099Z",
+      "at": "2026-12-02T18:48:03.463339Z",
       "kind": "entryCompleted",
       "entryId": "step:create billing profile",
       "label": "Finished create billing profile",
@@ -766,7 +794,7 @@
     },
     {
       "seq": 8,
-      "at": "2026-12-02T04:56:44.628537Z",
+      "at": "2026-12-02T18:48:03.467117Z",
       "kind": "entryCompleted",
       "entryId": "step:reserve subdomain",
       "label": "Finished reserve subdomain",
@@ -776,17 +804,17 @@
     },
     {
       "seq": 9,
-      "at": "2026-12-02T04:56:44.632635Z",
+      "at": "2026-12-02T18:48:03.46843Z",
       "kind": "entryReached",
       "entryId": "wait:customers.1.approval",
       "label": "Waiting for customers.1.approval",
-      "detail": "Times out at 2026-12-09T04:56:44.632635Z.",
+      "detail": "Times out at 2026-12-09T18:48:03.46843Z.",
       "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
       "seq": 10,
-      "at": "2026-12-02T04:56:59.668202Z",
+      "at": "2026-12-02T18:48:06.481077Z",
       "kind": "waitResumed",
       "entryId": "wait:customers.1.approval",
       "label": "Resumed customers.1.approval",
@@ -796,7 +824,7 @@
     },
     {
       "seq": 11,
-      "at": "2026-12-02T04:56:59.669265Z",
+      "at": "2026-12-02T18:48:06.481601Z",
       "kind": "entryReached",
       "entryId": "step:provision workspace",
       "label": "Reached provision workspace",
@@ -806,7 +834,17 @@
     },
     {
       "seq": 12,
-      "at": "2026-12-02T04:57:17.721166Z",
+      "at": "2026-12-02T18:48:06.481601Z",
+      "kind": "gap",
+      "entryId": "step:provision workspace",
+      "label": "Tries 1, 2 of provision workspace weren't observed",
+      "detail": "The runtime counted them, but Spinto has no record of when they ran or how they failed: they ran before Spinto was installed or outside its retention window, the observer missed them, or they are older than the observations this read reached.",
+      "source": "derived",
+      "field": "workflow_steps.tries"
+    },
+    {
+      "seq": 13,
+      "at": "2026-12-02T18:48:24.512117Z",
       "kind": "entryCompleted",
       "entryId": "step:provision workspace",
       "label": "Finished provision workspace",
@@ -815,8 +853,8 @@
       "field": "workflow_steps.finished_at"
     },
     {
-      "seq": 13,
-      "at": "2026-12-02T04:57:17.722772Z",
+      "seq": 14,
+      "at": "2026-12-02T18:48:24.512383Z",
       "kind": "entryReached",
       "entryId": "step:build welcome pack",
       "label": "Reached build welcome pack",
@@ -825,8 +863,8 @@
       "field": "workflow_steps.started_at"
     },
     {
-      "seq": 14,
-      "at": "2026-12-02T04:57:37.724535Z",
+      "seq": 15,
+      "at": "2026-12-02T18:48:44.515681Z",
       "kind": "entryCompleted",
       "entryId": "step:build welcome pack",
       "label": "Finished build welcome pack",
@@ -835,28 +873,28 @@
       "field": "workflow_steps.finished_at"
     },
     {
-      "seq": 15,
-      "at": "2026-12-02T04:57:37.726766Z",
+      "seq": 16,
+      "at": "2026-12-02T18:48:44.516183Z",
       "kind": "sleepScheduled",
       "entryId": "sleep:cooling-off period",
       "label": "Sleeping: cooling-off period",
-      "detail": "Scheduled to wake at 2026-12-02T04:57:47.726766Z.",
+      "detail": "Scheduled to wake at 2026-12-02T18:48:54.516183Z.",
       "source": "workflowStore",
       "field": "workflow_steps.started_at"
     },
     {
-      "seq": 16,
-      "at": "2026-12-02T04:57:49.746167Z",
+      "seq": 17,
+      "at": "2026-12-02T18:48:56.586432Z",
       "kind": "entryCompleted",
       "entryId": "sleep:cooling-off period",
       "label": "Woke from cooling-off period",
-      "detail": "Woke 2019 ms after its scheduled time.",
+      "detail": "Woke 2070 ms after its scheduled time.",
       "source": "workflowStore",
       "field": "workflow_steps.finished_at"
     },
     {
-      "seq": 17,
-      "at": "2026-12-02T04:57:49.747222Z",
+      "seq": 18,
+      "at": "2026-12-02T18:48:56.586812Z",
       "kind": "entryReached",
       "entryId": "step:send welcome email",
       "label": "Reached send welcome email",
@@ -865,8 +903,8 @@
       "field": "workflow_steps.started_at"
     },
     {
-      "seq": 18,
-      "at": "2026-12-02T04:57:49.747991Z",
+      "seq": 19,
+      "at": "2026-12-02T18:48:56.587088Z",
       "kind": "entryCompleted",
       "entryId": "step:send welcome email",
       "label": "Finished send welcome email",
@@ -875,8 +913,8 @@
       "field": "workflow_steps.finished_at"
     },
     {
-      "seq": 19,
-      "at": "2026-12-02T04:57:49.749265Z",
+      "seq": 20,
+      "at": "2026-12-02T18:48:56.587439Z",
       "kind": "runCompleted",
       "entryId": null,
       "label": "Run completed",
@@ -1065,18 +1103,130 @@
       "source": "workflowStore"
     },
     {
+      "id": "observations",
+      "label": "Spinto's observations",
+      "outcome": "notRun",
+      "detail": "Spinto has no observations of this run: it ran before Spinto was installed, more than 7 days ago, or in processes without Spinto's observer. Tries the runtime counted are shown without their times and errors.",
+      "source": "observation"
+    },
+    {
       "id": "expectation:build welcome pack finishes within 10 s",
       "label": "build welcome pack finishes within 10 s",
       "outcome": "fail",
-      "detail": "Expected at most 10 s; observed 20.0 s. Compared step:build welcome pack (fixture: run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=build welcome pack).",
+      "detail": "Expected at most 10 s; observed 20.0 s. Compared step:build welcome pack (fixture: run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=build welcome pack).",
       "source": "derived"
     },
     {
       "id": "expectation:build welcome pack runs exactly once",
       "label": "build welcome pack runs exactly once",
       "outcome": "fail",
-      "detail": "Expected 1 try; observed 2 tries, 1 cut short by a stopped worker. Compared step:build welcome pack (fixture: run_id=01a2351c-b909-7597-8069-1ccadfca9fba, kind=step, name=build welcome pack).",
+      "detail": "Expected 1 try; observed 2 tries, 1 cut short by a stopped worker. Compared step:build welcome pack (fixture: run_id=01a23815-c4de-7c85-8c15-74d990b35533, kind=step, name=build welcome pack).",
       "source": "derived"
     }
-  ]
+  ],
+  "facts": {
+    "execution": {
+      "status": "completed",
+      "statusRaw": "completed",
+      "activity": "finished",
+      "source": "workflowStore"
+    },
+    "evidence": {
+      "completeness": "complete",
+      "gaps": [],
+      "bounds": [
+        {
+          "id": "journal",
+          "label": "Journal entries",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 9,
+          "total": {
+            "state": "value",
+            "value": 9
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        },
+        {
+          "id": "waits",
+          "label": "Tokens the run owns",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 0,
+          "total": {
+            "state": "unavailable",
+            "reason": "the store deletes a run's tokens when it ends, so one it claimed and never waited for leaves no record"
+          },
+          "nextCursor": null,
+          "window": "the tokens the run still owns",
+          "reason": null
+        },
+        {
+          "id": "resumes",
+          "label": "Resumed values",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 0,
+          "total": {
+            "state": "value",
+            "value": 0
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        },
+        {
+          "id": "observations",
+          "label": "Observations of the run",
+          "completeness": "complete",
+          "limit": 5000,
+          "returned": 0,
+          "total": {
+            "state": "value",
+            "value": 0
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        }
+      ]
+    },
+    "observation": {
+      "availability": "none",
+      "completeness": "unknown",
+      "freshness": "unknown",
+      "writtenThrough": {
+        "state": "unknown",
+        "reason": "Spinto's observers don't record it yet"
+      },
+      "knownLost": {
+        "state": "unknown",
+        "reason": "Spinto's observers don't record it yet"
+      },
+      "observers": [],
+      "detail": "Spinto has no observations of this run: it ran before Spinto was installed, more than 7 days ago, or in processes without Spinto's observer. Tries the runtime counted are shown without their times and errors."
+    },
+    "reconciliation": {
+      "outcome": "pass",
+      "detail": "`laravel::workflow::find` agrees with the store's rows: status `completed`, 9 entries, each with the same kind, name, status and tries."
+    },
+    "snapshot": {
+      "consistency": "interval",
+      "readStartedAt": "2026-12-02T18:48:57.695397Z",
+      "readFinishedAt": "2026-12-02T18:48:57.700457Z",
+      "rereads": 0,
+      "detail": "Spinto read the run, its journal, its tokens, their values' times, Spinto's observations and the runtime's own answer one after another between these times. A run that advanced in between can show parts of both moments."
+    },
+    "behavior": {
+      "outcome": "fail",
+      "declared": 2,
+      "passed": 0,
+      "failed": 1,
+      "blocked": 1,
+      "notRun": 0,
+      "detail": "2 declared for this workflow: 0 passed, 1 failed, 1 blocked, 0 not run."
+    }
+  }
 }

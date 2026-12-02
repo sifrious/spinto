@@ -20,7 +20,8 @@ import type {
 
 /*
  * The TypeScript mirror must name exactly the fields the Rust contracts serialize. Each key list is
- * checked by the compiler against its interface, and here against a record the reader wrote.
+ * checked by the compiler against its interface, and here against a record the reader wrote. `bounds` is absent unless a
+ * limit cut the read, so recorded ones don't have it.
  */
 type Keys<T> = Record<keyof T, true>;
 
@@ -50,7 +51,7 @@ const link: Keys<RunJobLink> = {
     jobOutcome: true,
     source: true,
 };
-const history: Keys<JobHistory> = { job: true, name: true, queue: true, attempts: true, failed: true, runs: true, provenance: true };
+const history: Keys<Omit<JobHistory, 'bounds'>> = { job: true, name: true, queue: true, attempts: true, failed: true, runs: true, provenance: true };
 const attemptTree: Keys<AttemptTree> = { runId: true, jobAttempts: true, links: true, gaps: true, provenance: true };
 const treeJobAttempt: Keys<TreeJobAttempt> = { attempt: true, advances: true };
 const advance: Keys<TreeAdvance> = { workflow: true, outcome: true, startedAt: true, finishedAt: true, durationMs: true, tries: true };
@@ -64,7 +65,7 @@ const stepTry: Keys<TreeStepTry> = {
     durationMs: true,
     error: true,
 };
-const workersKeys: Keys<Workers> = { checkInSeconds: true, workers: true, provenance: true };
+const workersKeys: Keys<Omit<Workers, 'bounds'>> = { checkInSeconds: true, workers: true, provenance: true };
 const worker: Keys<Worker> = {
     host: true,
     pid: true,
@@ -76,7 +77,7 @@ const worker: Keys<Worker> = {
     notSeenAfter: true,
     source: true,
 };
-const throughputKeys: Keys<JobThroughput> = {
+const throughputKeys: Keys<Omit<JobThroughput, 'bounds'>> = {
     range: true,
     since: true,
     until: true,

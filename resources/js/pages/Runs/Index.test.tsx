@@ -28,6 +28,18 @@ describe('Runs', () => {
         expect(within(rows[3]!).getByText('Sleeping')).toBeTruthy();
     });
 
+    it('says what a limit left out of the list, and nothing when nothing was', () => {
+        const rows = { items: [run()], perPage: 25, nextCursor: null, total: { state: 'unknown' as const, reason: 'not counted' } };
+        const bound = { id: 'searchedValues', label: 'Label values', limit: 500, total: rows.total, nextCursor: null, window: null };
+
+        const { unmount } = page({ state: 'ok', value: { ...rows, bounds: [{ ...bound, completeness: 'complete', returned: 3, reason: null }] } });
+        expect(document.querySelector('[data-bounds]')).toBeNull();
+        unmount();
+
+        page({ state: 'ok', value: { ...rows, bounds: [{ ...bound, completeness: 'partial', returned: 500, reason: 'Search for more of the value.' }] } });
+        expect(document.querySelector('[data-bounds]')?.textContent).toBe('Not everything was readLabel values: Search for more of the value.');
+    });
+
     it('stacks when it started, its last activity and a retried entry’s try under the cells beside them', () => {
         const ended = '2026-12-02T01:18:26.000Z';
         const finished = run({ finishedAt: { state: 'value', value: ended }, lastActivityAt: ended });

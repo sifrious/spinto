@@ -187,9 +187,9 @@ impl Queues {
         let paged = match given(filters.cursor.as_ref()) {
             Some(cursor) => {
                 let Ok(cursor) = cursor.parse::<i64>() else {
-                    return Err(invalid(format!(
-                        "the cursor `{cursor}` isn't a failed job's `id`"
-                    )));
+                    return Err(invalid(
+                        "the cursor isn't a failed job's `id`; start from the first page".into(),
+                    ));
                 };
                 query.clone().filter(col("id").lt(cursor))
             }
@@ -228,6 +228,7 @@ impl Queues {
                 per_page,
                 next_cursor,
                 total,
+                bounds: Vec::new(),
             }),
             cloud,
             actions,
@@ -274,7 +275,14 @@ impl Queues {
         );
         let per_page = per_page(filters.per_page);
         let paged = match given(filters.cursor.as_ref()) {
-            Some(cursor) => query.clone().filter(col("id").lt(cursor)),
+            Some(cursor) => {
+                let Ok(after) = cursor.parse::<BatchId>() else {
+                    return Err(invalid(
+                        "the cursor isn't a batch's ID; start from the first page".into(),
+                    ));
+                };
+                query.clone().filter(col("id").lt(after.to_string()))
+            }
             None => query.clone(),
         };
         let mut rows: Vec<BatchRow> = paged
@@ -295,6 +303,7 @@ impl Queues {
             per_page,
             next_cursor,
             total,
+            bounds: Vec::new(),
         })
     }
 

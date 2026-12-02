@@ -17,6 +17,7 @@ pub(crate) mod queues;
 mod workflows;
 
 pub use self::workflows::Include;
+pub(super) use self::workflows::whole_run;
 
 /// Every tool group's router, added together.
 pub(super) fn registry() -> ToolRouter<SpintoMcp> {

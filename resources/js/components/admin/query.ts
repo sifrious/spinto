@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 
-/** Query parameters that belong to the pagination, not to the filters. */
-export const pageParams = ['cursor', 'trail'] as const;
+/** The query parameters that belong to the pagination, not to the filters, set to the newest page. */
+export const newestPage = { cursor: null, trail: null, page: null };
 
 /** The current page's URL, as an object, from Inertia's `page.url`. */
 export function currentUrl(pageUrl: string): URL {
@@ -28,7 +28,7 @@ export function withQuery(pageUrl: string, changes: Record<string, string | null
  * shared. Typing in the search box replaces the history entry instead of adding one per keystroke.
  */
 export function applyFilters(pageUrl: string, changes: Record<string, string | null>, { replace = false } = {}) {
-    const href = withQuery(pageUrl, { ...changes, cursor: null, trail: null });
+    const href = withQuery(pageUrl, { ...changes, ...newestPage });
 
     router.get(href, {}, { preserveState: true, preserveScroll: true, replace });
 }

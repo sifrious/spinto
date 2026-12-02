@@ -3,6 +3,7 @@
  * together. tests/fixtures/observations.*.json are serialized by the Rust types.
  */
 
+import type { ReadBound } from './evidence';
 import type { AttemptOutcome, DurationStats, ErrorRecord, Known, Provenance, Source, Timestamp } from './spinto';
 
 /** A record without a trace ID carries `unsupported` instead, saying tracing isn't configured. */
@@ -47,6 +48,8 @@ export interface JobHistory {
     failed: Known<ErrorRecord>;
     runs: RunJobLink[];
     provenance: Provenance;
+    /** What a limit cut while reading the job. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface JobNameThroughput {
@@ -66,6 +69,8 @@ export interface JobThroughput {
     durations: DurationStats;
     jobs: JobNameThroughput[];
     aggregation: string[];
+    /** What a limit cut while counting. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export type WorkerLiveness = 'seen' | 'notSeen';
@@ -86,6 +91,8 @@ export interface Workers {
     checkInSeconds: number;
     workers: Worker[];
     provenance: Provenance;
+    /** What a limit cut while reading the check-ins. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface TreeStepTry {

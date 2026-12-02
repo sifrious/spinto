@@ -1,4 +1,4 @@
-import { ActionCommands, ReadErrorCallout, useLiveReload, type Outcome } from '../../components/admin';
+import { ActionCommands, BoundsNotice, ReadErrorCallout, useLiveReload, type Outcome } from '../../components/admin';
 import { WorkersTable } from '../../components/workers/Workers';
 import { ConnectionStatus, Mono, PageHeader } from '../../components/ui';
 import type { Action, CloudLink, Known, Table, Workers } from '../../contracts/spinto';
@@ -25,7 +25,14 @@ export default function WorkersIndex({ table, pollSeconds, workers, actions, clo
                 actions={<ConnectionStatus state={live.state} updatedAt={live.updatedAt} intervalSeconds={live.intervalSeconds} reason={live.reason} />}
             />
             <div className="space-y-10">
-                {workers.state === 'error' ? <ReadErrorCallout error={workers.error} /> : <WorkersTable table={table} workers={workers.value} cloud={cloud} />}
+                {workers.state === 'error' ? (
+                    <ReadErrorCallout error={workers.error} />
+                ) : (
+                    <div className="space-y-6">
+                        <BoundsNotice bounds={workers.value.bounds} />
+                        <WorkersTable table={table} workers={workers.value} cloud={cloud} />
+                    </div>
+                )}
 
                 <section aria-labelledby="worker-commands" className="max-w-2xl space-y-3">
                     <div className="space-y-1">
