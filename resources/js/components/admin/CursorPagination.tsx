@@ -50,7 +50,7 @@ export function CursorPagination({ page, noun, className }: CursorPaginationProp
     return (
         <nav aria-label={`${noun} pages`} className={cn('flex flex-wrap items-center justify-between gap-3 pt-3', className)}>
             <p className="text-xs font-medium text-zinc-500 tabular-nums dark:text-zinc-400" aria-live="polite">
-                {count === 0 ? `No ${noun} on this page` : `${number.format(count)} ${noun}`}
+                {count === 0 ? `No ${noun} on this page` : `${number.format(count)} shown`}
                 {total !== null && ` of ${number.format(total)}`}
                 {pageNumber > 1 && ` · page ${pageNumber}`}
             </p>

@@ -5,7 +5,8 @@ import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import AppShell from './layouts/AppShell';
 
-const pages = import.meta.glob<{ default: ComponentType }>('./pages/**/*.tsx', { eager: true });
+// Tests sit beside their pages; they never ship.
+const pages = import.meta.glob<{ default: ComponentType }>(['./pages/**/*.tsx', '!./pages/**/*.test.tsx'], { eager: true });
 
 void createInertiaApp({
     resolve: (name) => {
