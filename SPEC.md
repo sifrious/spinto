@@ -92,6 +92,9 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 |----|-----|-------------|
 | R120 | E | When a queue driver is slow, down or broken, the system still answers within one deadline that doesn't depend on how many drivers are, and says for each queue whether its counts are the driver's answer now, an earlier one with its time, or missing and why. |
 | R121 | E | When a developer or an agent reads the environment, the system asks no queue driver. |
+| R122 | E | When one of Spinto's own tables lacks a column this version reads, the system names the column and shows no job history or workers from it, rather than calling the table complete or empty. |
+| R123 | E | When an application is rolled back to the release before, on the same database, the system keeps recording and showing the records of both versions. |
+| R124 | A | When the frontend is built, the system writes the license of every third-party package in it beside it, and fails when one is missing. |
 
 ### Technology the owner chose
 | ID | E/A | Requirement |

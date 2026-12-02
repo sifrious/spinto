@@ -16,6 +16,7 @@ use crate::contracts::queues::{
     Platform, QueueCapabilities, QueueDepth, TableSource,
 };
 use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, Source};
+use crate::observations::OBSERVATION_COLUMNS;
 use crate::workflows::{PayloadPolicy, ReaderError, check_tables};
 
 /// Failed jobs or batches per page when the filters don't say.
@@ -442,9 +443,15 @@ impl Queues {
             )
             .await,
         );
-        let observations = tables(None, &[(OBSERVATIONS_TABLE, &[])]).await;
+        let observations = tables(None, &[(OBSERVATIONS_TABLE, &OBSERVATION_COLUMNS[..])]).await;
         let job_history = match observations.schema.outcome {
             CheckOutcome::Pass => Known::value(observations),
+            CheckOutcome::Fail if observations.schema.missing.len() < OBSERVATION_COLUMNS.len() => {
+                Known::unsupported(format!(
+                    "Spinto's own table lacks columns this version reads: {}. Run the application's `migrate`, and if that changes nothing, the table is another version's",
+                    observations.schema.missing.join(", ")
+                ))
+            }
             CheckOutcome::Fail => Known::unsupported(format!(
                 "Spinto's observations table `{OBSERVATIONS_TABLE}` doesn't exist, so no job attempts were recorded. Nothing survives a finished job on any driver, so job history starts when Spinto's observer is installed and migrated"
             )),

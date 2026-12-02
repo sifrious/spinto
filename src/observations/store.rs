@@ -23,7 +23,7 @@ pub const MAX_WORKERS: u64 = 500;
 /// How many keys one `in (…)` list holds.
 const CHUNK: usize = 200;
 
-const COLUMNS: [&str; 13] = [
+pub(crate) const COLUMNS: [&str; 13] = [
     "kind",
     "subject",
     "part",

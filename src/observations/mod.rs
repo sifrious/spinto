@@ -35,6 +35,7 @@ pub(crate) use self::read::{COARSE, observe};
 pub use self::read::{JobFilters, Unreadable};
 pub use self::record::{CAPACITY, flush, pending, record};
 use self::rows::{JOB_ATTEMPT, JOB_FAILED, ObservationRow, RUN_ENDED, SIGHTINGS};
+pub(crate) use self::store::COLUMNS as OBSERVATION_COLUMNS;
 use crate::SpintoConfig;
 use crate::workflows::redaction::{first_line, redact_text};
 

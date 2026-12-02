@@ -44,9 +44,9 @@
         },
         "probe": {
           "state": "fresh",
-          "askedAt": "2026-12-02T20:20:35.009129Z",
-          "answeredAt": "2026-12-02T20:20:35.010846Z",
-          "lastSuccessAt": "2026-12-02T20:20:35.010846Z",
+          "askedAt": "2026-12-02T20:28:28.005674Z",
+          "answeredAt": "2026-12-02T20:28:28.00647Z",
+          "lastSuccessAt": "2026-12-02T20:28:28.00647Z",
           "reason": null,
           "detail": null
         }
@@ -76,8 +76,8 @@
         },
         "probe": {
           "state": "unsupported",
-          "askedAt": "2026-12-02T20:20:26.998515Z",
-          "answeredAt": "2026-12-02T20:20:26.999226Z",
+          "askedAt": "2026-12-02T20:28:20.015475Z",
+          "answeredAt": "2026-12-02T20:28:20.015886Z",
           "lastSuccessAt": null,
           "reason": "notCompiled",
           "detail": "the `redis` driver isn't compiled into the application: `laravel-rust` needs its `redis` feature"
@@ -92,8 +92,8 @@
         },
         "probe": {
           "state": "unsupported",
-          "askedAt": "2026-12-02T20:20:26.99853Z",
-          "answeredAt": "2026-12-02T20:20:26.999255Z",
+          "askedAt": "2026-12-02T20:28:20.015484Z",
+          "answeredAt": "2026-12-02T20:28:20.015903Z",
           "lastSuccessAt": null,
           "reason": "notCompiled",
           "detail": "the `sqs` driver isn't compiled into the application: `laravel-rust` needs its `sqs` feature"
@@ -159,7 +159,7 @@
         "schema": {
           "outcome": "pass",
           "missing": [],
-          "detail": "Every column Spinto reads is present: spinto_observations (0)."
+          "detail": "Every column Spinto reads is present: spinto_observations (13)."
         }
       }
     },
