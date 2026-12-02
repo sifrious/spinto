@@ -125,7 +125,7 @@ The run stops at once to wait for an approval. Approve customer 1, the customer 
 
 The run then fails to provision twice, retries, builds the welcome pack for 20 seconds, sleeps through a 10-second cooling-off period and completes. `demo:approve 1 --reject` rejects the customer instead.
 
-To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
+To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It takes everything but `DATABASE_URL` from the example's `.env` above, `APP_KEY` included. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
 
 ```shell
 DATABASE_URL=postgres://127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo
