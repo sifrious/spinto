@@ -1,0 +1,241 @@
+//! The payload policy every payload, error and attribute value passes through.
+
+use serde_json::json;
+use spinto::SpintoConfig;
+use spinto::contracts::Known;
+use spinto::workflows::redaction::{PayloadMode, PayloadPolicy, REDACTED, first_line, redact_text};
+
+fn config(payloads: &str, redact_keys: &[&str], payload_limit: usize) -> SpintoConfig {
+    SpintoConfig {
+        path: "/spinto".into(),
+        enabled: true,
+        payloads: payloads.into(),
+        redact_keys: redact_keys.iter().map(|key| (*key).to_owned()).collect(),
+        payload_limit,
+        poll_seconds: 5,
+        mcp_token: None,
+    }
+}
+
+fn shown(policy: &PayloadPolicy, stored: &str) -> spinto::contracts::RedactedJson {
+    match policy.payload(stored) {
+        Known::Value { value } => value,
+        other => panic!("the payload is shown: {other:?}"),
+    }
+}
+
+#[test]
+fn the_onboarding_input_hides_its_billing_token_and_keeps_the_email() {
+    let policy = PayloadPolicy::default();
+    let stored = r#"{"customer_id":3,"email":"ada@example.com","billing_token":"tok_live_demo_3_secret","plan":"team"}"#;
+    let payload = shown(&policy, stored);
+
+    assert_eq!(
+        payload.json,
+        json!({"customer_id": 3, "email": "ada@example.com", "billing_token": REDACTED, "plan": "team"})
+    );
+    assert_eq!(payload.redacted_paths, ["/billing_token"]);
+    assert!(!payload.truncated);
+    assert_eq!(payload.bytes, stored.len());
+}
+
+#[test]
+fn secret_keys_match_anywhere_in_the_name_and_in_any_case() {
+    let policy = PayloadPolicy::default();
+    for key in [
+        "password",
+        "DB_PASSWORD",
+        "passwd",
+        "client_secret",
+        "accessToken",
+        "API_KEY",
+        "apikey",
+        "key",
+        "stripe_key",
+        "signing-key",
+        "publicKey",
+        "Authorization",
+        "auth_header",
+        "cookie",
+        "session_id",
+        "credentials",
+        "private_note",
+        "card_number",
+        "cvv",
+        "cvc2",
+        "iban",
+        "ssn",
+        "userSSN",
+        "cardNumber",
+        "x-auth",
+        "oauth",
+        "sessionid",
+        "authkey",
+    ] {
+        assert!(policy.is_secret_key(key), "{key} is secret");
+    }
+    for key in [
+        "email",
+        "plan",
+        "customer_id",
+        "keyboard",
+        "monkey",
+        "subdomain",
+        "account_id",
+        "author",
+        "discard",
+        "classname",
+        "possession",
+        "lessons",
+    ] {
+        assert!(!policy.is_secret_key(key), "{key} isn't secret");
+    }
+}
+
+#[test]
+fn nested_values_record_json_pointers() {
+    let policy = PayloadPolicy::default();
+    let payload = shown(
+        &policy,
+        r#"{"account":{"id":"acct_1","api_key":"sk_test_demo_51"},"headers":[{"name":"x","value":"Bearer abcdefgh12345678"}],"a/b":{"token":"t"}}"#,
+    );
+
+    assert_eq!(payload.json["account"]["id"], "acct_1");
+    assert_eq!(payload.json["account"]["api_key"], REDACTED);
+    assert_eq!(
+        payload.json["headers"][0]["value"],
+        format!("Bearer {REDACTED}")
+    );
+    assert_eq!(payload.json["a/b"]["token"], REDACTED);
+    // In document order: the framework keeps JSON objects' key order.
+    assert_eq!(
+        payload.redacted_paths,
+        ["/account/api_key", "/headers/0/value", "/a~1b/token"]
+    );
+}
+
+#[test]
+fn credential_looking_values_are_redacted_under_any_key() {
+    for (text, expected) in [
+        (
+            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abc",
+            "Authorization: Bearer [redacted]",
+        ),
+        (
+            "charge with sk_live_51HxYz and retry",
+            "charge with [redacted] and retry",
+        ),
+        ("card tok_visa_4242abcd", "card [redacted]"),
+        (
+            "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV",
+            "jwt [redacted]",
+        ),
+        (
+            "postgres://app:hunter2@db.internal/app",
+            "postgres://app:[redacted]@db.internal/app",
+        ),
+        ("password=hunter2 user=ada", "password=[redacted] user=ada"),
+        (
+            "checksum 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+            "checksum [redacted]",
+        ),
+        ("ghp_abcdefghijklmnopqrstuvwxyz0123456789", "[redacted]"),
+        ("AKIAIOSFODNN7EXAMPLE", "[redacted]"),
+    ] {
+        assert_eq!(redact_text(text), expected, "{text}");
+    }
+}
+
+#[test]
+fn ordinary_values_survive() {
+    for text in [
+        "ada@example.com",
+        "01a234c7-65e3-7c96-8b40-f1ee6d1bd59e",
+        "the provisioning API answered 503 (controlled failure 1 of 2)",
+        "Basic validation failed for customer 3",
+        "customers.3.approval",
+        "acct_0003",
+        "/var/www/app/storage/framework/cache/data",
+        "build_welcome_pack_for_customer_with_long_name",
+    ] {
+        assert_eq!(redact_text(text), text);
+    }
+}
+
+#[test]
+fn errors_redact_values_and_keep_the_first_line() {
+    let policy = PayloadPolicy::default();
+    let error = policy.error("\n  the gateway refused sk_test_abcdef123\nstack: frame 1\n");
+
+    assert_eq!(error.first_line, "the gateway refused [redacted]");
+    assert!(error.message.contains("stack: frame 1"));
+    assert!(!error.message.contains("sk_test"));
+    assert_eq!(first_line(&"x".repeat(400)).chars().count(), 301);
+}
+
+#[test]
+fn attributes_hide_secret_names_and_redact_values() {
+    let policy = PayloadPolicy::default();
+
+    assert_eq!(policy.attribute("customer", "3"), "3");
+    assert_eq!(policy.attribute("session", "abc"), REDACTED);
+    assert_eq!(
+        policy.attribute("note", "uses sk_live_abcdef"),
+        format!("uses {REDACTED}")
+    );
+}
+
+#[test]
+fn hidden_mode_shows_no_payload() {
+    let policy = PayloadPolicy::from_config(&config("hidden", &[], 65_536));
+
+    assert_eq!(policy.mode, PayloadMode::Hidden);
+    assert!(matches!(
+        policy.payload(r#"{"plan":"team"}"#),
+        Known::Redacted { .. }
+    ));
+    assert_eq!(policy.describe(), "hidden");
+    // A value Spinto doesn't know hides too, so a typo never shows more.
+    assert_eq!(
+        PayloadPolicy::from_config(&config("redcated", &[], 10)).mode,
+        PayloadMode::Hidden
+    );
+}
+
+#[test]
+fn extra_keys_come_from_the_config() {
+    let policy = PayloadPolicy::from_config(&config("redacted", &["Tax_ID", " "], 65_536));
+
+    assert_eq!(policy.extra_keys, ["tax_id"]);
+    let payload = shown(
+        &policy,
+        r#"{"tax_id":"12-345","customer_tax_id":"9","plan":"team"}"#,
+    );
+    assert_eq!(
+        payload.json,
+        json!({"tax_id": REDACTED, "customer_tax_id": REDACTED, "plan": "team"})
+    );
+}
+
+#[test]
+fn large_payloads_are_cut_after_redaction() {
+    let policy = PayloadPolicy::from_config(&config("redacted", &[], 40));
+    let stored = r#"{"password":"hunter2","notes":"ééééééééééééééééééééééééééé"}"#;
+    let payload = shown(&policy, stored);
+
+    assert!(payload.truncated);
+    let text = payload.json.as_str().expect("a cut payload is text");
+    assert!(text.len() <= 40);
+    assert!(text.starts_with(r#"{"notes":"#) || text.starts_with(r#"{"password":"[redacted]""#));
+    assert!(!text.contains("hunter2"));
+    assert_eq!(payload.redacted_paths, ["/password"]);
+    assert_eq!(payload.bytes, stored.len());
+}
+
+#[test]
+fn text_that_isnt_json_is_unknown() {
+    assert!(matches!(
+        PayloadPolicy::default().payload("not json"),
+        Known::Unknown { .. }
+    ));
+}
