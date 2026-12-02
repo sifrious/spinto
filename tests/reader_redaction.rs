@@ -171,7 +171,14 @@ fn credential_looking_values_are_redacted_under_any_key() {
             "[redacted] failed",
         ),
         // A hex run inside a path or joined by `+` is judged on its own.
-        ("objects/9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b", "[redacted]"),
+        (
+            "objects/9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
+            "objects/[redacted]",
+        ),
+        (
+            "http://jaeger:16686/trace/9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b",
+            "http://jaeger:16686/trace/[redacted]",
+        ),
         ("blob+9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b", "[redacted]"),
         // A quoted value runs to its real closing quote, past backslash escapes.
         (
@@ -179,6 +186,7 @@ fn credential_looking_values_are_redacted_under_any_key() {
             r#"{\"password\":\"[redacted]\"}"#,
         ),
         (r#"password="V13aq\"V13bq""#, r#"password="[redacted]""#),
+        (r"password='V14aq\'V14bq'", "password='[redacted]'"),
         // A pair is secret when its name would be a secret JSON key, quoted or JSON-escaped, and
         // a quoted value is hidden whole.
         (
@@ -381,4 +389,20 @@ fn text_that_isnt_json_is_unknown() {
         PayloadPolicy::default().payload("not json"),
         Known::Unknown { .. }
     ));
+}
+
+/// Redaction takes time in proportion to the text, even text built to make a pattern rescan:
+/// every input here once took minutes.
+#[test]
+fn adversarial_text_is_redacted_in_proportional_time() {
+    for unit in ["k=", "a://b:", "password=", "\"\\"] {
+        let text = unit.repeat(100_000 / unit.len());
+        let started = std::time::Instant::now();
+        redact_text(&text);
+        let took = started.elapsed();
+        assert!(
+            took < std::time::Duration::from_secs(2),
+            "{unit:?}: {took:?}"
+        );
+    }
 }
