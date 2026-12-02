@@ -24,10 +24,13 @@ mod queue_schema {
 const RUN: &str = "019ae0b2-5c41-7d3a-9e11-3f7c2a8b6d10";
 const ACCESS_HEADER: &str = "x-test-access";
 
-/// Values that must never leave Spinto: credentials the redaction replaces, and a hidden context
-/// value and its name, which the reader drops.
-const SECRETS: [&str; 6] = [
+/// Values that must never leave Spinto: credentials the redaction replaces, an attribute name and
+/// a JSON key that look like credentials, and a hidden context value and its name, which the
+/// reader drops.
+const SECRETS: [&str; 8] = [
     "tok_live_fixture_secret_42",
+    "sk_live_fixture_attrname_7",
+    "sk_live_fixture_payloadkey_9",
     "sk_live_fixture_secret_99",
     "hunter2-fixture",
     "pin-fixture-hidden-7",
@@ -107,7 +110,7 @@ async fn host(database: &Database, payloads: &str) -> Application {
             .insert(values! {
                 id: RUN,
                 workflow: "tests.sign-up",
-                input: r#"{"email":"ada@example.com","billing_token":"tok_live_fixture_secret_42"}"#,
+                input: r#"{"email":"ada@example.com","billing_token":"tok_live_fixture_secret_42","sk_live_fixture_payloadkey_9":"plain"}"#,
                 context: r#"{"logged":{"tenant":"acme"},"hidden":{"support_pin":"pin-fixture-hidden-7"}}"#,
                 connection: "database",
                 queue: "default",
@@ -122,6 +125,13 @@ async fn host(database: &Database, payloads: &str) -> Application {
                 run_id: RUN,
                 name: "api_token",
                 value: "tok_live_fixture_secret_42",
+            })
+            .await?;
+        db::table("workflow_attributes")
+            .insert(values! {
+                run_id: RUN,
+                name: "sk_live_fixture_attrname_7",
+                value: "x",
             })
             .await?;
         db::table("workflow_steps")

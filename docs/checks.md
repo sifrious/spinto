@@ -152,3 +152,4 @@ Save a run's detail from the run page's Inertia response (`props.detail`) or fro
 - Behaviors are checked when a run is opened, on its page or through `inspect_workflow_run`, and on the Verification page for each workflow's 25 newest finished runs. Run lists and counts don't evaluate them.
 - A behavior sees one run. Rules across runs, such as "no customer is onboarded twice", aren't expected behaviors.
 - The runtime keeps a step's try count and last error only. Until Spinto observes a step's tries, a behavior about individual tries can only be blocked or fail on a count above one.
+- A behavior keyed on a step's name reads "not run" when that name looks like a credential, because the run shows it as `[redacted N]`.

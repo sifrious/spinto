@@ -9,6 +9,9 @@
 //!   [`SECRET_KEY_PARTS`], when one of its words is in [`SECRET_KEY_WORDS`], when its last word is
 //!   `key` (`api_key`, `signing-key`, `publicKey`), or when it contains one of the extra substrings
 //!   in `SPINTO_REDACT_KEYS`.
+//! - A JSON key or an attribute name that itself looks like a credential is replaced by
+//!   `[redacted N]`, numbered in order within the payload or the run's attributes, and its value is
+//!   replaced too. Its `redactedPaths` entry names the replacement, never the key.
 //! - A string value that looks like a credential, anywhere, has the credential replaced: bearer
 //!   and basic authorization values, provider keys such as `sk_live_…` and `tok_…`, JWTs,
 //!   `password=…`-style pairs, passwords in URLs, and long hex or base64 strings. Emails stay.
@@ -19,6 +22,7 @@
 //! `tokenizer` contains `token` and is hidden. Short words such as `auth`, `card` and `ssn` match
 //! only as whole words, so `author`, `discard` and `classname` stay visible.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -142,7 +146,7 @@ impl PayloadPolicy {
             );
         };
         let mut paths = Vec::new();
-        let value = self.redact_value(value, &mut String::new(), &mut paths);
+        let value = self.redact_value(value, &mut String::new(), &mut paths, &mut Names::default());
         let text = serde_json::to_string(&value).unwrap_or_default();
         let (json, truncated) = if text.len() > self.limit {
             (Value::String(cut(&text, self.limit).to_owned()), true)
@@ -158,25 +162,33 @@ impl PayloadPolicy {
         })
     }
 
-    /// Redact a JSON value, recording the JSON pointer of each value it replaces.
+    /// Redact a JSON value, recording the JSON pointer of each value it replaces. `keys` numbers
+    /// the keys that look like credentials, so one payload never shows two under the same name.
     pub fn redact_value(
         &self,
         value: Value,
         pointer: &mut String,
         paths: &mut Vec<String>,
+        keys: &mut Names,
     ) -> Value {
         match value {
             Value::Object(map) => Value::Object(
                 map.into_iter()
                     .map(|(key, value)| {
+                        let (key, secret) = if Names::replaces(&key) {
+                            (keys.show(&key), true)
+                        } else {
+                            let secret = self.is_secret_key(&key);
+                            (key, secret)
+                        };
                         let length = pointer.len();
                         pointer.push('/');
                         pointer.push_str(&key.replace('~', "~0").replace('/', "~1"));
-                        let value = if self.is_secret_key(&key) {
+                        let value = if secret {
                             paths.push(pointer.clone());
                             Value::String(REDACTED.into())
                         } else {
-                            self.redact_value(value, pointer, paths)
+                            self.redact_value(value, pointer, paths, keys)
                         };
                         pointer.truncate(length);
                         (key, value)
@@ -191,7 +203,7 @@ impl PayloadPolicy {
                         let length = pointer.len();
                         pointer.push('/');
                         pointer.push_str(&index.to_string());
-                        let value = self.redact_value(value, pointer, paths);
+                        let value = self.redact_value(value, pointer, paths, keys);
                         pointer.truncate(length);
                         value
                     })
@@ -212,6 +224,23 @@ impl PayloadPolicy {
     /// replaced.
     pub fn text(&self, text: &str) -> String {
         redact_text(text)
+    }
+
+    /// A run's attributes as Spinto shows them. A name that looks like a credential is replaced by
+    /// `[redacted N]`, numbered in name order, and its value is hidden; other values go through
+    /// [`Self::attribute`].
+    pub fn attributes(&self, stored: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+        let mut names = Names::default();
+        stored
+            .iter()
+            .map(|(name, value)| {
+                if Names::replaces(name) {
+                    (names.show(name), REDACTED.to_owned())
+                } else {
+                    (name.clone(), self.attribute(name, value))
+                }
+            })
+            .collect()
     }
 
     /// An attribute's value, hidden entirely when its name looks secret.
@@ -242,7 +271,8 @@ impl PayloadPolicy {
 /// Spinto's own.
 ///
 /// One `Names` serves one run: its journal first, then whatever else names its entries, such as
-/// Spinto's observations of its steps.
+/// Spinto's observations of its steps. A run's attribute names, and the keys of one payload, are
+/// numbered by their own `Names`.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct Names {
     replaced: Vec<String>,
@@ -251,7 +281,7 @@ pub struct Names {
 impl Names {
     /// `name` as Spinto shows it.
     pub fn show(&mut self, name: &str) -> String {
-        if !name.contains("[redacted") && redact_text(name) == name {
+        if !Self::replaces(name) {
             return name.to_owned();
         }
         let number = match self.replaced.iter().position(|known| known == name) {
@@ -263,6 +293,11 @@ impl Names {
         };
 
         format!("[redacted {number}]")
+    }
+
+    /// Whether [`Names::show`] replaces `name`: it looks like a credential, or holds `[redacted`.
+    pub fn replaces(name: &str) -> bool {
+        name.contains("[redacted") || redact_text(name) != name
     }
 
     /// Whether a shown name is one [`Names::show`] replaced.

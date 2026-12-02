@@ -92,14 +92,20 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
     }
     let waits = record.waits.iter().flatten().map(|row| &row.token);
     let resumes = record.resumes.iter().flatten().map(|row| &row.token);
-    for (table, rows) in [
+    // The record keeps attribute names as stored; the summary replaces them.
+    let attributes = record.attributes.keys();
+    for (column, rows) in [
         (
-            &tables.waits,
+            format!("{}.token", tables.waits),
             waits.filter(|token| Names::is_replaced(token)).count(),
         ),
         (
-            &tables.resumes,
+            format!("{}.token", tables.resumes),
             resumes.filter(|token| Names::is_replaced(token)).count(),
+        ),
+        (
+            format!("{}.name", tables.attributes),
+            attributes.filter(|name| Names::replaces(name)).count(),
         ),
     ] {
         if rows > 0 {
@@ -108,7 +114,7 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
             } else {
                 format!("{rows} rows")
             };
-            paths.push(format!("{table}.token of {rows}"));
+            paths.push(format!("{column} of {rows}"));
         }
     }
     if paths.is_empty() {
@@ -120,7 +126,7 @@ pub fn names_check(record: &RunRecord, scope: &Scope) -> Option<EvidenceCheck> {
         label: "Redacted names".into(),
         outcome: CheckOutcome::Pass,
         detail: format!(
-            "Spinto replaced names that look like credentials, so they never leave the server: {}. Each distinct name is shown as `[redacted N]`, numbered in the order the run reached it, so its entries stay apart. Spinto shows no part of the name and no hash of it.",
+            "Spinto replaced names that look like credentials, so they never leave the server: {}. Each distinct name is shown as `[redacted N]`, numbered in the order the run reached it, so its entries stay apart; attribute names are numbered on their own, in name order, and their values are hidden. Spinto shows no part of the name and no hash of it.",
             paths.join("; ")
         ),
         source: Source::Derived,
@@ -268,7 +274,7 @@ pub fn last_activity_at(run: &RunRow, steps: &[StepRow]) -> Timestamp {
         .unwrap_or(run.created_at)
 }
 
-/// The tokens the run waits for now, as `RunInfo::waiting_for` lists them.
+/// The tokens a run that hasn't ended waits for now, as `RunInfo::waiting_for` lists them.
 pub fn waiting_for(steps: &[StepRow]) -> Vec<String> {
     let mut tokens: Vec<String> = Vec::new();
     for step in steps.iter().filter(|step| is_pending(step)) {
@@ -413,11 +419,13 @@ pub fn summary(
         ),
         tries,
         failure: failure(run, policy),
-        attributes: attributes
-            .iter()
-            .map(|(name, value)| (name.clone(), policy.attribute(name, value)))
-            .collect(),
-        waiting_for: waiting_for(steps),
+        attributes: policy.attributes(attributes),
+        // A run that has ended waits for nothing, whatever its last entry still says.
+        waiting_for: if ended {
+            Vec::new()
+        } else {
+            waiting_for(steps)
+        },
         purged: is_purged(run),
         provenance: provenance(scope, Some(&scope.tables.runs), format!("id={}", run.id)),
     }
@@ -591,6 +599,7 @@ pub fn waits(
 
         let state = match step.status.as_str() {
             "pending" if delivered.is_some() || resume_row.is_some() => WaitState::Resumed,
+            "pending" if ended => WaitState::Abandoned,
             "pending" => WaitState::Waiting,
             _ => match timed_out(step, purged) {
                 Some(true) => WaitState::TimedOut,
@@ -602,7 +611,7 @@ pub fn waits(
             (Some(row), _, _) => Known::value(row.created_at),
             (None, Some(at), _) => Known::value(at),
             (None, None, WaitState::Waiting) => Known::NotYet,
-            (None, None, WaitState::TimedOut) => Known::None,
+            (None, None, WaitState::TimedOut | WaitState::Abandoned) => Known::None,
             (None, None, WaitState::Unknown) => Known::unavailable(PURGED),
             (None, None, _) if ended => Known::unavailable(
                 "the store deletes a run's resume values when it ends; the entry's finishedAt is when the run read the value",
@@ -636,7 +645,10 @@ pub fn waits(
             entry_id: Known::value(entry_id(&step.kind, &step.name)),
             state,
             since: Known::value(step.started_at),
-            timeout_at: Known::from_option(step.wake_at, Known::None),
+            timeout_at: match state {
+                WaitState::Abandoned => Known::None,
+                _ => Known::from_option(step.wake_at, Known::None),
+            },
             resumed_at,
             provenance,
         });
