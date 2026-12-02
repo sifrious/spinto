@@ -94,6 +94,7 @@ pub fn shared(settings: &SpintoConfig) -> Panel {
         navigation: navigation(base, &SECTIONS),
         contract_version: CONTRACT_VERSION.into(),
         read_only: true,
+        payloads: crate::workflows::PayloadPolicy::from_config(settings).describe(),
     }
 }
 
