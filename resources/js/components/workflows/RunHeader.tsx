@@ -70,7 +70,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                 </Meta>
                 {wake && (
                     <Meta label="Next wake">
-                        <span className="text-zinc-500 italic dark:text-zinc-400">scheduled </span>
+                        {!scheduledPhrase(wake, now).startsWith('was due') && <span className="text-zinc-500 italic dark:text-zinc-400">scheduled </span>}
                         <span title={`${wake} UTC (workflow_runs.wake_at)`}>{scheduledPhrase(wake, now)}</span>
                     </Meta>
                 )}
