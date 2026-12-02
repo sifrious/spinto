@@ -15,7 +15,7 @@ import { LIGHT_CSS } from '../../components/visualization/export/standalone';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { PayloadInspector } from '../../components/workflows/inspector/PayloadInspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
-import { entryState, isCut } from '../../components/workflows/status';
+import { entryState, unreadJournal } from '../../components/workflows/status';
 
 /** The width of a Letter page inside its margins, in CSS pixels: 8.5in less 0.6in on each side. */
 const PAGE_WIDTH = 700;
@@ -41,6 +41,9 @@ export default function RunReport({ report }: RunReportProps) {
         );
 
     const { run } = detail;
+    const unread = unreadJournal(detail);
+    // Each section can be the only one in the report, so each says what it can't show.
+    const of = (description: string) => (unread ? `${description} Not the whole run: ${unread}` : description);
     const now = Date.parse(report.readAt);
     const tree = records.attemptTree;
     const timeline = timelinePages(detail, now);
@@ -62,7 +65,7 @@ export default function RunReport({ report }: RunReportProps) {
                 <ReportSection
                     id="graph"
                     title="Execution graph"
-                    description="What ran, top to bottom in the order the store recorded it. Entries side by side overlapped in time."
+                    description={of('What ran, top to bottom in the order the store recorded it. Entries side by side overlapped in time.')}
                     aside={<ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} down={() => graphImage(detail, 'down')} />}
                     lead={
                         graph.length > 0 ? (
@@ -87,7 +90,9 @@ export default function RunReport({ report }: RunReportProps) {
                 <ReportSection
                     id="timeline"
                     title="Timeline"
-                    description="Every entry on one time axis from when the run was created. Solid is work, light is waiting, dashed is scheduled, dotted is a stretch with nothing recorded."
+                    description={of(
+                        `Every entry ${unread ? 'Spinto read ' : ''}on one time axis from when the run was created. Solid is work, light is waiting, dashed is scheduled${unread ? '.' : ', dotted is a stretch with nothing recorded.'}`,
+                    )}
                     aside={<ImageMenu what="timeline" label="timeline" image={() => timelineImage(detail, now)} />}
                     lead={<ImageFigure image={timeline[0]!} what="timeline" />}
                 >
@@ -96,7 +101,7 @@ export default function RunReport({ report }: RunReportProps) {
             )}
 
             {records.entries && report.sections.some((section) => section.key === 'entries') && (
-                <ReportSection id="entries" title="Journal" description={`Each entry ${isCut(detail) ? 'Spinto read' : 'the runtime recorded'}, in the order the run reached it.`}>
+                <ReportSection id="entries" title="Journal" description={of(`Each entry ${unread ? 'Spinto read' : 'the runtime recorded'}, in the order the run reached it.`)}>
                     <ReportTable
                         table={journal(base, run.id)}
                         rows={detail.entries}
@@ -111,7 +116,7 @@ export default function RunReport({ report }: RunReportProps) {
                 <ReportSection
                     id="attempts"
                     title="Attempt tree"
-                    description="Each job attempt that advanced the run, the advances it ran, and the step tries each advance ran, as Spinto observed them."
+                    description={of('Each job attempt that advanced the run, the advances it ran, and the step tries each advance ran, as Spinto observed them.')}
                     aside={<ImageMenu what="attempts" label="attempt tree" image={() => attemptTreeImage(tree, run)} />}
                     lead={<ImageFigure image={attempts[0]!} what="attempts" />}
                 >
@@ -129,7 +134,7 @@ export default function RunReport({ report }: RunReportProps) {
             <ReportSection
                 id="details"
                 title="Run details"
-                description="The run’s input and output, its error, the names of its context values, its waits and where each record came from."
+                description={of('The run’s input and output, its error, the names of its context values, its waits and where each record came from.')}
             >
                 <div className="rounded-xl border border-zinc-200 p-5">
                     <RunInspector detail={detail} now={now} />
@@ -137,7 +142,7 @@ export default function RunReport({ report }: RunReportProps) {
             </ReportSection>
 
             {report.sections.some((section) => section.key === PAYLOADS) && (
-                <ReportSection id="payloads" title="Entry outputs" description="What each entry returned, after the payload policy.">
+                <ReportSection id="payloads" title="Entry outputs" description={of('What each entry returned, after the payload policy.')}>
                     <EntryOutputs entries={detail.entries} />
                 </ReportSection>
             )}

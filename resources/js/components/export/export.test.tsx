@@ -196,6 +196,25 @@ describe('the printable run report', () => {
         expect(document.querySelector('[data-report-section="attempts"]')).toBeNull();
     });
 
+    it('says in each section that the journal was cut, whichever sections the report has', () => {
+        const detail = cutRun();
+        detail.entries = detail.entries.slice(-1);
+        const { run, facts, error, contextKeys } = detail;
+
+        for (const key of ['graph', 'timeline', 'entries', 'payloads'] as const) {
+            const records = { run, facts, error, contextKeys, entries: detail.entries, ...(key === 'graph' && { graph: detail.graph }), ...(key === 'timeline' && { timeline: detail.timeline }) };
+            const { unmount } = renderPage('Reports/Run', RunReport, { report: runReport({ sections: [{ key, label: key, reason: null }], records }) }, '/spinto/reports/run/019ad2f4');
+            const sections = [...document.querySelectorAll('[data-report-section]')];
+
+            expect(sections.map((section) => section.getAttribute('data-report-section')).sort()).toEqual([key, 'details'].sort());
+            for (const section of sections) expect(section.textContent).toContain("3 earlier entries weren't read");
+            expect(document.body.textContent).not.toContain('Each entry the runtime recorded');
+            // A quiet stretch is drawn only where every entry was read.
+            for (const image of document.querySelectorAll<HTMLImageElement>('img[data-image="timeline"]')) expect(decodeURIComponent(image.src)).not.toMatch(/[Nn]o entry was in progress|[Nn]othing recorded/);
+            unmount();
+        }
+    });
+
     it('prints the run’s facts, and what was missing from its records', () => {
         const { facts } = cutRun();
         renderPage('Reports/Run', RunReport, { report: runReport({ records: { ...runReport().records, facts } }) }, '/spinto/reports/run/019ad2f4');
