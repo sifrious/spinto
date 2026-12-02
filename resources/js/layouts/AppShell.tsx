@@ -60,7 +60,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
                 <Sidebar.Spacer />
 
-                <footer className="flex flex-col gap-3 px-1">
+                <div className="flex flex-col gap-3 px-1">
                     <AppearanceSwitch />
                     <div className="flex items-center justify-between gap-2 px-1 text-xs text-zinc-500 dark:text-zinc-400">
                         {panel.readOnly && <ReadOnly />}
@@ -68,7 +68,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                             <span className="font-mono">{panel.contractVersion}</span>
                         </Tooltip>
                     </div>
-                </footer>
+                </div>
             </Sidebar>
 
             <Header className="border-b border-zinc-200 bg-zinc-50 lg:hidden dark:border-zinc-800 dark:bg-zinc-950">

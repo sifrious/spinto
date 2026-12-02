@@ -51,7 +51,7 @@ export function ResourceList<Row extends object>({ props, title, description, no
             {rows.state === 'error' ? (
                 <ReadErrorCallout error={rows.error} />
             ) : (
-                <section className="rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label={caption}>
+                <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label={caption}>
                     {rows.value.items.length > 0 ? (
                         <ResourceTable table={table} rows={rows.value.items} caption={caption} cells={cells} />
                     ) : (

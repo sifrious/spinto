@@ -91,19 +91,19 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
             <Section heading="Durations" description={`Runs that finished ${during}, from creation to finish.`}>
                 <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-5">
                     <Figure label="Median (p50)">
-                        <KnownValue value={overview.durations.p50Ms}>{(ms) => <Duration ms={ms} className="text-xl font-semibold text-zinc-900 dark:text-white" />}</KnownValue>
+                        <KnownValue value={overview.durations.p50Ms}>{(ms) => <Duration ms={ms} figure className={figure} />}</KnownValue>
                     </Figure>
                     <Figure label="p95">
-                        <KnownValue value={overview.durations.p95Ms}>{(ms) => <Duration ms={ms} className="text-xl font-semibold text-zinc-900 dark:text-white" />}</KnownValue>
+                        <KnownValue value={overview.durations.p95Ms}>{(ms) => <Duration ms={ms} figure className={figure} />}</KnownValue>
                     </Figure>
                     <Figure label="Longest">
-                        <KnownValue value={overview.durations.maxMs}>{(ms) => <Duration ms={ms} className="text-xl font-semibold text-zinc-900 dark:text-white" />}</KnownValue>
+                        <KnownValue value={overview.durations.maxMs}>{(ms) => <Duration ms={ms} figure className={figure} />}</KnownValue>
                     </Figure>
                     <Figure label="Finished runs">
-                        <span className="text-xl font-semibold text-zinc-900 tabular-nums dark:text-white">{number.format(overview.durations.count)}</span>
+                        <span className={figure}>{number.format(overview.durations.count)}</span>
                     </Figure>
                     <Figure label="Steps tried more than once">
-                        <span className="text-xl font-semibold text-zinc-900 tabular-nums dark:text-white">{number.format(overview.retriedSteps)}</span>
+                        <span className={figure}>{number.format(overview.retriedSteps)}</span>
                     </Figure>
                 </dl>
             </Section>
@@ -152,6 +152,8 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
 
 const number = new Intl.NumberFormat('en');
 
+const figure = 'text-xl font-semibold tracking-tight text-zinc-900 tabular-nums dark:text-white';
+
 function StatGroup({ heading, stats, className }: { heading: string; stats: StatWidget[]; className: string }) {
     if (stats.length === 0) return null;
 
@@ -185,12 +187,12 @@ function Section({ heading, description, action, children }: { heading: string; 
 }
 
 function Box({ children }: { children: ReactNode }) {
-    return <div className="rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900">{children}</div>;
+    return <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900">{children}</div>;
 }
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {
     return (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col justify-between gap-1">
             <dt className="text-sm text-zinc-500 dark:text-zinc-400">{label}</dt>
             <dd>{children}</dd>
         </div>

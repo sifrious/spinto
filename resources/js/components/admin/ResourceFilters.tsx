@@ -29,7 +29,7 @@ export function ResourceFilters({ filters, label, searchPlaceholder }: ResourceF
                 filter.kind === 'search' ? (
                     <SearchFilter key={filter.key} filter={filter} url={url} placeholder={searchPlaceholder} />
                 ) : (
-                    <div key={filter.key} className="w-full min-[480px]:w-44">
+                    <div key={filter.key} className="w-[calc(50%-0.375rem)] min-[480px]:w-44">
                         <Select
                             size="sm"
                             label={filter.label}

@@ -129,7 +129,10 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
                     const href = recordHref(table, row);
                     const key = String(valueAt(row, table.recordKey) ?? index);
                     const status = table.columns.find((column) => column.kind === 'status');
-                    const details = table.columns.filter((column) => column !== primary && column !== status && column.hiddenBelow !== 'lg');
+                    // A card leaves out what the table hides below lg, except an error the row has.
+                    const details = table.columns.filter(
+                        (column) => column !== primary && column !== status && (column.hiddenBelow !== 'lg' || (column.kind === 'error' && hasValue(valueAt(row, column.key)))),
+                    );
 
                     return (
                         <li
@@ -158,6 +161,10 @@ export function ResourceTable<Row extends object>({ table, rows, caption, cells,
             </ul>
         </div>
     );
+}
+
+function hasValue(value: unknown): boolean {
+    return value !== null && typeof value === 'object' && (value as { state?: unknown }).state === 'value';
 }
 
 // The kinds whose change means something happened to the record. Times and durations change on every reload.

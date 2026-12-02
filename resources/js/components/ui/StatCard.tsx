@@ -29,7 +29,7 @@ export function StatCard({ label, value, counts, tone = 'neutral', href, classNa
                 <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', toneDot[tone])} />
                 {label}
             </span>
-            <span className="mt-2 block text-3xl font-semibold tracking-tight text-zinc-900 tabular-nums dark:text-white">
+            <span className="block text-3xl font-semibold tracking-tight text-zinc-900 tabular-nums dark:text-white">
                 {value === null ? (
                     <>
                         <span aria-hidden="true">—</span>
@@ -46,7 +46,7 @@ export function StatCard({ label, value, counts, tone = 'neutral', href, classNa
     );
 
     const classes = cn(
-        'block rounded-xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900',
+        'flex h-full flex-col justify-between gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900',
         href && 'transition-colors hover:border-zinc-300 hover:bg-zinc-50 dark:hover:border-zinc-600 dark:hover:bg-zinc-800/60',
         className,
     );
