@@ -208,8 +208,20 @@ figure { margin: 0; }
 /* The hero plays the clip on wider screens and shows a phone still below 640 px. */
 .frame .narrow-only { display: none; }
 @media (max-width: 640px) {
-  .frame .wide-only, .frame .speed { display: none; }
+  .frame .wide-only, .frame .speed[hidden] { display: none; }
+.speed { display: none; }
   .frame .narrow-only { display: block; }
+}
+
+/* Phones: previews are cropped for a phone, not shrunk from a desktop, and sit in rounded frames. */
+@media (max-width: 640px) {
+  .frame, .thumb { border-radius: 12px; overflow: hidden; }
+  .clip .thumb, figure[data-clip="checks"] .thumb { aspect-ratio: 584 / 1080; max-width: 380px; margin-right: auto; margin-left: auto; }
+  /* The MCP Inspector has no phone cut: show its left part, larger. */
+  .clip .thumb.crop { aspect-ratio: 1; max-width: none; }
+  .clip .thumb.crop video, .clip .thumb.crop img { object-fit: cover; object-position: 12% 0; }
+  .teasers .thumb { aspect-ratio: 4 / 3; }
+  .teasers .thumb img { object-fit: cover; object-position: top center; }
 }
 
 /* A screenshot that only exists in light mode is dimmed a little on a dark page. */

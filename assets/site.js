@@ -13,12 +13,28 @@
 
   var videos = Array.prototype.slice.call(document.querySelectorAll('figure[data-clip] video'));
 
+  var narrow = window.matchMedia('(max-width: 640px)');
+
+  // A clip has up to four recordings: light and dark, each in a desktop and a phone cut. The
+  // matching <source media> picks the video; this picks the poster to match.
   function setPosters() {
     videos.forEach(function (video) {
-      if (!video.dataset.posterDark) return;
-      if (!video.dataset.posterLight) video.dataset.posterLight = video.getAttribute('poster');
-      video.poster = dark.matches ? video.dataset.posterDark : video.dataset.posterLight;
+      var d = video.dataset;
+      if (!d.posterDark && !d.posterM) return;
+      if (!d.posterLight) d.posterLight = video.getAttribute('poster');
+      var poster = d.posterLight;
+      if (narrow.matches && dark.matches && d.posterMDark) poster = d.posterMDark;
+      else if (narrow.matches && d.posterM) poster = d.posterM;
+      else if (dark.matches && d.posterDark) poster = d.posterDark;
+      video.poster = poster;
     });
+  }
+
+  function realtime(src) {
+    var file = src.split('/').pop();
+    if (/-m(-dark)?\.mp4$/.test(file)) return true;
+    if (['wait-resume.mp4', 'waiting-list.mp4', 'phone-dark.mp4'].indexOf(file) > -1) return true;
+    return /-dark\.mp4$/.test(file) && ['run-live-dark.mp4', 'wait-resume-dark.mp4', 'waiting-list-dark.mp4'].indexOf(file) < 0;
   }
 
   function play(video) {
@@ -38,6 +54,10 @@
       words.textContent = 'Sped up ';
       badge.append(words, figure.dataset.speed);
       media.append(badge);
+      // The phone and dark cuts recorded later play in real time; only the original clips are sped up.
+      var sync = function () { if (video.currentSrc) badge.hidden = realtime(video.currentSrc); };
+      ['loadstart', 'loadedmetadata'].forEach(function (name) { video.addEventListener(name, sync); });
+      sync();
     }
 
     if (!observe && !reduce) {
@@ -70,7 +90,7 @@
   });
 
   setPosters();
-  if (dark.addEventListener) dark.addEventListener('change', setPosters);
+  if (dark.addEventListener) { dark.addEventListener('change', setPosters); narrow.addEventListener('change', setPosters); }
 
   if (observe && !reduce && videos.length) {
     var clipWatcher = new IntersectionObserver(function (entries) {

@@ -95,6 +95,8 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
             </figure>
             <div class="frame">
               <picture>
+                <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/img/graph-m-dark.png" width="358" height="270">
+                <source media="(max-width: 640px)" srcset="assets/img/graph-m-light.png" width="358" height="270">
                 <source media="(prefers-color-scheme: dark)" srcset="assets/img/graph-dark.png">
                 <img src="assets/img/graph-light.png" width="752" height="232" loading="lazy" alt="The execution graph for that code: create billing profile and reserve subdomain, both completed in a few milliseconds, lead into customers.1.approval, which is waiting. A dashed box after it reads Next step unknown.">
               </picture>
@@ -141,13 +143,23 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
             </figure>
             <figure>
               <div class="frame">
-                <img class="light-only" src="assets/img/gap-light.png" width="752" height="80" loading="lazy" alt="A timeline entry reading: Nothing recorded for 12.5 s. No entry was in progress from 23:19:40.721 to 23:19:53.224. A try that never ended, such as one a stopped worker was running, leaves no record.">
+                <picture>
+                  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/img/gap-m-dark.png" width="358" height="78">
+                  <source media="(max-width: 640px)" srcset="assets/img/gap-m-light.png" width="358" height="78">
+                  <source media="(prefers-color-scheme: dark)" srcset="assets/img/gap-dark.png">
+                  <img src="assets/img/gap-light.png" width="784" height="61" loading="lazy" alt="A timeline entry reading: Nothing recorded for 14.7 s. No entry was in progress from 08:46:38.843 to 08:46:53.578. A try that never ended, such as one a stopped worker was running, leaves no record.">
+                </picture>
               </div>
               <figcaption class="caption">A stretch with no records, as the timeline shows it. This one is from another run of the same example.</figcaption>
             </figure>
             <figure>
               <div class="frame">
-                <img class="light-only" src="assets/img/retry-light.png" width="752" height="160" loading="lazy" alt="The timeline entry for provision workspace: completed, 18.0 seconds across 3 tries including the backoff waits between them. Finished reads: Succeeded on try 3. The runtime doesn't record when the earlier tries ran.">
+                <picture>
+                  <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/img/retry-m-dark.png" width="358" height="412">
+                  <source media="(max-width: 640px)" srcset="assets/img/retry-m-light.png" width="358" height="412">
+                  <source media="(prefers-color-scheme: dark)" srcset="assets/img/retry-dark.png">
+                  <img src="assets/img/retry-light.png" width="784" height="298" loading="lazy" alt="The timeline entry for provision workspace: completed, 9.0 seconds across 3 tries including the backoff waits between them. Tries 1 and 2 each failed because the provisioning API answered 503. Finished reads: Succeeded on try 3.">
+                </picture>
               </div>
               <figcaption class="caption"><code>provision workspace</code> fails twice on purpose in the example and succeeds on try 3.</figcaption>
             </figure>
@@ -166,9 +178,12 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
           </div>
           <figure data-clip="checks" data-speed="×1.25">
             <div class="thumb media">
-              <video muted loop playsinline preload="none" width="1280" height="800" poster="assets/clips/checks.jpg" aria-label="A completed customers.onboard run whose worker was killed mid-step. Its evidence shows two passed checks, build welcome pack finishes within 10 s failed with 30.0 s observed, and build welcome pack runs exactly once blocked.">
-                <source src="assets/clips/checks.mp4" type="video/mp4">
-              </video>
+              <video muted loop playsinline preload="none" width="1280" height="800" poster="assets/clips/checks.jpg" aria-label="A completed customers.onboard run whose worker was killed mid-step. Its evidence shows two passed checks, build welcome pack finishes within 10 s failed with 30.0 s observed, and build welcome pack runs exactly once blocked." data-poster-dark="assets/clips/checks-dark.jpg" data-poster-m="assets/clips/checks-m.jpg" data-poster-m-dark="assets/clips/checks-m-dark.jpg">
+              <source media="(max-width: 640px) and (prefers-color-scheme: dark)" src="assets/clips/checks-m-dark.mp4" type="video/mp4">
+              <source media="(max-width: 640px)" src="assets/clips/checks-m.mp4" type="video/mp4">
+              <source media="(prefers-color-scheme: dark)" src="assets/clips/checks-dark.mp4" type="video/mp4">
+              <source src="assets/clips/checks.mp4" type="video/mp4">
+            </video>
             </div>
             <figcaption class="caption">The worker-kill run: completed, with one check failed and one blocked.</figcaption>
           </figure>
@@ -253,37 +268,37 @@ run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-appr
         <ul class="teasers">
           <li>
             <a href="tour/#run-live">
-              <div class="thumb"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/clips/run-live-dark.jpg"><img src="assets/clips/run-live.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/run-live-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/run-live-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/run-live-dark.jpg"><img src="assets/clips/run-live.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">01</span><span class="title">The run page, live</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#graph-select">
-              <div class="thumb"><img src="assets/clips/graph-select.jpg" width="1280" height="800" loading="lazy" alt=""></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/graph-select-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/graph-select-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/graph-select-dark.jpg"><img src="assets/clips/graph-select.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">02</span><span class="title">Click a step, see all of it</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#wait-resume">
-              <div class="thumb"><img src="assets/clips/wait-resume.jpg" width="1280" height="800" loading="lazy" alt=""></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/wait-resume-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/wait-resume-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/wait-resume-dark.jpg"><img src="assets/clips/wait-resume.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">04</span><span class="title">Scheduled, then happened</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#retry">
-              <div class="thumb"><img src="assets/clips/retry.jpg" width="1280" height="800" loading="lazy" alt=""></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/retry-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/retry-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/retry-dark.jpg"><img src="assets/clips/retry.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">05</span><span class="title">A retry, then success</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#worker-kill">
-              <div class="thumb"><img src="assets/clips/worker-kill.jpg" width="1280" height="800" loading="lazy" alt=""></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/worker-kill-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/worker-kill-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/worker-kill-dark.jpg"><img src="assets/clips/worker-kill.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">08</span><span class="title">Kill the worker</span></div>
             </a>
           </li>
           <li>
             <a href="tour/#phone">
-              <div class="thumb"><img src="assets/clips/phone.jpg" width="1280" height="800" loading="lazy" alt=""></div>
+              <div class="thumb"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/clips/phone-m-dark.jpg" width="584" height="1080"><source media="(max-width: 640px)" srcset="assets/clips/phone-m.jpg" width="584" height="1080"><source media="(prefers-color-scheme: dark)" srcset="assets/clips/phone-dark.jpg"><img src="assets/clips/phone.jpg" width="1280" height="800" loading="lazy" alt=""></picture></div>
               <div class="label"><span class="n">14</span><span class="title">On a phone</span></div>
             </a>
           </li>
