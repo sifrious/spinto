@@ -350,18 +350,6 @@ figure { margin: 0; }
   overflow-wrap: anywhere;
 }
 
-/* Home: roadmap */
-
-.roadmap { display: grid; gap: 48px 64px; margin-top: 40px; }
-@media (min-width: 1000px) { .roadmap { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.roadmap h3 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
-.roadmap ul { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--fg); }
-.roadmap li { padding: 16px 0; border-bottom: 1px solid var(--line); }
-.roadmap strong { display: block; font-weight: 500; }
-.roadmap li span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; }
-.roadmap .later h3 { color: var(--muted); }
-.roadmap .later ul { border-top-color: var(--line); }
-
 /* Home: tour teaser */
 
 .section-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px 24px; }
