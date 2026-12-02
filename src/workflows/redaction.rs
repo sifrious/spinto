@@ -380,15 +380,19 @@ static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
         .expect("valid pattern")
 });
 
-/// A `name=value`, `name: value` or `"name":"value"` pair in free text, JSON-escaped quotes
-/// included. The value is a quoted string up to its real closing quote, past backslash escapes,
-/// or else one word, after a capitalized scheme word such as `Token` when there is one.
-/// [`redact_pairs`] decides by the name.
-static SECRET_PAIR: LazyLock<Regex> = LazyLock::new(|| {
+/// The name and separator of a `name=value`, `name: value` or `"name":"value"` pair in free text,
+/// JSON-escaped quotes included. [`redact_pairs`] decides by the name.
+static PAIR_NAME: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i)\b([a-z0-9_\-]+)\\?["']?\s*[=:]\s*"#).expect("valid pattern")
+});
+
+/// The value of a [`PAIR_NAME`], matched at the start of the text after its separator: a quoted
+/// string up to its real closing quote, past backslash escapes, or else one word, after a
+/// capitalized scheme word such as `Token` when there is one.
+static PAIR_VALUE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
-        r#"(?i)\b([a-z0-9_\-]+)(\\?["']?\s*[=:]\s*)"#,
-        r#"(\\"(?:\\\\\\"|\\[^"]|[^"\\])*\\"|"(?:\\.|[^"\\\n])*"|'[^'\n]*'"#,
-        r#"|(?-i:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
+        r#"^(?:\\"(?:\\\\\\"|\\[^"]|[^"\\])*\\"|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"#,
+        r#"|(?:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
     ))
     .expect("valid pattern")
 });
@@ -397,7 +401,8 @@ static SECRET_PAIR: LazyLock<Regex> = LazyLock::new(|| {
 /// password runs to the last `@` before the host, so a raw `@` in it is hidden too. It can't hold
 /// a raw `/`, so `localhost:5173/@vite` is a port and a path.
 static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]*:)([^\s/?#"']+)(@)"#).expect("valid pattern")
+    Regex::new(r#"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]*:)([^\s/?#"']{1,256})(@)"#)
+        .expect("valid pattern")
 });
 
 /// Keys and tokens that providers prefix, and JWTs. A prefix counts at the start of a word or
@@ -445,41 +450,39 @@ pub fn redact_text(text: &str) -> String {
     });
     let text = redact_pairs(&text);
     let text = PREFIXED_KEY.replace_all(&text, REDACTED);
-    let text = LONG_TOKEN.replace_all(&text, |caps: &Captures<'_>| {
-        if looks_random(&caps[0]) {
-            REDACTED.to_owned()
-        } else {
-            caps[0].to_owned()
-        }
-    });
+    let text = LONG_TOKEN.replace_all(&text, |caps: &Captures<'_>| hide_random(&caps[0]));
 
     text.into_owned()
 }
 
-/// Replace the value of every [`SECRET_PAIR`] whose name is secret by [`secret_name`], keeping its
-/// quotes. A pair whose name isn't secret is passed over from its value on, so the `password=…`
-/// in `note: password=…` is still found.
+/// Replace the value of every pair whose name is secret by [`secret_name`], keeping its quotes.
+/// Every name is found in one pass, so the `password=…` in `note: password=…` is found too, and a
+/// name inside a value already hidden is passed over. Each text is read a bounded number of times.
 fn redact_pairs(text: &str) -> String {
     let mut shown = String::with_capacity(text.len());
-    let (mut copied, mut at) = (0, 0);
-    while let Some(caps) = SECRET_PAIR.captures_at(text, at) {
-        let value = caps.get(3).expect("a pair has a value");
-        if !secret_name(&caps[1]) || value.as_str().ends_with(REDACTED) {
-            at = value.start();
+    let mut copied = 0;
+    for pair in PAIR_NAME.captures_iter(text) {
+        let separated = pair.get(0).expect("a match").end();
+        if pair.get(0).expect("a match").start() < copied || !secret_name(&pair[1]) {
+            continue;
+        }
+        let Some(value) = PAIR_VALUE.find(&text[separated..]) else {
+            continue;
+        };
+        let value = value.as_str();
+        if value.ends_with(REDACTED) {
             continue;
         }
         let quote = ["\\\"", "\"", "'"]
             .into_iter()
-            .find(|quote| value.as_str().starts_with(quote))
+            .find(|quote| value.starts_with(quote))
             .unwrap_or("");
-        let closed =
-            !quote.is_empty() && value.len() > quote.len() && value.as_str().ends_with(quote);
-        shown.push_str(&text[copied..value.start()]);
+        let closed = !quote.is_empty() && value.len() > quote.len() && value.ends_with(quote);
+        shown.push_str(&text[copied..separated]);
         shown.push_str(quote);
         shown.push_str(REDACTED);
         shown.push_str(if closed { quote } else { "" });
-        copied = value.end();
-        at = value.end();
+        copied = separated + value.len();
     }
     shown.push_str(&text[copied..]);
 
@@ -487,20 +490,39 @@ fn redact_pairs(text: &str) -> String {
 }
 
 /// Whether a long token looks like a secret: 32 or more hex digits, alone or joined to words by
-/// `-`, `_`, `/`, `+` or `.` (`key-…`, `deploy_…`, `objects/…`), or 40 or more base64 characters
+/// `-`, `_`, `/` or `+` (`key-…`, `deploy_…`, `objects/…`), or 40 or more base64 characters
 /// mixing upper case, lower case and digits. Words joined by underscores, paths and UUIDs (whose
 /// dashes keep each hex run short) don't qualify.
 fn looks_random(token: &str) -> bool {
     let body = token.trim_end_matches('=');
-    if body
-        .split(['-', '_', '/', '+', '.'])
-        .any(|part| part.len() >= 32 && part.chars().all(|c| c.is_ascii_hexdigit()))
-    {
-        return true;
-    }
 
+    body.split(['-', '_', '/', '+'])
+        .any(|part| part.len() >= 32 && part.chars().all(|c| c.is_ascii_hexdigit()))
+        || looks_base64(body)
+}
+
+/// 40 or more characters mixing upper case, lower case and digits.
+fn looks_base64(body: &str) -> bool {
     body.len() >= 40
         && body.chars().any(|c| c.is_ascii_digit())
         && body.chars().any(|c| c.is_ascii_uppercase())
         && body.chars().any(|c| c.is_ascii_lowercase())
+}
+
+/// A long token with what [`looks_random`] hidden. A path keeps its other parts, so
+/// `16686/trace/<hex>` keeps `16686/trace/`. Anything else is hidden whole, base64 (which may
+/// hold `/`) and `key-…` included.
+fn hide_random(token: &str) -> String {
+    if !looks_random(token) {
+        return token.to_owned();
+    }
+    if !token.contains('/') || looks_base64(token.trim_end_matches('=')) {
+        return REDACTED.to_owned();
+    }
+
+    token
+        .split('/')
+        .map(|part| if looks_random(part) { REDACTED } else { part })
+        .collect::<Vec<_>>()
+        .join("/")
 }
