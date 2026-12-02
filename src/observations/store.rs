@@ -23,7 +23,7 @@ pub const MAX_WORKERS: u64 = 500;
 /// How many keys one `in (…)` list holds.
 const CHUNK: usize = 200;
 
-pub(crate) const COLUMNS: [&str; 13] = [
+const COLUMNS: [&str; 13] = [
     "kind",
     "subject",
     "part",
@@ -38,6 +38,10 @@ pub(crate) const COLUMNS: [&str; 13] = [
     "queue",
     "trace_id",
 ];
+
+/// The tables job history comes from, each with the columns the queries here select. The schema
+/// check expects these and has no list of its own, so a new table or column is added here only.
+pub(crate) const TABLES: [(&str, &[&str]); 1] = [(OBSERVATIONS, &COLUMNS)];
 
 fn observations() -> Builder {
     db::table(OBSERVATIONS)
