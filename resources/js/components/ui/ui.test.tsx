@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CopyButton, describeKnown, describeStatus, Identifier, KnownValue, knownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
+import { ConnectionStatus, CopyButton, describeKnown, describeStatus, Identifier, KnownValue, knownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
 
 describe('shorten', () => {
     it('keeps the start and the end of a UUID, which differ between runs started together', () => {
@@ -211,5 +211,52 @@ describe('CopyButton', () => {
 
         await waitFor(() => expect(document.execCommand).toHaveBeenCalledWith('copy'));
         expect(screen.getByRole('status').textContent).toBe('');
+    });
+});
+
+describe('ConnectionStatus', () => {
+    const at = Date.parse('2026-12-01T11:58:00Z');
+
+    it('says a page is live, and when it last read the store', () => {
+        render(<ConnectionStatus state="fresh" updatedAt={at} intervalSeconds={5} />);
+
+        expect(screen.getByRole('status').textContent).toBe('Live');
+        expect(document.querySelector('[data-connection="fresh"]')?.textContent).toContain('updated 2 minutes ago');
+    });
+
+    it('calls a page that never re-reads a snapshot', () => {
+        render(<ConnectionStatus state="fresh" updatedAt={at} intervalSeconds={0} />);
+
+        expect(screen.getByRole('status').textContent).toBe('Snapshot');
+    });
+
+    it('says why a stale page is stale, when it tries again, and offers to try now', () => {
+        const retry = vi.fn();
+
+        render(<ConnectionStatus state="stale" updatedAt={at} intervalSeconds={5} reason="The server could not be reached." retryAt={Date.parse('2026-12-01T12:00:20Z')} onRetry={retry} />);
+
+        expect(screen.getByRole('status').textContent).toBe('Stale');
+        expect(document.body.textContent).toContain('The last refresh failed. The server could not be reached. Spinto tries again in 20 seconds.');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Retry now' }));
+
+        expect(retry).toHaveBeenCalledOnce();
+    });
+
+    it('tells a paused, ended, pruned or refused page apart', () => {
+        const { rerender } = render(<ConnectionStatus state="paused" updatedAt={at} intervalSeconds={5} />);
+
+        expect(screen.getByRole('status').textContent).toBe('Paused');
+
+        rerender(<ConnectionStatus state="final" updatedAt={at} intervalSeconds={5} />);
+        expect(screen.getByRole('status').textContent).toBe('Final');
+
+        rerender(<ConnectionStatus state="gone" updatedAt={at} intervalSeconds={5} />);
+        expect(screen.getByRole('status').textContent).toBe('Gone from the store');
+
+        rerender(<ConnectionStatus state="refused" updatedAt={at} intervalSeconds={5} reason="The server answered 419." />);
+        expect(screen.getByRole('status').textContent).toBe('Refresh refused');
+        expect(document.body.textContent).toContain('The server refused the refresh. The server answered 419. Reload the page to sign in again.');
+        expect(screen.queryByRole('button', { name: 'Retry now' })).toBeNull();
     });
 });

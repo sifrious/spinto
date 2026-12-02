@@ -347,7 +347,7 @@ describe('a waiting run', () => {
             pollOptions().onSuccess?.({} as never);
         });
 
-        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('fresh');
     });
 
     it('stops polling and says so when the run disappears from the store', () => {
@@ -367,7 +367,7 @@ describe('live refresh', () => {
     it('stops and reads as final when a refresh brings the run to its end, even if success is reported after', () => {
         const { rerender } = render(<RunsShow {...props(retryingRun())} />);
 
-        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('fresh');
 
         rerender(<RunsShow {...props(completedRun())} />);
 

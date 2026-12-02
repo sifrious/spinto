@@ -45,12 +45,12 @@ export function useLiveReload(only: string[], seconds: number): LiveReload {
                 setUpdatedAt(Date.now());
             },
             onHttpException: (response) => {
-                stale(`the server answered ${response.status}`);
+                stale(`The server answered ${response.status}.`);
 
                 return false;
             },
             onNetworkError: () => {
-                stale('the server could not be reached');
+                stale('The server could not be reached.');
 
                 return false;
             },

@@ -2,8 +2,6 @@ import { Badge, Breadcrumbs, Button, Callout, Heading } from '@fluxui-dev/react'
 import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
-import type { Connection } from '../../hooks/useLiveRun';
-import { ConnectionStatus } from './ConnectionStatus';
 import { ReadOnlyActions } from './ReadOnlyActions';
 import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
@@ -11,15 +9,13 @@ import { upcomingWake } from './status';
 export interface RunHeaderProps {
     detail: RunDetail;
     runsHref: string;
-    connection: Connection;
-    paused: boolean;
-    now: number;
-    onRefresh: () => void;
+    /** Whether the page is current, as a `ConnectionStatus`. */
+    connection: ReactNode;
     onInspect: (id: string) => void;
 }
 
 /** The run at a glance: workflow, ID, status, when, how long, its attributes, and the read-only actions. */
-export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh, onInspect }: RunHeaderProps) {
+export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeaderProps) {
     const { run } = detail;
     const attributes = Object.entries(run.attributes);
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
@@ -88,7 +84,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                 ) : (
                     <span className="text-xs text-zinc-500 dark:text-zinc-400">No attributes</span>
                 )}
-                <ConnectionStatus connection={connection} paused={paused} readAt={run.provenance.readAt} now={now} onRefresh={onRefresh} />
+                {connection}
             </div>
 
             {fixture && (

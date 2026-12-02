@@ -4,7 +4,7 @@ import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type ReadError } from '../../components/admin';
-import { ClockInterval, shorten, toneFor, useNow } from '../../components/ui';
+import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
@@ -13,7 +13,7 @@ import { Inspector, InspectorHeading } from '../../components/workflows/inspecto
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
 import { hasEnded } from '../../components/workflows/status';
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
-import { useLiveRun } from '../../hooks/useLiveRun';
+import { useLiveRun, type LiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
 
 /** The props `src/dashboard/handlers/run.rs` renders. */
@@ -33,7 +33,8 @@ export interface RunsShowProps {
 export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, pollMs }: RunsShowProps) {
     const shared = usePage<SharedProps>().props;
     const base = shared.spinto?.path ?? '/spinto';
-    const live = useLiveRun(detail, pollMs > 0 ? pollMs : 5000);
+    const intervalMs = pollMs > 0 ? pollMs : 5000;
+    const live = useLiveRun(detail, intervalMs);
 
     if (unreadable) {
         return <UnreadableStore runId={runId} problem={unreadable} runsHref={`${base}/runs`} />;
@@ -48,7 +49,7 @@ export default function RunsShow({ runId, detail, selected, unknownEntry, missin
 
     return (
         <ClockInterval value={ticking ? 1000 : 10_000}>
-            <RunPage fresh={detail} live={live} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />
+            <RunPage fresh={detail} live={live} intervalMs={intervalMs} initial={selected} unknownEntry={unknownEntry} runsHref={`${base}/runs`} />
         </ClockInterval>
     );
 }
@@ -56,12 +57,14 @@ export default function RunsShow({ runId, detail, selected, unknownEntry, missin
 function RunPage({
     fresh,
     live,
+    intervalMs,
     initial,
     unknownEntry,
     runsHref,
 }: {
     fresh: RunDetail;
-    live: ReturnType<typeof useLiveRun>;
+    live: LiveRun;
+    intervalMs: number;
     initial: string | null;
     unknownEntry: string | null;
     runsHref: string;
@@ -100,10 +103,7 @@ function RunPage({
             <RunHeader
                 detail={fresh}
                 runsHref={runsHref}
-                connection={live.connection}
-                paused={live.paused}
-                now={now}
-                onRefresh={live.refresh}
+                connection={<RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />}
                 onInspect={(id) => select(id)}
             />
 
@@ -206,6 +206,23 @@ function RunPage({
 }
 
 /** The store couldn't be read at all. Nothing about the run is known, so nothing about it is shown. */
+/** The run page's live state in the design system's words: a hidden tab pauses polling, and a refused read names the status. */
+function RunConnection({ live, readAt, intervalMs }: { live: LiveRun; readAt: string; intervalMs: number }) {
+    const { connection } = live;
+    const checkedAt = 'checkedAt' in connection && connection.checkedAt !== null ? connection.checkedAt : Date.parse(readAt);
+
+    return (
+        <ConnectionStatus
+            state={connection.state === 'live' ? (live.paused ? 'paused' : 'fresh') : connection.state}
+            updatedAt={checkedAt}
+            intervalSeconds={intervalMs / 1000}
+            reason={connection.state === 'stale' ? connection.reason : connection.state === 'refused' ? `The server answered ${connection.status}.` : null}
+            retryAt={connection.state === 'stale' ? connection.retryAt : null}
+            onRetry={live.refresh}
+        />
+    );
+}
+
 function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem: ReadError; runsHref: string }) {
     return (
         <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6" data-unreadable={problem.kind}>
