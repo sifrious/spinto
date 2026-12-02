@@ -16,29 +16,7 @@ use crate::queues::Queues;
 pub async fn index() -> Page {
     let (settings, _) = list::settings();
 
-    let table = Table {
-        resource: "queues".into(),
-        columns: vec![
-            column("queue", "Queue", ColumnKind::Text, None),
-            column("pending", "Pending", ColumnKind::Count, None),
-            column("delayed", "Delayed", ColumnKind::Count, Some("sm")),
-            column("reserved", "Reserved", ColumnKind::Count, Some("sm")),
-            column(
-                "oldestPendingAgeMs",
-                "Oldest pending",
-                ColumnKind::Duration,
-                Some("md"),
-            ),
-            column("accuracy", "Counts", ColumnKind::Text, Some("sm")),
-        ],
-        filters: Vec::new(),
-        empty_state: EmptyState {
-            heading: "No queue connections".into(),
-            body: "`config.queue.connections` defines no connection to count.".into(),
-        },
-        record_key: "connection".into(),
-        record_url: String::new(),
-    };
+    let table = depth_table();
 
     let rows = inertia::lazy(|| async { Queues::new().depths().await });
 
@@ -78,16 +56,9 @@ pub async fn failed_jobs(Query(query): Query<FailedJobsQuery>) -> Page {
         .cloned()
         .collect();
 
-    let table = Table {
-        resource: "failed-jobs".into(),
-        columns: vec![
-            column("name", "Job", ColumnKind::Text, None),
-            column("error", "Error", ColumnKind::Error, None),
-            column("queue", "Queue", ColumnKind::Text, Some("md")),
-            column("failedAt", "Failed", ColumnKind::Timestamp, Some("sm")),
-            column("jobId", "Job ID", ColumnKind::Identifier, Some("lg")),
-        ],
-        filters: vec![
+    let table = failed_jobs_table(
+        &base,
+        vec![
             Filter {
                 key: "connection".into(),
                 label: "Connection".into(),
@@ -110,13 +81,7 @@ pub async fn failed_jobs(Query(query): Query<FailedJobsQuery>) -> Page {
                 value: filters.queue.clone(),
             },
         ],
-        empty_state: EmptyState {
-            heading: "No failed jobs".into(),
-            body: "No job in the failed jobs table: none has failed for good, or they were retried or forgotten.".into(),
-        },
-        record_key: "id".into(),
-        record_url: format!("{base}/failed-jobs/{{key}}"),
-    };
+    );
 
     let read = filters.clone();
     let jobs = inertia::lazy(move || async move {
@@ -179,23 +144,7 @@ pub async fn batches(Query(query): Query<BatchesQuery>) -> Page {
         per_page: query.per_page,
     };
 
-    let table = Table {
-        resource: "batches".into(),
-        columns: vec![
-            column("name", "Batch", ColumnKind::Text, None),
-            column("state", "State", ColumnKind::Status, None),
-            column("progress", "Jobs", ColumnKind::Text, Some("sm")),
-            column("createdAt", "Created", ColumnKind::Timestamp, Some("md")),
-            column("finishedAt", "Finished", ColumnKind::Timestamp, Some("lg")),
-        ],
-        filters: Vec::new(),
-        empty_state: EmptyState {
-            heading: "No batches".into(),
-            body: "A batch appears here once your application dispatches one.".into(),
-        },
-        record_key: "id".into(),
-        record_url: format!("{base}/batches/{{key}}"),
-    };
+    let table = batches_table(&base);
 
     let read = filters.clone();
     let rows = inertia::lazy(move || async move {
@@ -230,6 +179,75 @@ pub async fn batch(Params(id): Params<String>) -> Page {
             detail => detail,
         },
     )
+}
+
+/// The queues table. The queues report uses it too.
+pub fn depth_table() -> Table {
+    Table {
+        resource: "queues".into(),
+        columns: vec![
+            column("queue", "Queue", ColumnKind::Text, None),
+            column("pending", "Pending", ColumnKind::Count, None),
+            column("delayed", "Delayed", ColumnKind::Count, Some("sm")),
+            column("reserved", "Reserved", ColumnKind::Count, Some("sm")),
+            column(
+                "oldestPendingAgeMs",
+                "Oldest pending",
+                ColumnKind::Duration,
+                Some("md"),
+            ),
+            column("accuracy", "Counts", ColumnKind::Text, Some("sm")),
+        ],
+        filters: Vec::new(),
+        empty_state: EmptyState {
+            heading: "No queue connections".into(),
+            body: "`config.queue.connections` defines no connection to count.".into(),
+        },
+        record_key: "connection".into(),
+        record_url: String::new(),
+    }
+}
+
+/// The failed jobs table, with the filters the page offers. The queues report uses it too.
+pub fn failed_jobs_table(base: &str, filters: Vec<Filter>) -> Table {
+    Table {
+        resource: "failed-jobs".into(),
+        columns: vec![
+            column("name", "Job", ColumnKind::Text, None),
+            column("error", "Error", ColumnKind::Error, None),
+            column("queue", "Queue", ColumnKind::Text, Some("md")),
+            column("failedAt", "Failed", ColumnKind::Timestamp, Some("sm")),
+            column("jobId", "Job ID", ColumnKind::Identifier, Some("lg")),
+        ],
+        filters,
+        empty_state: EmptyState {
+            heading: "No failed jobs".into(),
+            body: "No job in the failed jobs table: none has failed for good, or they were retried or forgotten.".into(),
+        },
+        record_key: "id".into(),
+        record_url: format!("{base}/failed-jobs/{{key}}"),
+    }
+}
+
+/// The batches table. The queues report uses it too.
+pub fn batches_table(base: &str) -> Table {
+    Table {
+        resource: "batches".into(),
+        columns: vec![
+            column("name", "Batch", ColumnKind::Text, None),
+            column("state", "State", ColumnKind::Status, None),
+            column("progress", "Jobs", ColumnKind::Text, Some("sm")),
+            column("createdAt", "Created", ColumnKind::Timestamp, Some("md")),
+            column("finishedAt", "Finished", ColumnKind::Timestamp, Some("lg")),
+        ],
+        filters: Vec::new(),
+        empty_state: EmptyState {
+            heading: "No batches".into(),
+            body: "A batch appears here once your application dispatches one.".into(),
+        },
+        record_key: "id".into(),
+        record_url: format!("{base}/batches/{{key}}"),
+    }
 }
 
 fn text(value: Option<String>) -> Option<String> {

@@ -1,6 +1,7 @@
 //! Page handlers. Each page's handler lives in its own module.
 
 mod environment;
+mod exports;
 mod failures;
 mod list;
 mod overview;
@@ -29,6 +30,8 @@ pub fn routes(route: &mut Router) {
     route.get("/batches", queues::batches);
     route.get("/batches/{batch}", queues::batch);
     route.get("/environment", environment::show);
+    route.get("/reports/run/{run}", exports::run);
+    route.get("/reports/{report}", exports::report);
 }
 
 /// One page of the panel, as the navigation lists it.
