@@ -418,7 +418,7 @@ impl Reader {
             range: Some(range.to_owned()),
             ..RunFilters::default()
         };
-        let recent_failures = self
+        let failures = self
             .page(
                 store,
                 failures_query(store),
@@ -428,9 +428,8 @@ impl Reader {
                 },
                 false,
             )
-            .await?
-            .items;
-        let recent_runs = self
+            .await?;
+        let recent = self
             .page(
                 store,
                 store.runs(),
@@ -440,10 +439,23 @@ impl Reader {
                 },
                 false,
             )
-            .await?
-            .items;
+            .await?;
 
-        let mut bounds = Vec::new();
+        let mut bounds: Vec<ReadBound> = Vec::new();
+        for (id, label, page) in [
+            (
+                "recentFailures",
+                "Journal entries of the recent failures",
+                &failures,
+            ),
+            ("recentRuns", "Journal entries of the recent runs", &recent),
+        ] {
+            bounds.extend(page.bounds.iter().map(|bound| ReadBound {
+                id: id.into(),
+                label: label.into(),
+                ..bound.clone()
+            }));
+        }
         let sampled = if durations_cut {
             bounds.push(sampled_durations("finished runs"));
             format!(" Only the {DURATION_SAMPLE} most recently finished runs are measured.")
@@ -516,8 +528,8 @@ impl Reader {
             active_by_activity,
             retried_steps,
             durations,
-            recent_failures,
-            recent_runs,
+            recent_failures: failures.items,
+            recent_runs: recent.items,
             workflows,
             aggregation,
             bounds,
@@ -627,7 +639,7 @@ impl Reader {
                 MAX_PAGE_ENTRIES,
                 heads.steps.values().map(|steps| steps.len() as u64).sum(),
                 Known::unknown("Spinto didn't add them up"),
-                format!("{unread} of the runs have a longer journal than was left to read, so their current entry, tries and tokens are unknown here. A run's own page reads its newest entries."),
+                format!("{} a longer journal than was left to read, so the current entry, the tries and the tokens waited for are unknown here. A run's own page reads the newest entries.", if unread == 1 { "1 of the runs has".to_owned() } else { format!("{unread} of the runs have") }),
             ));
         }
         let total = match store.bounded_count(query, COUNT_CAP).await? {
@@ -874,8 +886,10 @@ impl Reader {
         }))
     }
 
-    /// The workflow names in the store, with their run counts and the entry names their recent runs
-    /// reached. `registered` is unsupported: Spinto only sees names in stored runs.
+    /// The workflow names in the store, the first [`MAX_WORKFLOWS`] of them, with their run counts and
+    /// the entry names their newest [`DEFINITION_SAMPLE`] runs reached.
+    /// [`Reader::bounded_definitions`] says when a limit left something out. `registered` is
+    /// unsupported: Spinto only sees names in stored runs.
     pub async fn definitions(&self) -> laravel::Result<Vec<WorkflowDefinition>> {
         Ok(self.bounded_definitions().await?.0)
     }

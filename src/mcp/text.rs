@@ -156,9 +156,11 @@ pub fn overview(overview: &Overview) -> String {
     );
 
     let durations = &overview.durations;
+    let sampled = overview.bounds.iter().any(|bound| bound.id == "durations");
     let _ = writeln!(
         text,
-        "Durations of {}: p50 {}, p95 {}, max {}.",
+        "Durations of {}{}: p50 {}, p95 {}, max {}.",
+        if sampled { "the newest " } else { "" },
         plural(durations.count, "finished run", "finished runs"),
         known_ms(&durations.p50_ms),
         known_ms(&durations.p95_ms),
