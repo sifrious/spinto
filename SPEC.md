@@ -87,6 +87,12 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | R102 | E | When a limit, a sample or a budget leaves part of a run, a list or a count out, the system says so wherever it shows the rest, in a record and in words: a page, a partial reload, an MCP tool, a JSON report and a printed one. |
 | R103 | E | When a journal is longer than Spinto reads, the system shows its newest entries, marks where the others belong, says where the run stands from its whole journal or that it can't, and offers a cursor to page through the others. |
 
+### Queue drivers that don't answer
+| ID | E/A | Requirement |
+|----|-----|-------------|
+| R120 | E | When a queue driver is slow, down or broken, the system still answers within one deadline that doesn't depend on how many drivers are, and says for each queue whether its counts are the driver's answer now, an earlier one with its time, or missing and why. |
+| R121 | E | When a developer or an agent reads the environment, the system asks no queue driver. |
+
 ### Technology the owner chose
 | ID | E/A | Requirement |
 |----|-----|-------------|

@@ -2,9 +2,10 @@ import type { Capabilities, CheckOutcome, Known, QueueCapabilities, SizeSupport,
 
 /**
  * Whether this deployment lets Spinto read something: `supported`, `limited` (it reads part of it), `unsupported`
- * (with the reason), `unknown`, or, for a check Spinto ran, the check's outcome.
+ * (with the reason), `unknown`, `unavailable` or `notAsked` for a queue driver that isn't answering or hasn't been
+ * asked, or, for a check Spinto ran, the check's outcome.
  */
-export type CapabilityStatus = 'supported' | 'limited' | 'unsupported' | 'unknown' | CheckOutcome;
+export type CapabilityStatus = 'supported' | 'limited' | 'unsupported' | 'unknown' | 'unavailable' | 'notAsked' | CheckOutcome;
 
 /** One thing this deployment can or can't report, in words a developer can act on. */
 export interface CapabilityRow {
@@ -75,25 +76,27 @@ export function tables(known: Known<TableSource>, yes: string, no: string): Pick
     };
 }
 
-/** How one connection's driver reports its queue's size. */
+/** How one connection's driver reports its queue's size, and what came of asking it last. This page asks no driver. */
 function sizes(size: SizeSupport): CapabilityRow {
-    const driver = `the \`${size.driver}\` driver`;
-    const accuracy = size.accuracy;
+    const driver = capitalize(`the \`${size.driver}\` driver`);
+    const { accuracy, probe } = size;
+    const fields = { key: `sizes:${size.connection}`, label: `Queue sizes on ${size.connection}`, source: `config.queue.connections.${size.connection}` };
+    const counts =
+        accuracy.state !== 'value'
+            ? 'Spinto shows no counts for this connection, never zeros.'
+            : accuracy.value === 'exact'
+              ? `${driver} counts every pending, delayed and reserved job.`
+              : `${driver} estimates its counts, so they are marked approximate.`;
 
-    return row({
-        key: `sizes:${size.connection}`,
-        label: `Queue sizes on ${size.connection}`,
-        source: `config.queue.connections.${size.connection}`,
-        ...(accuracy.state === 'value'
-            ? accuracy.value === 'exact'
-                ? { status: 'supported' as const, detail: `${capitalize(driver)} counts every pending, delayed and reserved job.` }
-                : { status: 'limited' as const, detail: `${capitalize(driver)} estimates its counts, so they are marked approximate.` }
-            : {
-                  status: accuracy.state === 'unknown' ? ('unknown' as const) : ('unsupported' as const),
-                  detail: `Spinto shows no counts for this connection, never zeros.`,
-                  reason: 'reason' in accuracy ? accuracy.reason : null,
-              }),
-    });
+    if (probe?.state === 'notAsked') {
+        return row({ ...fields, status: 'notAsked', detail: `${counts} Spinto hasn’t asked it since the application started: opening Queues does.` });
+    }
+    if (probe?.reason && (probe.state === 'stale' || probe.state === 'unavailable')) {
+        return row({ ...fields, status: 'unavailable', detail: probe.state === 'stale' ? `${counts} Spinto shows its last answer, marked stale.` : counts, reason: probe.detail });
+    }
+    if (accuracy.state === 'value') return row({ ...fields, status: accuracy.value === 'exact' ? 'supported' : 'limited', detail: counts });
+
+    return row({ ...fields, status: accuracy.state === 'unknown' ? 'unknown' : 'unsupported', detail: counts, reason: 'reason' in accuracy ? accuracy.reason : null });
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);

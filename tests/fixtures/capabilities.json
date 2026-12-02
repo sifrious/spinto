@@ -41,6 +41,14 @@
         "accuracy": {
           "state": "value",
           "value": "exact"
+        },
+        "probe": {
+          "state": "fresh",
+          "askedAt": "2026-12-02T16:29:18.478446Z",
+          "answeredAt": "2026-12-02T16:29:18.481516Z",
+          "lastSuccessAt": "2026-12-02T16:29:18.481516Z",
+          "reason": null,
+          "detail": null
         }
       },
       {
@@ -49,22 +57,46 @@
         "accuracy": {
           "state": "unsupported",
           "reason": "the `discard` driver keeps no jobs: it drops them"
+        },
+        "probe": {
+          "state": "unsupported",
+          "askedAt": null,
+          "answeredAt": null,
+          "lastSuccessAt": null,
+          "reason": "keepsNoJobs",
+          "detail": "the `discard` driver keeps no jobs: it drops them"
         }
       },
       {
         "connection": "redis",
         "driver": "redis",
         "accuracy": {
-          "state": "unknown",
-          "reason": "Spinto couldn't ask the `redis` driver: failed to create queue connection `redis`: the `redis` queue driver needs the `redis` feature"
+          "state": "unsupported",
+          "reason": "the `redis` driver isn't compiled into the application: `laravel-rust` needs its `redis` feature"
+        },
+        "probe": {
+          "state": "unsupported",
+          "askedAt": "2026-12-02T16:29:10.465636Z",
+          "answeredAt": "2026-12-02T16:29:10.466068Z",
+          "lastSuccessAt": null,
+          "reason": "notCompiled",
+          "detail": "the `redis` driver isn't compiled into the application: `laravel-rust` needs its `redis` feature"
         }
       },
       {
         "connection": "sqs",
         "driver": "sqs",
         "accuracy": {
-          "state": "unknown",
-          "reason": "Spinto couldn't ask the `sqs` driver: failed to create queue connection `sqs`: the `sqs` queue driver needs the `sqs` feature"
+          "state": "unsupported",
+          "reason": "the `sqs` driver isn't compiled into the application: `laravel-rust` needs its `sqs` feature"
+        },
+        "probe": {
+          "state": "unsupported",
+          "askedAt": "2026-12-02T16:29:10.465642Z",
+          "answeredAt": "2026-12-02T16:29:10.466085Z",
+          "lastSuccessAt": null,
+          "reason": "notCompiled",
+          "detail": "the `sqs` driver isn't compiled into the application: `laravel-rust` needs its `sqs` feature"
         }
       },
       {
@@ -73,6 +105,14 @@
         "accuracy": {
           "state": "unsupported",
           "reason": "the `sync` driver keeps no jobs: each one runs in the process that dispatches it"
+        },
+        "probe": {
+          "state": "unsupported",
+          "askedAt": null,
+          "answeredAt": null,
+          "lastSuccessAt": null,
+          "reason": "keepsNoJobs",
+          "detail": "the `sync` driver keeps no jobs: each one runs in the process that dispatches it"
         }
       }
     ],
@@ -110,8 +150,18 @@
       }
     },
     "jobHistory": {
-      "state": "unsupported",
-      "reason": "Spinto's observations table `spinto_observations` doesn't exist, so no job attempts were recorded. Nothing survives a finished job on any driver, so job history starts when Spinto's observer is installed and migrated"
+      "state": "value",
+      "value": {
+        "connection": null,
+        "tables": [
+          "spinto_observations"
+        ],
+        "schema": {
+          "outcome": "pass",
+          "missing": [],
+          "detail": "Every column Spinto reads is present: spinto_observations (0)."
+        }
+      }
     },
     "tracing": {
       "state": "unsupported",

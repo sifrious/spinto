@@ -10,7 +10,7 @@ import { readError } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
 import { OldestPending, QueueCount, SizeAccuracyWord } from './QueueDepth';
 import { BatchProgress } from './Batches';
-import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from './testing';
+import { batches, batchesTable, depths, driverStates, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from './testing';
 
 afterEach(cleanup);
 
@@ -82,6 +82,35 @@ describe('the queues page', () => {
         expect(row!.textContent).toContain('database · database driver');
         expect(within(row!).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(expect.arrayContaining(['1', '0', 'Exact']));
         expect(screen.getByRole('link', { name: 'Queues' }).getAttribute('aria-current')).toBe('page');
+    });
+
+    it('says which counts are an earlier answer and which driver gave none, and why', () => {
+        renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows: driverStates() }, '/spinto/queues');
+
+        const rows = within(screen.getByRole('table', { name: 'Queues, by connection' })).getAllByRole('row').slice(1);
+        const [fresh, stale, unavailable, unsupported] = rows as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+
+        expect(fresh.querySelector('[data-probe], [data-stale]')).toBeNull();
+
+        expect(stale.querySelector('[data-probe="stale"]')?.textContent).toContain('Counts from');
+        expect(stale.querySelector('[data-probe="stale"] time')?.getAttribute('datetime')).toBe('2026-12-01T11:52:10.000Z');
+        expect(stale.textContent).toContain("The sqs driver didn't answer within 2 seconds.");
+        expect(stale.querySelector('[data-stale]')?.textContent).toBe('last known ≈about 1,284');
+        expect(within(stale).getByText('Stale')).toBeTruthy();
+
+        expect(unavailable.querySelector('[data-probe="unavailable"]')?.textContent).toBe("The cloud driver didn't answer within 2 seconds.");
+        expect(within(unavailable).getByText('Unavailable')).toBeTruthy();
+        expect(unavailable.textContent).not.toMatch(/\b0\b/);
+
+        expect(unsupported.textContent).toContain('Not reported by this driver');
+    });
+
+    it('reads a record from 0.1.0, which has no probe', () => {
+        const rows = depths().map(({ probe: _, ...row }) => row);
+        renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows }, '/spinto/queues');
+
+        expect(screen.getAllByText('Exact')).not.toHaveLength(0);
+        expect(document.querySelector('[data-probe], [data-stale]')).toBeNull();
     });
 
     it('says when no connection is configured', () => {

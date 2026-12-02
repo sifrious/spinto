@@ -17,7 +17,28 @@ export interface QueueDepth {
     reserved: Known<number>;
     oldestPendingAt: Known<Timestamp>;
     oldestPendingAgeMs: Known<number>;
+    /** Records from 0.1.0 have none. */
+    probe?: QueueProbe;
     provenance: Provenance;
+}
+
+/**
+ * `fresh`: the driver just gave these counts. `stale`: it gave them earlier, and hasn't since. `unavailable`: it can't
+ * be asked, or hasn't answered since the application started. `unsupported`: it keeps or counts no jobs, or isn't
+ * compiled in. `notAsked`: Spinto hasn't asked it since the application started.
+ */
+export type ProbeState = 'fresh' | 'stale' | 'unavailable' | 'unsupported' | 'notAsked';
+
+export type ProbeReason = 'timedOut' | 'failed' | 'outOfTime' | 'notCompiled' | 'keepsNoJobs' | 'doesNotCount';
+
+export interface QueueProbe {
+    state: ProbeState;
+    askedAt: Timestamp | null;
+    answeredAt: Timestamp | null;
+    lastSuccessAt: Timestamp | null;
+    reason: ProbeReason | null;
+    /** The reason in words, from a fixed set. */
+    detail: string | null;
 }
 
 export interface CloudLink {
@@ -97,6 +118,8 @@ export interface SizeSupport {
     connection: string;
     driver: string;
     accuracy: Known<SizeAccuracy>;
+    /** Records from 0.1.0 have none. */
+    probe?: QueueProbe;
 }
 
 export interface TableSource {

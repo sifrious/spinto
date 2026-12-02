@@ -7,12 +7,13 @@ use laravel::queue::{Batch, QueueSizes};
 use laravel::time::Timestamp;
 use serde_json::Value;
 
+use super::probes::{Asked, SIZES_TIMEOUT_SECONDS};
 use super::rows::{BatchRow, FailedRow, QueueTarget};
 use crate::contracts::admin::Action;
 use crate::contracts::observations::Worker;
 use crate::contracts::queues::{
     BatchMember, BatchState, BatchSummary, CloudLink, FailedJob, MemberStatus, Platform,
-    PlatformKind, QueueDepth, SizeAccuracy,
+    PlatformKind, ProbeReason, ProbeState, QueueDepth, QueueProbe, SizeAccuracy, SizeSupport,
 };
 use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Provenance, Source};
 use crate::workflows::PayloadPolicy;
@@ -44,24 +45,17 @@ pub fn provenance(
 }
 
 /// A queue's depth from the driver's answer to `QueueManager::sizes`: `Ok(None)` when the driver
-/// doesn't count its jobs, `Err` with the (redacted) reason when it couldn't be asked.
+/// doesn't count its jobs, `Err` with the reason when there's no answer.
 pub fn depth(
     target: &QueueTarget,
-    answer: Result<Option<QueueSizes>, String>,
+    answer: Result<Option<QueueSizes>, ProbeReason>,
     read_at: Timestamp,
 ) -> QueueDepth {
     let driver = target.driver.as_str();
     let accuracy = match (driver, &answer) {
-        ("sync", _) => Known::unsupported(
-            "the `sync` driver keeps no jobs: each one runs in the process that dispatches it",
-        ),
-        ("discard", _) => Known::unsupported("the `discard` driver keeps no jobs: it drops them"),
-        (_, Err(reason)) => Known::unknown(format!(
-            "Spinto couldn't ask the `{driver}` driver: {reason}"
-        )),
-        (_, Ok(None)) => {
-            Known::unsupported(format!("the `{driver}` driver doesn't count its jobs"))
-        }
+        ("sync" | "discard", _) => absent(driver, ProbeReason::KeepsNoJobs),
+        (_, Err(reason)) => absent(driver, *reason),
+        (_, Ok(None)) => absent(driver, ProbeReason::DoesNotCount),
         (_, Ok(Some(sizes))) if sizes.approximate => Known::value(SizeAccuracy::Approximate),
         (_, Ok(Some(_))) => Known::value(SizeAccuracy::Exact),
     };
@@ -92,6 +86,7 @@ pub fn depth(
             oldest_pending_at: recast(&accuracy),
             oldest_pending_age_ms: recast(&accuracy),
             accuracy,
+            probe: None,
             provenance,
         };
     };
@@ -121,7 +116,115 @@ pub fn depth(
         reserved: Known::value(sizes.reserved),
         oldest_pending_at,
         oldest_pending_age_ms,
+        probe: None,
         provenance,
+    }
+}
+
+/// A queue's depth from what Spinto remembers of asking its driver: the counts of the last answer,
+/// with when it came, and whether it's still the driver's answer.
+pub fn asked_depth(target: &QueueTarget, asked: &Asked, read_at: Timestamp) -> QueueDepth {
+    let (answer, answered_at) = match (&asked.success, asked.failure) {
+        (Some((at, sizes)), _) => (Ok(*sizes), *at),
+        (None, failure) => (
+            Err(failure.unwrap_or(ProbeReason::OutOfTime)),
+            asked.asked_at.unwrap_or(read_at),
+        ),
+    };
+
+    QueueDepth {
+        probe: Some(probe(&target.driver, asked)),
+        ..depth(target, answer, answered_at)
+    }
+}
+
+/// What came of asking a driver, without its counts.
+pub fn probe(driver: &str, asked: &Asked) -> QueueProbe {
+    let (state, reason) = match (&asked.success, asked.failure) {
+        _ if matches!(driver, "sync" | "discard") => {
+            (ProbeState::Unsupported, Some(ProbeReason::KeepsNoJobs))
+        }
+        (_, Some(ProbeReason::NotCompiled)) => {
+            (ProbeState::Unsupported, Some(ProbeReason::NotCompiled))
+        }
+        (Some((_, None)), None) => (ProbeState::Unsupported, Some(ProbeReason::DoesNotCount)),
+        (Some(_), None) if asked.fresh => (ProbeState::Fresh, None),
+        (Some(_), failure) => (ProbeState::Stale, failure),
+        (None, failure) if asked.asked_at.is_none() => (ProbeState::NotAsked, failure),
+        (None, failure) => (ProbeState::Unavailable, failure),
+    };
+
+    QueueProbe {
+        state,
+        asked_at: asked.asked_at,
+        answered_at: asked.answered_at,
+        last_success_at: asked.success.as_ref().map(|(at, _)| *at),
+        reason,
+        detail: reason.map(|reason| probe_detail(driver, reason)),
+    }
+}
+
+/// Why a driver's counts are stale or missing, from a fixed set of sentences. The driver's own error
+/// can name hosts, accounts and credentials, so it goes to the application's log and nowhere else.
+pub fn probe_detail(driver: &str, reason: ProbeReason) -> String {
+    match reason {
+        ProbeReason::TimedOut => {
+            format!("the `{driver}` driver didn't answer within {SIZES_TIMEOUT_SECONDS} seconds")
+        }
+        ProbeReason::Failed => format!(
+            "Spinto couldn't ask the `{driver}` driver; the application's log has the cause"
+        ),
+        ProbeReason::OutOfTime => {
+            format!("Spinto ran out of time before it could ask the `{driver}` driver")
+        }
+        ProbeReason::NotCompiled => format!(
+            "the `{driver}` driver isn't compiled into the application: `laravel-rust` needs its `{}` feature",
+            if driver == "cloud" { "sqs" } else { driver }
+        ),
+        ProbeReason::KeepsNoJobs if driver == "sync" => {
+            "the `sync` driver keeps no jobs: each one runs in the process that dispatches it"
+                .into()
+        }
+        ProbeReason::KeepsNoJobs => format!("the `{driver}` driver keeps no jobs: it drops them"),
+        ProbeReason::DoesNotCount => format!("the `{driver}` driver doesn't count its jobs"),
+    }
+}
+
+/// How a connection's driver counts, from its kind and from its last answer. Nothing is asked.
+pub fn size_support(target: &QueueTarget, asked: &Asked) -> SizeSupport {
+    let driver = target.driver.as_str();
+    let probe = probe(driver, asked);
+    let accuracy = match (&asked.success, probe.reason) {
+        (Some((_, Some(sizes))), _) if sizes.approximate => Known::value(SizeAccuracy::Approximate),
+        (Some((_, Some(_))), _) => Known::value(SizeAccuracy::Exact),
+        (_, Some(reason)) => absent(driver, reason),
+        (_, None) => match driver {
+            "database" | "redis" => Known::value(SizeAccuracy::Exact),
+            "sqs" | "cloud" => Known::value(SizeAccuracy::Approximate),
+            _ => Known::unknown(format!(
+                "the application registered the `{driver}` driver, so only its answer says how it counts"
+            )),
+        },
+    };
+
+    SizeSupport {
+        connection: target.connection.clone(),
+        driver: target.driver.clone(),
+        accuracy,
+        probe: Some(probe),
+    }
+}
+
+/// The absence a reason stands for: unsupported when asking again can't change it.
+fn absent<T>(driver: &str, reason: ProbeReason) -> Known<T> {
+    let detail = probe_detail(driver, reason);
+    match reason {
+        ProbeReason::NotCompiled | ProbeReason::KeepsNoJobs | ProbeReason::DoesNotCount => {
+            Known::unsupported(detail)
+        }
+        ProbeReason::TimedOut | ProbeReason::Failed | ProbeReason::OutOfTime => {
+            Known::unknown(detail)
+        }
     }
 }
 

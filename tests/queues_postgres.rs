@@ -209,9 +209,9 @@ fn spinto_sizes(depth: &QueueDepth) -> RawSizes {
 }
 
 /// Spinto's `database:default` depth and the raw rows' counts, read until a worker doesn't
-/// change the rows between the two reads.
+/// change the rows between the two reads. Spinto reuses a driver's answer for a second.
 async fn agreeing_depth() -> (QueueDepth, Vec<Value>, RawSizes) {
-    for _ in 0..40 {
+    for _ in 0..80 {
         let depths = Queues::new().depths().await;
         let depth = depths
             .into_iter()
@@ -676,9 +676,9 @@ async fn the_queue_reader_matches_rows_a_real_worker_wrote() {
     };
     assert_eq!(size("database"), Known::value(SizeAccuracy::Exact));
     assert!(matches!(size("sync"), Known::Unsupported { .. }));
-    // The example isn't built with the `redis` or `sqs` features.
-    assert!(matches!(size("redis"), Known::Unknown { .. }));
-    assert!(matches!(size("sqs"), Known::Unknown { .. }));
+    // The example isn't built with the `redis` or `sqs` features, which asking them found out.
+    assert!(matches!(size("redis"), Known::Unsupported { .. }));
+    assert!(matches!(size("sqs"), Known::Unsupported { .. }));
     // `migrate` creates Spinto's observations table with the application's own tables.
     for source in [&queues.failed_jobs, &queues.batches, &queues.job_history] {
         assert_eq!(

@@ -34,7 +34,7 @@ export default function QueuesReport({ report, tables }: QueuesReportProps) {
                 <ReportSection
                     id="queues"
                     title="Queue depth"
-                    description="Each configured connection’s queue, with the counts its driver reported. ≈ marks a count the driver estimates; a driver that keeps no count says so instead of showing zero."
+                    description="Each configured connection’s queue, with the counts its driver reported. ≈ marks a count the driver estimates, stale an earlier answer with its time; a driver that keeps no count says so instead of showing zero."
                 >
                     <ReportTable table={tables.queues} rows={queues} caption="Queues, by connection" cells={queueDepthCells} />
                 </ReportSection>

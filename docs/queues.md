@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Queue Depth](#queue-depth)
+    - [Drivers That Don't Answer](#drivers-that-dont-answer)
 - [Failed Jobs](#failed-jobs)
     - [Hidden Context](#hidden-context)
     - [Laravel Cloud's Failed Jobs](#laravel-clouds-failed-jobs)
@@ -52,9 +53,36 @@ Each `QueueDepth` has `pending`, `delayed` and `reserved` counts, the `oldestPen
 | `sqs`, `cloud` | approximate, from SQS's `ApproximateNumberOf…` attributes | `unsupported`: SQS doesn't say |
 | `sync`, `discard` | `unsupported`: these drivers keep no jobs | `unsupported` |
 | A custom driver that returns `None` | `unsupported` | `unsupported` |
-| A driver that fails or takes longer than 3 seconds | `unknown`, with the redacted error | `unknown` |
+| A driver whose Cargo feature isn't compiled, such as `redis` without `redis` | `unsupported` | `unsupported` |
+| A driver that doesn't answer, and hasn't since the application started | `unknown` | `unknown` |
 
-The `sync` and `discard` connections answer `sizes` with zeros the runtime makes up, so Spinto never shows those zeros. A driver whose Cargo feature isn't compiled, such as `redis` without the `redis` feature, fails, so its counts are `unknown`.
+The `sync` and `discard` connections answer `sizes` with zeros the runtime makes up, so Spinto never asks them and never shows those zeros.
+
+<a name="drivers-that-dont-answer"></a>
+### Drivers That Don't Answer
+
+A driver that's down never takes the queues page with it. `depths()` asks every driver at once and waits 2 seconds at most, however many connections there are. What isn't answered by then is cancelled.
+
+Each `QueueDepth` says what came of asking, in `probe`:
+
+| `probe.state` | What the counts are |
+| --- | --- |
+| `fresh` | The driver's answer, at most a second old |
+| `stale` | The driver's last answer. It hasn't answered since: `lastSuccessAt` says when the counts are from, `reason` why there are no newer ones |
+| `unavailable` | Nothing. The driver doesn't answer, and hasn't since the application started |
+| `unsupported` | Nothing. The driver keeps no jobs, doesn't count them, or isn't compiled |
+| `notAsked` | Nothing. Spinto ran out of time before it could ask this one |
+
+`askedAt` and `answeredAt` are the last question and its answer. `reason` is one of `timedOut`, `failed`, `outOfTime`, `notCompiled`, `keepsNoJobs` and `doesNotCount`, and `detail` is that reason as a sentence. A driver's own error can name hosts, accounts and roles, so it goes to the application's log at `warn`, redacted, and never to a page, a report or an MCP answer.
+
+To keep a driver that's slow or down from being asked over and over:
+
+- Readers at the same time share one question. Two people with the queues page open don't double the calls.
+- An answer is reused for 1 second.
+- After a failure, Spinto leaves the driver alone for 5 seconds, then 10, 20 and 40, up to a minute. The next answer clears the pause.
+- One read asks at most 16 drivers at once, and the others as those finish.
+
+Spinto keeps the last answer for each connection and queue in the process's memory: at most 256 of them, one set per application, gone when it stops. Nothing is written to a table or a cache store, so two server processes each ask for themselves.
 
 <a name="failed-jobs"></a>
 ## Failed Jobs
@@ -123,7 +151,7 @@ Spinto is read-only. Each record lists the Artisan-style commands that apply as 
 
 | Field | Meaning |
 | --- | --- |
-| `sizes` | Each connection's driver and its `accuracy`, read the same way as [Queue Depth](#queue-depth) |
+| `sizes` | Each connection's driver and how it counts. No driver is asked: `accuracy` comes from the driver's kind, or from its last answer when the queues have been read, and `probe` says which. A driver that hasn't been asked since the application started is `notAsked`, and `stale` without a `reason` only means its answer is more than a second old |
 | `failedJobs` | The failed job table and its schema check, or `unsupported` for `FailedJobs::Discard` |
 | `cloudFailedJobs` | The Laravel Cloud link when there is a `cloud` connection |
 | `batches` | The batch tables and their schema check |
@@ -138,7 +166,7 @@ The queue tools are read-only and redact exactly as the pages do. They read what
 
 | Tool | Reads |
 | --- | --- |
-| `list_queues` | Every connection's own queue with its counts. `queues` adds others as `connection:queue`, such as `database:emails` |
+| `list_queues` | Every connection's own queue with its counts. `queues` adds up to 20 others as `connection:queue`, such as `database:emails`. Each answer carries `probe`, and the text marks a stale count `STALE` with its time |
 | `list_failed_jobs` | Failed jobs, filtered by `connection` and `queue`, paged by `cursor` and `limit`. Payloads are left out unless `payloads` is `true` |
 | `inspect_batch` | One batch by `batch_id`, with its members, commands and evidence checks |
 
