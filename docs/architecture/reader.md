@@ -151,7 +151,7 @@ There is one `WaitCondition` per wait or inbox entry, and one per token the run 
 
 A completed wait without an output timed out. A purged run lost its outputs, so then only the times can tell: a wait that ended before its timeout was resumed, and otherwise the state is `unknown`.
 
-A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume.
+A run that ended (completed, failed or cancelled) waits for nothing, even when its last entry is still a `pending` wait, as a cancelled run's is: its `waitingFor` is empty, and the wait is `abandoned`, with no timeout and no resume. Every entry the store still has as `pending` is `abandoned` too, in the journal, the graph and the current entry: it has no finish time and no `wakeAt`, its duration runs to the run's end, and the timeline schedules nothing for it.
 
 <a name="the-execution-graph"></a>
 ### The Execution Graph

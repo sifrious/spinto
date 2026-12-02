@@ -852,6 +852,57 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
         assert_eq!(conditions[0].state, WaitState::Abandoned, "{status}");
         assert_eq!(conditions[0].timeout_at, Known::None, "{status}");
         assert_eq!(conditions[0].resumed_at, Known::None, "{status}");
+
+        // The journal, the graph and the timeline say the same: the wait was abandoned when the
+        // run ended, never finished, lasted until the run's end, and has nothing scheduled.
+        let entries = derive::entries(&run, &steps, &scope, &PayloadPolicy::default());
+        let wait = entries.last().expect("the wait is the last entry");
+        assert_eq!(wait.status, EntryStatus::Abandoned, "{status}");
+        assert_eq!(wait.status_raw, "pending", "{status}");
+        assert_eq!(wait.finished_at, Known::None, "{status}");
+        assert_eq!(wait.wake_at, Known::None, "{status}");
+        assert_eq!(
+            wait.duration_ms,
+            Known::value(derive::duration_ms(
+                wait.started_at,
+                run.finished_at.unwrap()
+            )),
+            "{status}"
+        );
+        assert_eq!(
+            summary
+                .current_entry
+                .as_value()
+                .map(|current| current.status),
+            Some(EntryStatus::Abandoned),
+            "{status}"
+        );
+
+        let graph = derive::graph(&run, &steps, scope.read_at);
+        let node = graph
+            .nodes
+            .iter()
+            .find(|node| node.id == wait.id)
+            .expect("the wait is on the graph");
+        assert_eq!(node.status, Some(EntryStatus::Abandoned), "{status}");
+
+        let timeline = derive::timeline(&run, &steps, None, &scope, &PayloadPolicy::default());
+        assert!(
+            timeline
+                .iter()
+                .all(|event| event.kind != TimelineKind::Scheduled),
+            "{status}: {timeline:?}"
+        );
+        let reached = timeline
+            .iter()
+            .find(|event| event.entry_id.as_deref() == Some(wait.id.as_str()))
+            .expect("the wait was reached");
+        assert!(
+            reached.detail.as_deref().is_some_and(
+                |detail| detail.starts_with("Abandoned") && !detail.contains("Times out")
+            ),
+            "{status}: {reached:?}"
+        );
     }
 
     // The same rows while the run waits still wait, with their timeout.
@@ -859,4 +910,15 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
     let conditions = derive::waits(&run, &steps, None, None, &scope);
     assert_eq!(conditions[0].state, WaitState::Waiting);
     assert!(conditions[0].timeout_at.as_value().is_some());
+    let entries = derive::entries(&run, &steps, &scope, &PayloadPolicy::default());
+    let wait = entries.last().expect("the wait is the last entry");
+    assert_eq!(wait.status, EntryStatus::Pending);
+    assert_eq!(wait.finished_at, Known::NotYet);
+    assert!(wait.wake_at.as_value().is_some());
+    let timeline = derive::timeline(&run, &steps, None, &scope, &PayloadPolicy::default());
+    assert!(
+        timeline
+            .iter()
+            .any(|event| event.kind == TimelineKind::Scheduled)
+    );
 }

@@ -2,6 +2,7 @@ import type { BarSegment } from '../visualization/DurationBar';
 import type { Entry } from '../../contracts/spinto';
 import { between, formatDuration, isOverdue, scheduledPhrase as schedule, toneFor } from '../ui';
 import { entryState } from './status';
+import { entryEnd } from './timeline';
 
 /**
  * What each entry's duration bar draws, and the sentence beside it. Every number comes from a
@@ -14,6 +15,8 @@ export interface EntryBar {
 }
 
 export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
+    if (entry.status === 'abandoned') return abandonedBar(entry, readAt);
+
     const tone = toneFor(entryState(entry));
     const finished = entry.finishedAt.state === 'value' ? entry.finishedAt.value : null;
     const wake = entry.wakeAt.state === 'value' ? entry.wakeAt.value : null;
@@ -88,6 +91,23 @@ export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
     }
 
     return { segments, caption: `Waiting ${elapsed} so far, with no timeout` };
+}
+
+/**
+ * An entry the run left pending when it ended: drawn from when the run reached it to when the run ended, which its
+ * duration measures, with nothing scheduled after.
+ */
+function abandonedBar(entry: Entry, readAt: string): EntryBar {
+    const to = entryEnd(entry, readAt);
+
+    if (to === null) return { segments: [], caption: 'Abandoned when the run ended' };
+
+    const elapsed = formatDuration(between(entry.startedAt, to));
+
+    return {
+        segments: [{ from: entry.startedAt, to, variant: 'waiting', tone: toneFor('abandoned'), label: elapsed }],
+        caption: `Abandoned: pending ${elapsed}, until the run ended`,
+    };
 }
 
 /** `in 4 minutes`, or `(was due 2 minutes ago)` once the time has passed. */

@@ -22,9 +22,15 @@ function byTime(a: TimelineEvent, b: TimelineEvent): number {
     return Date.parse(a.at) - Date.parse(b.at) || a.seq - b.seq;
 }
 
-/** When an entry stopped occupying the run: its finish, or the read time while it is still pending. */
+/**
+ * When an entry stopped occupying the run: its finish, the read time while it is still pending, or the run's end for
+ * an entry the run abandoned, which its duration measures.
+ */
 export function entryEnd(entry: Entry, readAt: string): string | null {
     if (entry.finishedAt.state === 'value') return entry.finishedAt.value;
+    if (entry.status === 'abandoned' && entry.durationMs.state === 'value') {
+        return new Date(Date.parse(entry.startedAt) + entry.durationMs.value).toISOString();
+    }
 
     return entry.status === 'pending' ? readAt : null;
 }

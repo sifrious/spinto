@@ -23,8 +23,8 @@ use laravel::db::{self, col};
 use laravel::foundation::ApplicationBuilder;
 use serde_json::Value;
 use spinto::contracts::{
-    Activity, AttemptOutcome, CheckOutcome, FrontierKind, GraphNodeKind, Known, RunDetail,
-    RunFilters, RunStatus, Source, TimelineKind, WaitState,
+    Activity, AttemptOutcome, CheckOutcome, EntryStatus, FrontierKind, GraphNodeKind, Known,
+    RunDetail, RunFilters, RunStatus, Source, TimelineKind, WaitState,
 };
 use spinto::workflows::Reader;
 
@@ -207,10 +207,10 @@ fn assert_matches_cli(detail: &RunDetail, shown: &Value) {
             timestamp(&step["finished_at"]),
             entry.finished_at.as_value().copied()
         );
-        assert_eq!(
-            timestamp(&step["wake_at"]),
-            entry.wake_at.as_value().copied()
-        );
+        // An entry the run abandoned has no scheduled time left, whatever its row still says.
+        let wake_at =
+            timestamp(&step["wake_at"]).filter(|_| entry.status != EntryStatus::Abandoned);
+        assert_eq!(wake_at, entry.wake_at.as_value().copied());
         assert_eq!(step["timed_out"], entry.timed_out);
     }
     for (name, value) in shown["attributes"].as_object().expect("attributes") {
@@ -526,12 +526,23 @@ async fn the_reader_matches_rows_a_real_worker_wrote() {
             .all(|entry| entry.name != "provision workspace")
     );
 
-    // The cancelled run keeps its reason, and its wait never ended.
+    // The cancelled run keeps its reason, and its wait never ended: the run abandoned it, so it
+    // has no timeout left.
     assert_eq!(cancelled_run.run.status, RunStatus::Cancelled);
     let Known::Value { value: reason } = &cancelled_run.run.failure else {
         panic!("the reason is the failure")
     };
     assert_eq!(reason.first_line, "the customer closed their account");
+    let left: Vec<_> = cancelled_run
+        .entries
+        .iter()
+        .filter(|entry| entry.status_raw == "pending")
+        .collect();
+    assert!(!left.is_empty(), "the cancelled run left its wait pending");
+    for entry in left {
+        assert_eq!(entry.status, EntryStatus::Abandoned, "{}", entry.id);
+        assert_eq!(entry.wake_at, Known::None, "{}", entry.id);
+    }
 
     // The failed run failed at its first step, after three tries.
     assert_eq!(failed_run.run.status, RunStatus::Failed);
