@@ -149,7 +149,7 @@ Spinto's reader applies the payload policy, in `src/workflows/redaction.rs`, to 
 **Not redacted**, so don't put secrets in them:
 
 - Workflow names, and step, sleep and wait names that don't look like credentials, such as `customers.42.approval`.
-- Run IDs, job IDs, statuses, timestamps, connection and queue names, and counts. These come from the runtime or the application's code, not from run data.
+- Run IDs, job IDs, trace IDs, statuses, timestamps, connection and queue names, and counts. These come from the runtime, OpenTelemetry or the application's code, not from run data. A trace ID is 32 hex digits by design, and Spinto needs it whole to link to the trace viewer.
 - Personal data that doesn't look like a secret, such as names and email addresses. Add the keys that hold it to `SPINTO_REDACT_KEYS`, or use `SPINTO_PAYLOADS=hidden`.
 - A secret in free text with no recognisable shape, such as a short password quoted in a sentence. Redaction by shape is a backstop, not a guarantee.
 - A pair in text whose name isn't secret by the key rule, such as `pass=…` or `pwd=…`. The `SPINTO_REDACT_KEYS` apply to JSON keys and attribute names, not to pairs inside text.
