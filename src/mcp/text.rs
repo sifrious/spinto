@@ -45,6 +45,11 @@ pub fn capabilities(capabilities: &Capabilities) -> String {
     }
 
     let _ = write!(text, ". {}", capabilities.schema.detail);
+    let _ = write!(
+        text,
+        "\n{}",
+        super::tools::queues::capabilities_text(&capabilities.queues)
+    );
 
     text
 }
