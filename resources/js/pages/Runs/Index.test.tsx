@@ -28,6 +28,44 @@ describe('Runs', () => {
         expect(within(rows[3]!).getByText('Sleeping')).toBeTruthy();
     });
 
+    it('stacks when it started, its last activity and a retried entry’s try under the cells beside them', () => {
+        const ended = '2026-12-02T01:18:26.000Z';
+        const finished = run({ finishedAt: { state: 'value', value: ended }, lastActivityAt: ended });
+        const retried = { ...failedRun, finishedAt: { state: 'none' as const }, lastActivityAt: '2026-12-02T01:17:00.000Z' };
+
+        page({ state: 'ok', value: { items: [finished, retried, sleepingRun], perPage: 25, nextCursor: null, total: { state: 'value', value: 3 } } });
+
+        const table = screen.getByRole('table', { name: 'Runs, newest first' });
+        const headers = within(table).getAllByRole('columnheader');
+        const at = (label: string) => headers.findIndex((header) => header.textContent === label);
+        const [, first, second] = within(table).getAllByRole('row').map((row) => within(row).queryAllByRole('cell'));
+        const folded = (cell: HTMLElement | undefined, key: string) => cell?.querySelector(`[data-folded="${key}"]`) ?? null;
+
+        // The stacked fields have no column of their own in the table.
+        for (const label of ['Tries', 'Started', 'Last activity']) expect(headers[at(label)]!.className).toMatch(/(^|\s)hidden(\s|$)/);
+
+        // Started, under the run, as its own <time> with the instant on hover.
+        expect(folded(first![at('Run')], 'createdAt')?.textContent).toMatch(/^started \d+ minutes ago$/);
+        expect(folded(first![at('Run')], 'createdAt')?.querySelector('time')?.getAttribute('datetime')).toBe(finished.createdAt);
+
+        // A finished run's last activity is its end, which its duration already counts to.
+        expect(folded(first![at('Duration')], 'lastActivityAt')).toBeNull();
+        expect(folded(second![at('Duration')], 'lastActivityAt')?.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T01:17:00.000Z');
+        expect(folded(second![at('Duration')], 'lastActivityAt')?.textContent).toMatch(/^last /);
+
+        // Tries only once there is more than one.
+        expect(folded(first![at('Current entry')], 'tries')).toBeNull();
+        expect(folded(second![at('Current entry')], 'tries')?.textContent).toBe('try 3');
+
+        // A card on a phone still lists each one on its own line.
+        const card = within(screen.getByRole('list', { name: 'Runs, newest first' })).getAllByRole('listitem')[1]!;
+
+        expect(within(card).getByText('Tries')).toBeTruthy();
+        expect(within(card).getByText('Started')).toBeTruthy();
+        expect(within(card).getByText('Last activity')).toBeTruthy();
+        expect(card.querySelector('[data-folded]')).toBeNull();
+    });
+
     it('marks the current page in the navigation', () => {
         page({ state: 'ok', value: { items: [run()], perPage: 25, nextCursor: null, total: { state: 'value', value: 1 } } });
 
