@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { directionForKey, entryUrl, graphNeighbour, isEntryId, listNeighbour } from './selection';
+import { directionForKey, entryUrl, graphNeighbour, isEntryId, keyOrigin, listNeighbour } from './selection';
 import { completedRun, waitingRun } from './testing/fixtures';
 
 describe('graphNeighbour', () => {
@@ -91,5 +91,19 @@ describe('entryUrl', () => {
         expect(isEntryId('step:charge card')).toBe(true);
         expect(isEntryId('run:frontier')).toBe(false);
         expect(isEntryId(null)).toBe(false);
+    });
+});
+
+describe('keyOrigin', () => {
+    it('names the item whose element received the key', () => {
+        const a = {};
+        const b = {};
+        const elements = new Map([
+            ['step:a', a],
+            ['step:b', b],
+        ]);
+
+        expect(keyOrigin(elements, b)).toBe('step:b');
+        expect(keyOrigin(elements, {})).toBeNull();
     });
 });

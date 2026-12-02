@@ -6,7 +6,7 @@ import type { ExecutionGraph, GraphNode } from '../../contracts/spinto';
  * fixtures and in the browser. Positions are in CSS pixels.
  */
 
-export const NODE_WIDTH = 168;
+export const NODE_WIDTH = 180;
 export const NODE_HEIGHT = 64;
 export const TERMINAL_WIDTH = 104;
 export const TERMINAL_HEIGHT = 36;

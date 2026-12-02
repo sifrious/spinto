@@ -108,3 +108,12 @@ function encode(value: string): string {
 export function isEntryId(id: string | null): id is string {
     return id !== null && !id.startsWith('run:');
 }
+
+/** Which item a key press came from: the ID whose element received it, if any. */
+export function keyOrigin<T>(elements: Map<string, T>, target: T): string | null {
+    for (const [id, element] of elements) {
+        if (element === target) return id;
+    }
+
+    return null;
+}
