@@ -381,20 +381,23 @@ static AUTHORIZATION: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// A `name=value`, `name: value` or `"name":"value"` pair in free text, JSON-escaped quotes
-/// included. The value is a quoted string up to its closing quote, or else one word, after a
-/// capitalized scheme word such as `Token` when there is one. [`redact_pairs`] decides by the name.
+/// included. The value is a quoted string up to its real closing quote, past backslash escapes,
+/// or else one word, after a capitalized scheme word such as `Token` when there is one.
+/// [`redact_pairs`] decides by the name.
 static SECRET_PAIR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r#"(?i)\b([a-z0-9_\-]+)(\\?["']?\s*[=:]\s*)"#,
-        r#"(\\"[^"\\]*\\"|"[^"\n]*"|'[^'\n]*'|(?-i:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
+        r#"(\\"(?:\\\\\\"|\\[^"]|[^"\\])*\\"|"(?:\\.|[^"\\\n])*"|'[^'\n]*'"#,
+        r#"|(?-i:[A-Z][a-z]+\s+)?(?:\\?["'])?[^\s"',;&\\]+)"#,
     ))
     .expect("valid pattern")
 });
 
 /// The password in a URL such as `postgres://user:password@host` or `redis://:password@host`. The
-/// password runs to the last `@` before the host, so a raw `@` or `/` in it is hidden too.
+/// password runs to the last `@` before the host, so a raw `@` in it is hidden too. It can't hold
+/// a raw `/`, so `localhost:5173/@vite` is a port and a path.
 static URL_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]*:)([^\s?#"']+)(@)"#).expect("valid pattern")
+    Regex::new(r#"(?i)\b([a-z][a-z0-9+.\-]*://[^\s:/@]*:)([^\s/?#"']+)(@)"#).expect("valid pattern")
 });
 
 /// Keys and tokens that providers prefix, and JWTs. A prefix counts at the start of a word or
@@ -484,13 +487,13 @@ fn redact_pairs(text: &str) -> String {
 }
 
 /// Whether a long token looks like a secret: 32 or more hex digits, alone or joined to words by
-/// `-` or `_` (`key-…`, `deploy_…`), or 40 or more base64 characters mixing upper case, lower
-/// case and digits. Words joined by underscores, paths and UUIDs (whose dashes keep each hex run
-/// short) don't qualify.
+/// `-`, `_`, `/`, `+` or `.` (`key-…`, `deploy_…`, `objects/…`), or 40 or more base64 characters
+/// mixing upper case, lower case and digits. Words joined by underscores, paths and UUIDs (whose
+/// dashes keep each hex run short) don't qualify.
 fn looks_random(token: &str) -> bool {
     let body = token.trim_end_matches('=');
     if body
-        .split(['-', '_'])
+        .split(['-', '_', '/', '+', '.'])
         .any(|part| part.len() >= 32 && part.chars().all(|c| c.is_ascii_hexdigit()))
     {
         return true;

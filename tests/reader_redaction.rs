@@ -160,10 +160,6 @@ fn credential_looking_values_are_redacted_under_any_key() {
             "https://bob:x@R4E03pw@api.example.com/v1",
             "https://bob:[redacted]@api.example.com/v1",
         ),
-        (
-            "amqp://guest:x/R4E04pw@rabbit.internal",
-            "amqp://guest:[redacted]@rabbit.internal",
-        ),
         // A hex run joined to a word by `-` or `_`, as Mailgun's keys are.
         // Assembled with `concat!` so the source holds no whole key for secret scanners to flag.
         (
@@ -174,6 +170,15 @@ fn credential_looking_values_are_redacted_under_any_key() {
             concat!("deploy_", "00da3f9c2e17b4d8", "a6f0e5c9b2d1a7f3 failed"),
             "[redacted] failed",
         ),
+        // A hex run inside a path or joined by `+` is judged on its own.
+        ("objects/9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b", "[redacted]"),
+        ("blob+9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b", "[redacted]"),
+        // A quoted value runs to its real closing quote, past backslash escapes.
+        (
+            r#"{\"password\":\"V12aq\\\\V12bq\"}"#,
+            r#"{\"password\":\"[redacted]\"}"#,
+        ),
+        (r#"password="V13aq\"V13bq""#, r#"password="[redacted]""#),
         // A pair is secret when its name would be a secret JSON key, quoted or JSON-escaped, and
         // a quoted value is hidden whole.
         (
@@ -220,6 +225,10 @@ fn ordinary_values_survive() {
         "deploy_2026_12",
         "password reset email sent",
         "https://api.example.com:8443/v1/users/42",
+        // A URL password can't hold a raw `/`, so a port before a path with `@` in it stays.
+        "http://localhost:5173/@vite/client",
+        "https://api.example.com:443/v1/users/@me",
+        concat!("deploy_", "00da3f9c2e17b4d8", "a6f0e5c9b2d1a7f"),
         "retried at 10:30:00, status: done",
     ] {
         assert_eq!(redact_text(text), text);
