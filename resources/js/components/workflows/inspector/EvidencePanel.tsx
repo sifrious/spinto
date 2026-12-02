@@ -16,6 +16,7 @@ const sources: Record<Source, string> = {
     runtimeApi: 'runtime API',
     derived: 'derived',
     fixture: 'fixture',
+    observation: 'observed by Spinto',
 };
 
 export interface ProvenanceRow {

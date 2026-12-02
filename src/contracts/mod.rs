@@ -106,6 +106,9 @@ pub enum Source {
     Derived,
     /// A hand-written fixture. Never acceptable as runtime evidence.
     Fixture,
+    /// Recorded by Spinto's own observer from the runtime's job events and tracing spans, after
+    /// Spinto was installed.
+    Observation,
 }
 
 /// A run's status as the runtime saved it.
@@ -294,6 +297,9 @@ pub enum AttemptOutcome {
     FailedWillRetry,
     /// Failed for good: out of tries or fatal.
     FailedFinal,
+    /// Started, and its worker stopped before the try ended. The runtime doesn't count such a
+    /// try, so only an observation shows it.
+    Interrupted,
 }
 
 /// One line of a run's journal: a step, a sleep, a wait, or an inbox value.

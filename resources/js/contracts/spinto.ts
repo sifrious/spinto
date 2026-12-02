@@ -19,7 +19,7 @@ export type Known<T> =
     | { state: 'unsupported'; reason: string }
     | { state: 'unknown'; reason: string };
 
-export type Source = 'workflowStore' | 'runtimeApi' | 'derived' | 'fixture';
+export type Source = 'workflowStore' | 'runtimeApi' | 'derived' | 'fixture' | 'observation';
 
 export interface Provenance {
     source: Source;
@@ -79,7 +79,7 @@ export interface RunSummary {
     provenance: Provenance;
 }
 
-export type AttemptOutcome = 'succeeded' | 'failed' | 'failedWillRetry' | 'failedFinal';
+export type AttemptOutcome = 'succeeded' | 'failed' | 'failedWillRetry' | 'failedFinal' | 'interrupted';
 
 export interface Attempt {
     number: number;

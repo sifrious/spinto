@@ -13,6 +13,7 @@ const outcomes: Record<AttemptOutcome, { label: string; tone: Tone }> = {
     failed: { label: 'failed, then tried again', tone: 'danger' },
     failedWillRetry: { label: 'failed, retry scheduled', tone: 'warning' },
     failedFinal: { label: 'failed for good', tone: 'danger' },
+    interrupted: { label: 'interrupted: the worker stopped mid-try', tone: 'warning' },
 };
 
 /**
