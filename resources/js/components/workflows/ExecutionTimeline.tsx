@@ -169,7 +169,10 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                             {entry.durationMs.state === 'value' ? (
                                 <Duration ms={entry.durationMs.value} figure />
                             ) : entry.status === 'pending' ? (
-                                <Duration ms={between(entry.startedAt, readAt)} final={false} figure />
+                                // The caption under the bar says "so far"; here it would crowd out the entry's name.
+                                <span className="italic" title="So far, as of the last read">
+                                    <Duration ms={between(entry.startedAt, readAt)} figure />
+                                </span>
                             ) : null}
                         </span>
                     </span>
