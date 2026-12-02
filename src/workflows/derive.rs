@@ -526,8 +526,10 @@ fn entry_output(run: &RunRow, step: &StepRow, policy: &PayloadPolicy) -> Payload
     if is_purged(run) {
         return Known::unavailable(PURGED);
     }
-    if is_pending(step) {
-        return Known::NotYet;
+    match entry_status(run, step) {
+        EntryStatus::Pending => return Known::NotYet,
+        EntryStatus::Abandoned => return Known::None,
+        _ => {}
     }
     match &step.output {
         Some(output) => policy.payload(output),
