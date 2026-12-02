@@ -160,6 +160,7 @@ fn the_interrupted_fixture_is_the_real_run_plus_one_interrupted_try() {
             outcome: AttemptOutcome::Interrupted,
             error: Known::None,
             finished_at: Known::unsupported("its worker stopped before the try ended"),
+            started_at: None,
             retry_at: Known::None,
             source: Source::Observation,
         },

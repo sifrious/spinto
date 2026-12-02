@@ -473,6 +473,7 @@ pub fn attempts(
             error: Known::unsupported(lost_error),
             finished_at: Known::unsupported(TRY_TIMES),
             retry_at: Known::unsupported(TRY_TIMES),
+            started_at: None,
             source: Source::Derived,
         })
         .collect();
@@ -487,6 +488,7 @@ pub fn attempts(
             error: Known::None,
             finished_at,
             retry_at: Known::None,
+            started_at: None,
             source,
         },
         EntryStatus::Failed => Attempt {
@@ -495,6 +497,7 @@ pub fn attempts(
             error: error.clone(),
             finished_at,
             retry_at: Known::None,
+            started_at: None,
             source,
         },
         // The run ended before the retry: the try failed, and none followed.
@@ -504,6 +507,7 @@ pub fn attempts(
             error: error.clone(),
             finished_at: Known::unsupported(PENDING_TRY_END),
             retry_at: Known::None,
+            started_at: None,
             source,
         },
         _ => Attempt {
@@ -512,6 +516,7 @@ pub fn attempts(
             error: error.clone(),
             finished_at: Known::unsupported(PENDING_TRY_END),
             retry_at: Known::from_option(step.wake_at, Known::None),
+            started_at: None,
             source,
         },
     });

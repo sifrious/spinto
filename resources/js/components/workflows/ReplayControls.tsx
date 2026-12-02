@@ -17,11 +17,6 @@ interface ReplayControlsProps {
     reducedMotion: boolean;
 }
 
-/**
- * Moves a replay between the run's recorded moments (SPEC R90): back, play or pause, forward, a slider over every
- * moment, and the speed, which stays on screen. Playing waits the real time between two moments divided by the speed,
- * and draws nothing between them. Under reduced motion it doesn't play; the reader steps or drags instead (R91).
- */
 /** Marks a part of the run page that a replay doesn't move: it shows the run as Spinto read it. */
 export function AsRead() {
     return (
@@ -31,6 +26,11 @@ export function AsRead() {
     );
 }
 
+/**
+ * Moves a replay between the run's recorded moments (SPEC R90): back, play or pause, forward, a slider over every
+ * moment, and the speed, which stays on screen. Playing waits the real time between two moments divided by the speed,
+ * and draws nothing between them. Under reduced motion it doesn't play; the reader steps or drags instead (R91).
+ */
 export function ReplayControls({ detail, at, onMove, reducedMotion }: ReplayControlsProps) {
     const stops = useMemo(() => replayStops(detail), [detail]);
     const [speed, setSpeed] = useState<number>(4);

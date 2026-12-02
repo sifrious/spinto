@@ -32,12 +32,16 @@ waits, evidence checks that tie the record to the runtime, and by default its jo
 Add `payloads` to `include` for the redacted input, output and entry outputs, `timeline` for timestamped events, and `graph` for the observed execution graph. \
 A step that is running right now has no journal row yet. The store keeps each step's try count and last error; the entries' `attempts` add the tries Spinto observed, \
 each with its `source`, and the `observations` evidence check says what was merged. \
+An abandoned entry's `lapsedWakeAt` was scheduled but no longer applies, because the run ended first. \
+A timeline event's `earlier` is what the event said until `earlier.until`, before a later record changed it. \
 Purged runs have no payloads.";
 
 const GET_ENTRY: &str = "Inspects one step of a run: any journal entry (a step, sleep, wait or inbox value), by its ID (`kind:name`, such as `step:provision workspace`) or its index: \
 status, tries, scheduled wake time, redacted output, last error, the wait it belongs to, and its timeline events. \
 The runtime keeps one row per entry and overwrites it on each try; earlier tries' errors and times come from Spinto's observations when it observed them \
-(each attempt's `source` says which), and a step that is running right now has no entry until its try ends.";
+(each attempt's `source` says which, and an observed one has `startedAt`), and a step that is running right now has no entry until its try ends. \
+An abandoned entry's `lapsedWakeAt` was scheduled but no longer applies, because the run ended first; \
+an event's `earlier` is what it said until `earlier.until`.";
 
 const LIST_FAILURES: &str = "Lists the runs on the dashboard's Failures page, newest first, with each run's redacted error and the entry it stopped at. \
 Same filters and paging as list_workflow_runs. A step that failed and will be tried again belongs to a run that is still waiting \

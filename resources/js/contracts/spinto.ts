@@ -99,6 +99,8 @@ export interface Attempt {
     number: number;
     outcome: AttemptOutcome;
     error: Known<ErrorRecord>;
+    /** When Spinto's observer saw the try start; absent when it didn't. */
+    startedAt?: Timestamp;
     finishedAt: Known<Timestamp>;
     retryAt: Known<Timestamp>;
     source: Source;

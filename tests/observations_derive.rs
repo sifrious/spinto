@@ -169,6 +169,7 @@ fn an_interrupted_try_goes_before_the_counted_try_that_repeated_it() {
         outcome: AttemptOutcome::Succeeded,
         error: Known::None,
         finished_at: Known::value(at("2026-12-02T09:01:25")),
+        started_at: None,
         retry_at: Known::None,
         source: Source::WorkflowStore,
     }];
@@ -186,6 +187,9 @@ fn an_interrupted_try_goes_before_the_counted_try_that_repeated_it() {
             (1, AttemptOutcome::Succeeded, Source::Observation),
         ]
     );
+    // Each try keeps when the observer saw it start; the store records no try's start.
+    assert_eq!(merged[0].started_at, Some(at("2026-12-02T09:00:00")));
+    assert_eq!(merged[1].started_at, Some(at("2026-12-02T09:01:05")));
 }
 
 #[test]
@@ -214,6 +218,7 @@ fn observed_earlier_tries_replace_the_unrecorded_ones() {
         outcome: AttemptOutcome::Failed,
         error: Known::unsupported("the runtime keeps only the latest failed try's error"),
         finished_at: Known::unsupported("not recorded"),
+        started_at: None,
         retry_at: Known::unsupported("not recorded"),
         source: Source::Derived,
     };
@@ -225,6 +230,7 @@ fn observed_earlier_tries_replace_the_unrecorded_ones() {
             outcome: AttemptOutcome::Succeeded,
             error: Known::None,
             finished_at: Known::value(at("2026-12-02T09:00:30.05")),
+            started_at: None,
             retry_at: Known::None,
             source: Source::WorkflowStore,
         },

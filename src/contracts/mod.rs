@@ -299,6 +299,10 @@ pub struct Attempt {
     pub number: u32,
     pub outcome: AttemptOutcome,
     pub error: Known<ErrorRecord>,
+    /// When Spinto's observer saw the try start. Absent when it didn't: the store keeps no start
+    /// time for a try.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<Timestamp>,
     pub finished_at: Known<Timestamp>,
     /// For the last try of a pending step: when the runtime will try again.
     pub retry_at: Known<Timestamp>,

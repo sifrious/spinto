@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import killedWorker from '../../../../tests/fixtures/observations.run.json';
 import type { Entry, RunDetail } from '../../contracts/spinto';
+import { entryBar } from './bars';
 import { lastRecorded, replayStops, runAt } from './replay';
 import { completedRun, failedRun, waitingRun } from './testing/fixtures';
 
@@ -190,6 +191,36 @@ describe('a frame holds only what was known at its moment', () => {
 
         expect(waitingToRetry).toMatchObject({ status: 'pending', tries: 2, wakeAt: { state: 'value', value: '2026-12-02T03:58:39Z' }, error: { state: 'value', value: { firstLine: '503 on try 2' } } });
         expect(entryAt(runAt(detail, at('2026-12-02T03:58:40Z')), provision.id)).toMatchObject({ tries: 3, wakeAt: { state: 'notYet' } });
+    });
+
+    it('counts the tries the observer saw start, and guesses no retry time it didn’t record', () => {
+        // As the reader serves a completed run Spinto observed: each try's start and end, and no retry times.
+        const detail = completedRun();
+        const provision = entryAt(detail, 'step:provision workspace')!;
+        const observed = (number: number, startedAt: string, finishedAt: string, outcome: 'failed' | 'succeeded') => ({
+            number,
+            outcome,
+            error: outcome === 'failed' ? { state: 'value' as const, value: { message: `503 on try ${number}`, firstLine: `503 on try ${number}` } } : { state: 'none' as const },
+            startedAt,
+            finishedAt: { state: 'value' as const, value: finishedAt },
+            retryAt: { state: 'unsupported' as const, reason: 'Spinto observes when a try ends, not when the runtime scheduled the next one' },
+            source: 'observation' as const,
+        });
+
+        provision.attempts = [
+            observed(1, '2026-12-02T03:58:26.701945Z', '2026-12-02T03:58:30Z', 'failed'),
+            observed(2, '2026-12-02T03:58:33Z', '2026-12-02T03:58:36Z', 'failed'),
+            observed(3, '2026-12-02T03:58:39Z', '2026-12-02T03:58:41.827048Z', 'succeeded'),
+        ];
+
+        const between = entryAt(runAt(detail, at('2026-12-02T03:58:37Z')), provision.id)!;
+
+        expect(between).toMatchObject({ status: 'pending', tries: 2, error: { state: 'value', value: { firstLine: '503 on try 2' } } });
+        expect(between.wakeAt.state).not.toBe('value');
+        expect(entryBar(between, '2026-12-02T03:58:37.000Z', at('2026-12-02T03:58:37Z')).caption).toBe('Try 3 hasn’t started; when it’s due isn’t recorded');
+        expect(entryAt(runAt(detail, at('2026-12-02T03:58:31Z')), provision.id)).toMatchObject({ tries: 1 });
+        expect(entryAt(runAt(detail, at('2026-12-02T03:58:34Z')), provision.id)).toMatchObject({ tries: 2, wakeAt: { state: 'notYet' }, error: { state: 'notYet' } });
+        expect(entryAt(runAt(detail, at('2026-12-02T03:58:40Z')), provision.id)).toMatchObject({ tries: 3 });
     });
 
     it('calls a sleeping run waiting, as the live view does', () => {

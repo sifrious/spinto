@@ -1,11 +1,11 @@
-import type { Activity, Entry, ExecutionGraph, GraphEdge, GraphNode, RunDetail, RunStatus, TimelineEvent } from '../../contracts/spinto';
+import type { Activity, Entry, ExecutionGraph, GraphEdge, GraphNode, Known, RunDetail, RunStatus, TimelineEvent, Timestamp } from '../../contracts/spinto';
 import { entryEnd, isScheduled, runSpan } from './timeline';
 
 /**
  * A run as it stood at one moment, cut from the detail the run page already has, for the page's own graph and timeline
  * to draw (SPEC R90). Pure, and it asks the server for nothing. Only recorded times move it: the store keeps when each
  * entry was reached and when it finished, not when each try ran, so an entry is running from its first reach to its
- * finish, and its earlier tries count only once an observation recorded their end. An event a later record changed
+ * finish, and its tries count from when Spinto's observer saw each start and end. An event a later record changed
  * reads as it did before that record (`earlier`), and an abandoned entry is pending, with its lapsed scheduled time,
  * until its run ended.
  */
@@ -46,29 +46,35 @@ export function lastRecorded(detail: RunDetail, at: number): TimelineEvent | nul
 }
 
 /**
- * An entry the run had reached but not finished at `at`: its ending and result hadn't happened. A step counts the tries
- * started by then: those an observation saw end, and the next one once its retry time passed. Until then the retry is
- * scheduled, with the last try's error. A sleep's wake time and a wait's timeout were set when it was reached; an
- * abandoned entry's still applied, so it comes back from `lapsedWakeAt`.
+ * An entry the run had reached but not finished at `at`: its ending and result hadn't happened. A step is on the last
+ * try Spinto's observer saw start by then, or, where it saw none start, the one after those that ended. Between a
+ * failed try and the next one's start, the frame has that try's error and the retry time if it was recorded, and
+ * says the time isn't recorded otherwise; it never guesses one. A sleep's wake time and a wait's timeout were set when it
+ * was reached; an abandoned entry's still applied, so it comes back from `lapsedWakeAt`.
  */
 function unfinished(entry: Entry, at: number): Entry {
     const ended = entry.attempts.filter((attempt) => attempt.finishedAt.state === 'value' && time(attempt.finishedAt.value) <= at);
     const last = ended.at(-1);
-    const retry = entry.kind === 'step' && last?.retryAt.state === 'value' && time(last.retryAt.value) > at ? last : undefined;
+    const observed = entry.attempts.some((attempt) => attempt.startedAt !== undefined);
+    const started = entry.attempts.filter((attempt) => attempt.startedAt !== undefined && time(attempt.startedAt) <= at);
+    const current = Math.max(1, ...started.map((attempt) => attempt.number));
+    const retryAhead = last?.retryAt.state === 'value' && time(last.retryAt.value) > at;
+    const between = entry.kind === 'step' && last !== undefined && (observed ? current <= last.number : retryAhead);
     const lapsed = entry.lapsedWakeAt === undefined ? entry.wakeAt : ({ state: 'value', value: entry.lapsedWakeAt } as const);
+    const retry: Known<Timestamp> = retryAhead ? last!.retryAt : { state: 'unknown', reason: 'the next try hadn’t started, and when it was due isn’t recorded' };
 
     return {
         ...entry,
         status: 'pending',
         statusRaw: 'pending',
-        tries: entry.kind === 'step' ? ended.length + (retry ? 0 : 1) : entry.tries,
+        tries: entry.kind !== 'step' ? entry.tries : observed ? current : ended.length + (retryAhead ? 0 : 1),
         attempts: ended,
         finishedAt: { state: 'notYet' },
         durationMs: { state: 'notYet' },
         timedOut: false,
         output: { state: 'notYet' },
-        error: retry ? retry.error : { state: 'notYet' },
-        wakeAt: entry.kind !== 'step' ? lapsed : retry ? retry.retryAt : { state: 'notYet' },
+        error: between ? last!.error : { state: 'notYet' },
+        wakeAt: entry.kind !== 'step' ? lapsed : between ? retry : { state: 'notYet' },
     };
 }
 

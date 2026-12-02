@@ -813,6 +813,7 @@ fn interrupted_attempt(observed: &ObservedTry) -> Attempt {
         number: observed.number,
         outcome: AttemptOutcome::Interrupted,
         error: Known::None,
+        started_at: observed.started_at,
         finished_at: Known::unknown("the worker stopped before the try ended"),
         retry_at: Known::None,
         source: Source::Observation,
@@ -857,6 +858,7 @@ pub fn merge_attempts(
                     },
                     Known::value,
                 ),
+                started_at: observed.started_at,
                 finished_at: Known::from_option(observed.finished_at, Known::None),
                 retry_at: Known::unsupported(
                     "Spinto observes when a try ends, not when the runtime scheduled the next one",
@@ -864,6 +866,7 @@ pub fn merge_attempts(
                 source: Source::Observation,
             },
             Some(observed) => Attempt {
+                started_at: observed.started_at,
                 finished_at: match &attempt.finished_at {
                     Known::Value { .. } => attempt.finished_at.clone(),
                     _ => Known::from_option(observed.finished_at, attempt.finished_at.clone()),
