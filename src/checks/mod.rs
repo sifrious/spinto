@@ -143,13 +143,13 @@ fn describe(verdict: &Verdict) -> String {
         .iter()
         .map(|record| {
             let name = record.entry_id.as_deref().unwrap_or("the run");
-            let from = match (&record.provenance.table, record.provenance.source) {
-                (Some(table), _) => table.as_str(),
-                (None, Source::WorkflowStore) => "workflow store",
-                (None, Source::Derived) => "derived",
-                (None, Source::RuntimeApi) => "laravel::workflow::find",
-                (None, Source::Observation) => "observed by Spinto",
-                (None, Source::Fixture) => "fixture",
+            let from = match (record.provenance.source, &record.provenance.table) {
+                (Source::Fixture, _) => "fixture",
+                (_, Some(table)) => table.as_str(),
+                (Source::WorkflowStore, None) => "workflow store",
+                (Source::Derived, None) => "derived",
+                (Source::RuntimeApi, None) => "laravel::workflow::find",
+                (Source::Observation, None) => "observed by Spinto",
             };
             match &record.provenance.key {
                 Some(key) => format!("{name} ({from}: {key})"),

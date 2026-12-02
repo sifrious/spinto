@@ -149,3 +149,25 @@ fn a_check_and_the_runs_status_never_change_each_other() {
         assert_eq!(evaluate(&behaviors, &run), as_completed, "{status:?}");
     }
 }
+
+/// The fixtures the run page's expected behaviors are designed from: a real run's page detail, and
+/// that run with an interrupted try added by hand. Both must still match the contracts exactly.
+#[test]
+fn the_checks_fixtures_round_trip() {
+    for text in [
+        include_str!("fixtures/checks.completed.json"),
+        include_str!("fixtures/checks.interrupted.json"),
+    ] {
+        let json: serde_json::Value = serde_json::from_str(text).expect("JSON");
+        let detail: RunDetail = serde_json::from_value(json.clone()).expect("a run detail");
+        assert_eq!(serde_json::to_value(&detail).expect("serializes"), json);
+        assert!(
+            detail
+                .evidence
+                .iter()
+                .any(|check| check.id.starts_with(EXPECTATION_PREFIX)),
+            "{} has expected behaviors",
+            detail.run.id
+        );
+    }
+}
