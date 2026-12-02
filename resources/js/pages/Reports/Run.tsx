@@ -67,7 +67,8 @@ export default function RunReport({ report }: RunReportProps) {
                             <ImageFigure image={graphImage(detail, false)} what="graph" />
                         ) : (
                             <Text size="sm" className="text-zinc-600" data-graph-list>
-                                The graph is wider than a Letter page, so the report lists its entries in the order the store recorded them. Its image is in the menu above.
+                                The graph is wider than a Letter page, so the report lists its entries in the order the store recorded them. The run page offers the graph as an SVG
+                                or PNG image.
                             </Text>
                         )
                     }

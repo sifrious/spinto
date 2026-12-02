@@ -2,7 +2,7 @@ import type { EntryKind, GraphNodeKind, Tone } from '../../../contracts/spinto';
 
 /*
  * What every exported image shares: the light theme's design tokens as hex (resources/css/app.css), the system font
- * stacks, escaping, and text that fits its box. A drawing uses presentation attributes only, no `style` and no class,
+ * stacks, escaping, and text that wraps to its box. A drawing uses presentation attributes only, no `style` and no class,
  * so it looks the same in a file viewer, in an <img>, and on paper; `standaloneSvg` (./standalone.ts) wraps it as a
  * file and decides whether it follows the reader's dark setting.
  */
@@ -60,14 +60,38 @@ export function textWidth(text: string, size: number, mono = false): number {
     return [...text].length * size * (mono ? 0.6 : 0.56);
 }
 
-/** `text`, shortened with an ellipsis to fit `width` pixels. */
-export function fit(text: string, width: number, size: number, mono = false): string {
-    if (textWidth(text, size, mono) <= width) return text;
+/**
+ * `text` on as many lines of `width` pixels as it takes, broken between words, and inside a word, such as an ID, only
+ * when the word alone is wider than a line, after a separator where it can. Nothing is left out: paper and image files have no hover to show the rest.
+ */
+export function wrap(text: string, width: number, size: number, mono = false): string[] {
+    const per = Math.max(1, Math.floor(width / (size * (mono ? 0.6 : 0.56))));
+    const lines: string[] = [];
+    let line = '';
 
-    const glyphs = [...text];
-    const keep = Math.max(1, Math.floor(width / (size * (mono ? 0.6 : 0.56))) - 1);
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+        const next = line === '' ? word : `${line} ${word}`;
 
-    return `${glyphs.slice(0, keep).join('').trimEnd()}…`;
+        if ([...next].length <= per) {
+            line = next;
+            continue;
+        }
+
+        if (line !== '') lines.push(line);
+
+        const glyphs = [...word];
+
+        while (glyphs.length > per) {
+            // An ID breaks after one of its separators when there is one late enough in the line, so no part of it splits.
+            const after = Math.max(...[':', '-', '/', '.', '_'].map((mark) => glyphs.slice(0, per).lastIndexOf(mark)));
+
+            lines.push(glyphs.splice(0, after >= per / 2 ? after + 1 : per).join(''));
+        }
+
+        line = glyphs.join('');
+    }
+
+    return line === '' && lines.length > 0 ? lines : [...lines, line];
 }
 
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -114,12 +138,17 @@ export function statusWord(x: number, y: number, label: string, tone: Tone, size
 
 export type Heading = { title: string; subtitle?: string };
 
-/** How tall a heading draws above an image's content. */
-export const HEADING_HEIGHT = 52;
+/** The title and subtitle at the top of a standalone image, wrapped to `width`, and how tall they draw. */
+export function heading(x: number, { title, subtitle }: Heading, width: number): { markup: string; height: number } {
+    const titles = wrap(title, width, 15);
+    const subtitles = subtitle ? wrap(subtitle, width, 12) : [];
+    const below = 22 + (titles.length - 1) * 20 + 18;
+    const markup = [
+        ...titles.map((line, index) => text(x, 22 + index * 20, line, { size: 15, weight: 600 })),
+        ...subtitles.map((line, index) => text(x, below + index * 16, line, { size: 12, fill: zinc[500] })),
+    ].join('');
 
-/** The title and subtitle at the top of a standalone image. */
-export function heading(x: number, { title, subtitle }: Heading, width: number): string {
-    return text(x, 22, fit(title, width, 15), { size: 15, weight: 600 }) + (subtitle ? text(x, 40, fit(subtitle, width, 12), { size: 12, fill: zinc[500] }) : '');
+    return { markup, height: (subtitles.length > 0 ? below + (subtitles.length - 1) * 16 : 22 + (titles.length - 1) * 20) + 12 };
 }
 
 /** A drawing: the `<svg>` markup a builder returns, which `standaloneSvg` wraps as a file. */

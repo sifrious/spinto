@@ -3,11 +3,11 @@ import type { ExecutionGraph, GraphNode } from '../../../contracts/spinto';
 import { readAt, tree } from '../../traces/testing';
 import { completedRun, failedRun, waitingRun } from '../../workflows/testing/fixtures';
 import { imageName, svgSize } from './download';
-import { chartPages, timelineChart } from './ganttSvg';
+import { chartDrawing, chartPages, timelineChart } from './ganttSvg';
 import { graphDescription, graphDrawing, graphFits, graphWidth } from './graphSvg';
 import { attemptTreeImage, attemptTreePages, graphImage, imageFile, timelineImage, timelinePages } from './images';
 import { LIGHT_CSS, STANDALONE_PADDING, standaloneSvg } from './standalone';
-import { escapeXml, fit, svgDataUrl } from './svg';
+import { escapeXml, svgDataUrl, textWidth, wrap } from './svg';
 
 /** The markup as an XML document, failing the test when it isn't one. */
 function parse(svg: string): Document {
@@ -27,6 +27,8 @@ function expectDrawing(svg: string) {
     const document = parse(svg);
 
     expect(document.querySelectorAll('[style], [class], style, script, foreignObject, image')).toHaveLength(0);
+    // Nothing is shortened: a file has no hover to show the rest.
+    expect(svg).not.toContain('…');
     // Every colour is one of the design tokens, written as hex.
     for (const colour of svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)) {
         expect(colour[1]).toMatch(/^(#[0-9a-f]{6}|none|url\(#[\w-]+\))$/);
@@ -94,16 +96,24 @@ describe('graph image', () => {
         expect(imageFile(graphImage(detail))).toBe(imageFile(graphImage(detail)));
     });
 
-    it('escapes what the store holds and shortens what doesn’t fit', () => {
+    it('escapes what the store holds and wraps what doesn’t fit, leaving nothing out', () => {
         const graph = wideGraph(1);
-        graph.nodes[0]!.label = '<script>alert("x")</script> & a very long step name that cannot fit';
+        graph.nodes[0]!.label = '<script>alert("x")</script> & a very long step name that cannot fit on one line of a card';
         const svg = graphDrawing(graph, [], 'neutral');
+        const text = [...parse(svg).querySelectorAll('text')].map((node) => node.textContent).join(' ');
 
         expectDrawing(svg);
         expect(svg).not.toContain('<script>');
+        expect(text).toContain('a very long step name that cannot fit on one line of a card');
+        expect(svgSize(svg).height).toBeGreaterThan(64 + 24);
         expect(escapeXml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&apos;&amp;&apos;&lt;/a&gt;');
-        expect(fit('a very long step name that cannot fit', 100, 13)).toMatch(/…$/);
-        expect(fit('short', 100, 13)).toBe('short');
+
+        const id = 'database:01a23566-16cc-75f2-8bda-5af8165c1f0e';
+        const lines = wrap(`Interrupted on ${id}`, 120, 12);
+        expect(lines.join('').replace(/\s/g, '')).toBe(`Interruptedon${id}`);
+        for (const line of lines) expect(textWidth(line, 12)).toBeLessThanOrEqual(120);
+        expect(wrap(id, 200, 12)).toEqual(['database:01a23566-16cc-75f2-', '8bda-5af8165c1f0e']);
+        expect(wrap('short', 100, 13)).toEqual(['short']);
     });
 
     it('fits a Letter page until it would print too small to read', () => {
@@ -137,19 +147,33 @@ describe('timeline image', () => {
         const detail = completedRun();
         const chart = timelineChart(detail, Date.parse(detail.run.provenance.readAt), { title: 'Timeline' });
         const rows = chart.rows.length;
-        const pages = chartPages(chart, 4);
+        const pages = chartPages(chart, 4 * 46);
 
-        expect(pages).toHaveLength(Math.ceil(rows / 4));
+        expect(pages.length).toBeGreaterThan(1);
         for (const page of pages) {
             const document = expectDrawing(page);
             // Untitled on paper: the report titles the section.
             expect([...document.querySelectorAll('text')].some((node) => node.textContent === 'Timeline')).toBe(false);
         }
+        expect(rows).toBeGreaterThan(4);
 
-        // Rows are shared out evenly: 17 rows at 16 a page print as 9 and 8, not 16 and a lone row.
+        // Rows are shared out evenly by height: 17 rows with room for 16 print as 8 and 9, not 16 and a lone row.
         const seventeen = { ...chart, rows: Array.from({ length: 17 }, (_, index) => ({ ...chart.rows[0]!, key: `row-${index}`, title: `row ${index}` })) };
-        const counts = chartPages(seventeen, 16).map((page) => (page.match(/>row \d+</g) ?? []).length);
-        expect(counts).toEqual([9, 8]);
+        const counts = chartPages(seventeen, 16 * 46).map((page) => (page.match(/>row \d+</g) ?? []).length);
+        expect(counts).toEqual([8, 9]);
+
+        // A row whose words take more lines grows to hold them, and nothing is cut off.
+        const long = {
+            ...chart.rows[0]!,
+            title: 'send the welcome email to every address on the account, then record that it went',
+            detail: 'database:01a23566-16cc-75f2-8bda-5af8165c1f0e',
+            caption: 'No outcome was observed: the worker may have stopped before it reported one, or the attempt is still running somewhere Spinto cannot see.',
+        };
+        const grown = chartDrawing({ ...chart, rows: [long] }, false);
+        const words = [...expectDrawing(grown).querySelectorAll('text')].map((node) => node.textContent).join(' ');
+        expect(svgSize(grown).height).toBeGreaterThan(28 + 46);
+        for (const part of [long.title, long.caption]) expect(words).toContain(part);
+        expect(words.replace(/\s/g, '')).toContain(long.detail);
 
         const images = timelinePages(detail, Date.parse(detail.run.provenance.readAt));
         expect(images.map((image) => image.meta.view)).toEqual(images.map(() => 'spinto.timeline@1'));

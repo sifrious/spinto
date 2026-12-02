@@ -8,7 +8,7 @@ import { entryState, kindLabel } from '../../workflows/status';
 import { groupTimeline, runSpan } from '../../workflows/timeline';
 import type { BarSegment } from '../DurationBar';
 import { type Span, placeSegment } from '../durationScale';
-import { HEADING_HEIGHT, type Heading, drawing, fit, heading, kindGlyph, statusWord, text, textWidth, toneDot, toneFill, zinc } from './svg';
+import { type Heading, drawing, heading, kindGlyph, statusWord, text, textWidth, toneDot, toneFill, toneText, wrap, zinc } from './svg';
 
 /** One row of a time chart: what it is on the left, where its time went on the right. */
 export interface ChartRow {
@@ -51,29 +51,33 @@ export interface Chart {
  * A chart as `<svg>` markup: labels, status and duration on the left, bars on the right drawn as the page's
  * `DurationBar` draws them (work solid, waiting light, scheduled dashed, nothing recorded dotted), with offsets from
  * the start of the span along the top. Without a span, the rows say why there are no bars. `headed` draws the title
- * above it; a report, which titles its sections itself, leaves it off.
+ * above it; a report, which titles its sections itself, leaves it off. Long titles, details and captions wrap, and
+ * their row grows to hold them.
  */
 export function chartDrawing({ span, rows, title, empty }: Chart, headed = true): string {
-    const top = headed ? HEADING_HEIGHT : 0;
-    const barLeft = LABEL_WIDTH + 24;
-    const barWidth = WIDTH - barLeft;
-    const height = top + AXIS_HEIGHT + Math.max(1, rows.length) * ROW_HEIGHT;
-    const x = (at: string) => {
-        const placed = placeSegment(span!, at, at);
+    const head = headed ? heading(0, title, WIDTH) : null;
+    const top = head?.height ?? 0;
+    const parts: string[] = [];
+    let rowTop = top + AXIS_HEIGHT;
 
-        return barLeft + (placed.left / 100) * barWidth;
-    };
+    for (const row of rows) {
+        const drawn = chartRow(row, rowTop, span);
 
-    const parts: string[] = headed ? [heading(0, title, WIDTH)] : [];
+        parts.push(...drawn.parts);
+        rowTop += drawn.height;
+    }
+
+    const height = rows.length === 0 ? top + AXIS_HEIGHT + ROW_HEIGHT : rowTop;
+    const axis: string[] = [];
 
     if (span) {
         const total = Math.max(0, Date.parse(span.end) - Date.parse(span.start));
 
         for (let tick = 0; tick <= 4; tick += 1) {
-            const tickX = barLeft + (barWidth * tick) / 4;
+            const tickX = BAR_LEFT + (BAR_WIDTH * tick) / 4;
             const label = tick === 0 ? '0' : formatDuration((total * tick) / 4);
 
-            parts.push(
+            axis.push(
                 `<line x1="${tickX}" y1="${top + AXIS_HEIGHT - 6}" x2="${tickX}" y2="${height}" stroke="${zinc[100]}"/>`,
                 text(tickX, top + 12, label, {
                     size: 11,
@@ -84,117 +88,111 @@ export function chartDrawing({ span, rows, title, empty }: Chart, headed = true)
             );
         }
     } else {
-        parts.push(
-            text(barLeft, top + 12, empty, {
-                size: 11,
-                fill: zinc[500],
-                italic: true,
-            }),
-        );
+        axis.push(text(BAR_LEFT, top + 12, empty, { size: 11, fill: zinc[500], italic: true }));
     }
 
-    parts.push(`<line x1="0" y1="${top + AXIS_HEIGHT - 6}" x2="${WIDTH}" y2="${top + AXIS_HEIGHT - 6}" stroke="${zinc[200]}"/>`);
+    axis.push(`<line x1="0" y1="${top + AXIS_HEIGHT - 6}" x2="${WIDTH}" y2="${top + AXIS_HEIGHT - 6}" stroke="${zinc[200]}"/>`);
 
-    rows.forEach((row, index) => {
-        const rowTop = top + AXIS_HEIGHT + index * ROW_HEIGHT;
-        const left = row.depth * INDENT;
-        const first = rowTop + 17;
-        const second = rowTop + 34;
-        const valueWidth = row.value ? textWidth(row.value, 12, true) + 10 : 0;
-        const titleLeft = left + (row.glyph ? 20 : 0);
+    if (rows.length === 0) parts.push(text(0, top + AXIS_HEIGHT + 26, empty, { size: 12, fill: zinc[500], italic: true }));
 
-        if (row.depth > 0) {
-            parts.push(`<path d="M ${left - INDENT + 6} ${rowTop} V ${rowTop + 13} H ${left - 4}" fill="none" stroke="${zinc[300]}"/>`);
-        }
+    return drawing(WIDTH, height, [head?.markup ?? '', ...axis, ...parts].join(''));
+}
 
-        if (row.glyph) parts.push(kindGlyph(row.glyph, left, rowTop + 6, zinc[400]));
+const BAR_LEFT = LABEL_WIDTH + 24;
+const BAR_WIDTH = WIDTH - BAR_LEFT;
 
+/** One row drawn from `rowTop`, and how tall it grew: at least `ROW_HEIGHT`, more when its words take more lines. */
+function chartRow(row: ChartRow, rowTop: number, span: Span | null): { parts: string[]; height: number } {
+    const parts: string[] = [];
+    const left = row.depth * INDENT;
+    const titleLeft = left + (row.glyph ? 20 : 0);
+    const size = row.muted ? 12 : 13;
+    const valueWidth = row.value ? textWidth(row.value, 12, true) + 10 : 0;
+    const titles = wrap(row.title, LABEL_WIDTH - titleLeft - valueWidth, size);
+    const first = rowTop + 17;
+    const second = first + (titles.length - 1) * (size + 4) + 17;
+    let last = titles.length > 1 ? second - 17 : first;
+
+    if (row.depth > 0) {
+        parts.push(`<path d="M ${left - INDENT + 6} ${rowTop} V ${rowTop + 13} H ${left - 4}" fill="none" stroke="${zinc[300]}"/>`);
+    }
+
+    if (row.glyph) parts.push(kindGlyph(row.glyph, left, rowTop + 6, zinc[400]));
+
+    titles.forEach((line, index) =>
         parts.push(
-            text(titleLeft, first, fit(row.title, LABEL_WIDTH - titleLeft - valueWidth, row.muted ? 12 : 13), {
-                size: row.muted ? 12 : 13,
+            text(titleLeft, first + index * (size + 4), line, {
+                size,
                 weight: row.muted ? 400 : 500,
                 fill: row.muted ? zinc[600] : zinc[900],
                 italic: row.muted,
             }),
-        );
+        ),
+    );
 
-        if (row.value)
-            parts.push(
-                text(LABEL_WIDTH, first, row.value, {
-                    size: 12,
-                    mono: true,
-                    fill: zinc[500],
-                    anchor: 'end',
-                }),
-            );
+    if (row.value) parts.push(text(LABEL_WIDTH, first, row.value, { size: 12, mono: true, fill: zinc[500], anchor: 'end' }));
 
-        let after = titleLeft;
+    // The status, then the detail after it on the same line when it fits, else on lines of its own below.
+    let after = titleLeft;
+    let next = second;
 
-        if (row.status) {
-            const word = statusWord(titleLeft, second, fit(row.status.label, LABEL_WIDTH - titleLeft - 10, 12), row.status.tone);
-            parts.push(word.markup);
-            after += word.width + 8;
-        }
+    if (row.status) {
+        const [line = '', ...more] = wrap(row.status.label, LABEL_WIDTH - titleLeft - 10, 12);
+        const word = statusWord(titleLeft, second, line, row.status.tone);
 
-        if (row.detail && after < LABEL_WIDTH - 24) {
-            parts.push(
-                text(after, second, fit(row.detail, LABEL_WIDTH - after, 12), {
-                    size: 12,
-                    fill: zinc[500],
-                }),
-            );
-        }
-
-        if (span) {
-            const barTop = rowTop + 10;
-
-            parts.push(`<rect x="${barLeft}" y="${barTop}" width="${barWidth}" height="${BAR_HEIGHT}" rx="${BAR_HEIGHT / 2}" fill="${zinc[200]}" opacity="0.7"/>`);
-
-            for (const segment of row.segments) {
-                const placed = placeSegment(span, segment.from, segment.to);
-                const segmentX = barLeft + (placed.left / 100) * barWidth;
-                const segmentWidth = Math.max(2, (placed.width / 100) * barWidth);
-                const shape = `x="${segmentX}" y="${barTop}" width="${segmentWidth}" height="${BAR_HEIGHT}" rx="${BAR_HEIGHT / 2}"`;
-
-                parts.push(
-                    segment.variant === 'work'
-                        ? `<rect ${shape} fill="${toneFill[segment.tone]}"${segment.tone === 'success' ? ' opacity="0.85"' : ''}/>`
-                        : segment.variant === 'waiting'
-                          ? `<rect ${shape} fill="${toneFill[segment.tone]}" opacity="0.4"/>`
-                          : segment.variant === 'scheduled'
-                            ? `<rect ${shape} fill="#ffffff" stroke="${toneFill[segment.tone]}" stroke-dasharray="3 2"/>`
-                            : `<rect ${shape} fill="#ffffff" stroke="${zinc[400]}" stroke-dasharray="1 2"/>`,
-                );
-            }
-
-            if (row.marker) {
-                parts.push(`<circle cx="${x(row.marker.at)}" cy="${barTop + BAR_HEIGHT / 2}" r="5" fill="${toneDot[row.marker.tone]}" stroke="#ffffff" stroke-width="2"/>`);
-            }
-        }
-
-        if (row.caption) {
-            parts.push(
-                text(barLeft, second + 1, fit(row.caption, barWidth, 11), {
-                    size: 11,
-                    fill: zinc[500],
-                }),
-            );
-        }
-
-        parts.push(`<line x1="0" y1="${rowTop + ROW_HEIGHT - 0.5}" x2="${WIDTH}" y2="${rowTop + ROW_HEIGHT - 0.5}" stroke="${zinc[100]}"/>`);
-    });
-
-    if (rows.length === 0) {
-        parts.push(
-            text(0, top + AXIS_HEIGHT + 26, empty, {
-                size: 12,
-                fill: zinc[500],
-                italic: true,
-            }),
-        );
+        parts.push(word.markup, ...more.map((rest, index) => text(titleLeft + 10, second + (index + 1) * 16, rest, { size: 12, fill: toneText[row.status!.tone] })));
+        after = more.length === 0 ? titleLeft + word.width + 8 : LABEL_WIDTH;
+        last = second + more.length * 16;
+        next = last + 16;
     }
 
-    return drawing(WIDTH, height, parts.join(''));
+    if (row.detail) {
+        const inline = textWidth(row.detail, 12) <= LABEL_WIDTH - after;
+        const lines = inline ? [row.detail] : wrap(row.detail, LABEL_WIDTH - titleLeft, 12);
+        const from = inline ? (row.status ? second : next) : row.status ? next : second;
+
+        lines.forEach((line, index) => parts.push(text(inline ? after : titleLeft, from + index * 16, line, { size: 12, fill: zinc[500] })));
+        last = Math.max(last, from + (lines.length - 1) * 16);
+    }
+
+    const captions = row.caption ? wrap(row.caption, BAR_WIDTH, 11) : [];
+
+    captions.forEach((line, index) => parts.push(text(BAR_LEFT, second + 1 + index * 14, line, { size: 11, fill: zinc[500] })));
+
+    const height = Math.max(ROW_HEIGHT, last + 12 - rowTop, captions.length > 0 ? second + 1 + (captions.length - 1) * 14 + 11 - rowTop : 0);
+
+    if (span) {
+        const barTop = rowTop + 10;
+
+        parts.push(`<rect x="${BAR_LEFT}" y="${barTop}" width="${BAR_WIDTH}" height="${BAR_HEIGHT}" rx="${BAR_HEIGHT / 2}" fill="${zinc[200]}" opacity="0.7"/>`);
+
+        for (const segment of row.segments) {
+            const placed = placeSegment(span, segment.from, segment.to);
+            const segmentX = BAR_LEFT + (placed.left / 100) * BAR_WIDTH;
+            const segmentWidth = Math.max(2, (placed.width / 100) * BAR_WIDTH);
+            const shape = `x="${segmentX}" y="${barTop}" width="${segmentWidth}" height="${BAR_HEIGHT}" rx="${BAR_HEIGHT / 2}"`;
+
+            parts.push(
+                segment.variant === 'work'
+                    ? `<rect ${shape} fill="${toneFill[segment.tone]}"${segment.tone === 'success' ? ' opacity="0.85"' : ''}/>`
+                    : segment.variant === 'waiting'
+                      ? `<rect ${shape} fill="${toneFill[segment.tone]}" opacity="0.4"/>`
+                      : segment.variant === 'scheduled'
+                        ? `<rect ${shape} fill="#ffffff" stroke="${toneFill[segment.tone]}" stroke-dasharray="3 2"/>`
+                        : `<rect ${shape} fill="#ffffff" stroke="${zinc[400]}" stroke-dasharray="1 2"/>`,
+            );
+        }
+
+        if (row.marker) {
+            const at = BAR_LEFT + (placeSegment(span, row.marker.at, row.marker.at).left / 100) * BAR_WIDTH;
+
+            parts.push(`<circle cx="${at}" cy="${barTop + BAR_HEIGHT / 2}" r="5" fill="${toneDot[row.marker.tone]}" stroke="#ffffff" stroke-width="2"/>`);
+        }
+    }
+
+    parts.push(`<line x1="0" y1="${rowTop + height - 0.5}" x2="${WIDTH}" y2="${rowTop + height - 0.5}" stroke="${zinc[100]}"/>`);
+
+    return { parts, height };
 }
 
 const utc = (at: string) => `${formatClock(at, { timeZone: 'UTC' })} UTC`;
@@ -326,13 +324,22 @@ export function attemptTreeChart(tree: AttemptTree, readAt: string, title: Headi
 }
 
 /**
- * A chart for paper: drawings of at most `size` rows each, every one with the axis, so a long chart breaks between
- * images instead of through a row. The rows are shared out evenly, so no page carries a lone row. Untitled, because
- * the report titles the section.
+ * A chart for paper: drawings of at most about `budget` pixels of rows each, every one with the axis, so a long chart
+ * breaks between images instead of through a row. The rows are shared out evenly by height, so no page carries a lone
+ * row. Untitled, because the report titles the section.
  */
-export function chartPages(chart: Chart, size = 20): string[] {
-    const count = Math.max(1, Math.ceil(chart.rows.length / size));
-    const each = Math.max(1, Math.ceil(chart.rows.length / count));
+export function chartPages(chart: Chart, budget = 20 * ROW_HEIGHT): string[] {
+    const heights = chart.rows.map((row) => chartRow(row, 0, chart.span).height);
+    const total = heights.reduce((sum, height) => sum + height, 0);
+    const count = Math.max(1, Math.ceil(total / budget));
+    const groups: ChartRow[][] = Array.from({ length: count }, () => []);
+    let above = 0;
 
-    return Array.from({ length: count }, (_, page) => chartDrawing({ ...chart, rows: chart.rows.slice(page * each, (page + 1) * each) }, false));
+    chart.rows.forEach((row, index) => {
+        // A row goes on the page its middle falls on, when the pages share the height equally.
+        groups[Math.min(count - 1, Math.floor(((above + heights[index]! / 2) * count) / total))]!.push(row);
+        above += heights[index]!;
+    });
+
+    return groups.filter((group, index) => group.length > 0 || index === 0).map((group) => chartDrawing({ ...chart, rows: group }, false));
 }

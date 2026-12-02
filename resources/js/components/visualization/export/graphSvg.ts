@@ -1,8 +1,8 @@
-import type { Entry, ExecutionGraph, Tone } from '../../../contracts/spinto';
+import type { Entry, ExecutionGraph, GraphNode, Tone } from '../../../contracts/spinto';
 import { describeStatus, formatDuration } from '../../ui';
 import { entryState, formatTries, kindLabel } from '../../workflows/status';
-import { layoutGraph, readingOrder, type PlacedNode } from '../graphLayout';
-import { HEADING_HEIGHT, type Heading, drawing, fit, heading, kindGlyph, statusWord, text, textWidth, toneFill, toneText, zinc } from './svg';
+import { NODE_HEIGHT, NODE_WIDTH, isTerminal, layoutGraph, readingOrder, type PlacedNode } from '../graphLayout';
+import { type Heading, drawing, heading, kindGlyph, statusWord, text, textWidth, toneFill, toneText, wrap, zinc } from './svg';
 import { STANDALONE_PADDING } from './standalone';
 
 /**
@@ -44,13 +44,19 @@ export function graphDescription(graph: ExecutionGraph, entries: Entry[]): strin
 /**
  * The run's execution graph as `<svg>` markup, from the same layout the page draws (`layoutGraph`): node cards with
  * their status accent, kind, label, status word, tries and duration; connectors with arrowheads, dashed into the
- * frontier. Pure: the same graph always draws the same markup. `standaloneSvg` makes it a file.
+ * frontier. Labels wrap, and every card grows to the height the longest one needs. Pure: the same graph always draws
+ * the same markup. `standaloneSvg` makes it a file.
  */
 export function graphDrawing(graph: ExecutionGraph, entries: Entry[], runTone: Tone, title?: Heading): string {
-    const layout = layoutGraph(graph);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const top = title ? HEADING_HEIGHT : 0;
+    const cardHeight = Math.max(
+        NODE_HEIGHT,
+        ...graph.nodes.filter((node) => !isTerminal(node)).map((node) => (node.kind === 'frontier' ? frontierLines(node).length * 16 + 32 : card(node, byId.get(node.id)).height)),
+    );
+    const layout = layoutGraph(graph, cardHeight);
     const width = Math.max(layout.width, 240);
+    const head = title ? heading(0, title, width) : null;
+    const top = head?.height ?? 0;
     const height = top + Math.max(layout.height, 64);
 
     const edges = layout.edges
@@ -63,7 +69,7 @@ export function graphDrawing(graph: ExecutionGraph, entries: Entry[], runTone: T
     const nodes = layout.nodes.map((placed, index) => node(placed, byId.get(placed.node.id), runTone, index)).join('');
 
     const body = [
-        title ? heading(0, title, width) : '',
+        head?.markup ?? '',
         `<defs><marker id="spinto-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 8 4 L 0 8 z" fill="${zinc[300]}"/></marker></defs>`,
         `<rect x="0.5" y="${top + 0.5}" width="${width - 1}" height="${height - top - 1}" rx="12" fill="${zinc[50]}" stroke="${zinc[200]}"/>`,
         `<g transform="translate(0 ${top})">${edges}${nodes}</g>`,
@@ -72,28 +78,46 @@ export function graphDrawing(graph: ExecutionGraph, entries: Entry[], runTone: T
     return drawing(width, height, body);
 }
 
+/**
+ * What an entry's card says, line by line, and how tall it has to be: the label at the top, then the status, with the
+ * duration and tries on its line when they fit beside it and on a line of their own below it when they don't.
+ */
+function card(node: GraphNode, entry: Entry | undefined, width = NODE_WIDTH) {
+    const { tone, label } = describeStatus({ status: entry ? entryState(entry) : (node.status ?? 'unknown'), raw: entry?.statusRaw });
+    const tries = entry && entry.kind === 'step' && entry.tries > 1 ? `×${entry.tries}` : null;
+    const duration = entry?.durationMs.state === 'value' ? formatDuration(entry.durationMs.value) : null;
+    const trailing = (duration ? textWidth(duration, 12, true) + 6 : 0) + (tries ? textWidth(tries, 11) + 14 : 0);
+    const lines = wrap(node.label, width - 43, 13);
+    const apart = trailing > 0 && textWidth(label, 12) > width - 34 - trailing;
+    const status = wrap(label, width - 34, 12);
+
+    return { lines, tone, status, tries, duration, apart, height: 64 + (lines.length - 1) * 17 + (status.length - 1) * 16 + (apart ? 16 : 0) };
+}
+
+/** What the frontier says it doesn't know, on as many lines as it takes. */
+function frontierLines(node: GraphNode, width = NODE_WIDTH): string[] {
+    return wrap(node.label, width - 46, 12);
+}
+
 function node(placed: PlacedNode, entry: Entry | undefined, runTone: Tone, index: number): string {
     const { node, x, y, width, height } = placed;
 
     if (node.kind === 'start' || node.kind === 'end') {
         const tone = node.kind === 'end' ? runTone : 'neutral';
-        const label = fit(node.label, width - 44, 12);
-        const content = 14 + 6 + textWidth(label, 12);
+        const lines = wrap(node.label, width - 40, 12);
+        const content = 14 + 6 + Math.max(...lines.map((line) => textWidth(line, 12)));
         const left = x + (width - content) / 2;
+        const first = y + height / 2 + 4 - (lines.length - 1) * 7;
 
         return [
             `<rect x="${x + 0.5}" y="${y + 0.5}" width="${width - 1}" height="${height - 1}" rx="${(height - 1) / 2}" fill="#ffffff" stroke="${zinc[200]}"/>`,
             kindGlyph(node.kind, left, y + (height - 14) / 2, toneText[tone]),
-            text(left + 20, y + height / 2 + 4, label, {
-                size: 12,
-                weight: 500,
-                fill: toneText[tone],
-            }),
+            ...lines.map((line, number) => text(left + 20, first + number * 14, line, { size: 12, weight: 500, fill: toneText[tone] })),
         ].join('');
     }
 
     if (node.kind === 'frontier') {
-        const lines = wrap(node.label, width - 46, 12, 2);
+        const lines = frontierLines(node, width);
         const first = y + height / 2 + 4 - (lines.length - 1) * 8;
 
         return [
@@ -103,28 +127,16 @@ function node(placed: PlacedNode, entry: Entry | undefined, runTone: Tone, index
         ].join('');
     }
 
-    const state = entry ? entryState(entry) : (node.status ?? 'unknown');
-    const { tone, label } = describeStatus({
-        status: state,
-        raw: entry?.statusRaw,
-    });
-    const tries = entry && entry.kind === 'step' && entry.tries > 1 ? `×${entry.tries}` : null;
-    const duration = entry?.durationMs.state === 'value' ? formatDuration(entry.durationMs.value) : null;
+    const { lines, tone, status, tries, duration, apart } = card(node, entry, width);
     const baseline = y + height - 13;
+    const statusTop = baseline - (apart ? 16 : 0) - (status.length - 1) * 16;
 
-    // The right end of the second line: the duration, then the tries badge before it.
+    // The right end of the bottom line: the duration, then the tries badge before it.
     let right = x + width - 12;
     const trailing: string[] = [];
 
     if (duration) {
-        trailing.push(
-            text(right, baseline, duration, {
-                size: 12,
-                mono: true,
-                fill: zinc[500],
-                anchor: 'end',
-            }),
-        );
+        trailing.push(text(right, baseline, duration, { size: 12, mono: true, fill: zinc[500], anchor: 'end' }));
         right -= textWidth(duration, 12, true) + 6;
     }
 
@@ -132,17 +144,11 @@ function node(placed: PlacedNode, entry: Entry | undefined, runTone: Tone, index
         const badge = textWidth(tries, 11) + 8;
         trailing.push(
             `<rect x="${right - badge}" y="${baseline - 11}" width="${badge}" height="15" rx="3" fill="#fef3c7"/>`,
-            text(right - badge / 2, baseline, tries, {
-                size: 11,
-                weight: 500,
-                fill: '#92400e',
-                anchor: 'middle',
-            }),
+            text(right - badge / 2, baseline, tries, { size: 11, weight: 500, fill: '#92400e', anchor: 'middle' }),
         );
-        right -= badge + 6;
     }
 
-    const status = statusWord(x + 12, baseline, fit(label, right - x - 22, 12), tone);
+    const [firstStatus = '', ...moreStatus] = status;
     const clip = `spinto-node-${index}`;
 
     return [
@@ -150,34 +156,9 @@ function node(placed: PlacedNode, entry: Entry | undefined, runTone: Tone, index
         `<rect x="${x + 0.5}" y="${y + 0.5}" width="${width - 1}" height="${height - 1}" rx="8" fill="#ffffff" stroke="${zinc[200]}"/>`,
         `<rect x="${x}" y="${y}" width="3" height="${height}" fill="${toneFill[tone]}" clip-path="url(#${clip})"/>`,
         kindGlyph(node.kind, x + 12, y + 10, zinc[400]),
-        text(x + 31, y + 22, fit(node.label, width - 43, 13), {
-            size: 13,
-            weight: 500,
-        }),
-        status.markup,
+        ...lines.map((line, number) => text(x + 31, y + 22 + number * 17, line, { size: 13, weight: 500 })),
+        statusWord(x + 12, statusTop, firstStatus, tone).markup,
+        ...moreStatus.map((line, number) => text(x + 22, statusTop + (number + 1) * 16, line, { size: 12, fill: toneText[tone] })),
         ...trailing,
     ].join('');
-}
-
-/** Words on at most `lines` lines of `width` pixels, the last one shortened when they don't all fit. */
-function wrap(content: string, width: number, size: number, lines: number): string[] {
-    const result: string[] = [];
-    let line = '';
-
-    for (const word of content.split(/\s+/)) {
-        const next = line === '' ? word : `${line} ${word}`;
-
-        if (textWidth(next, size) <= width || line === '') {
-            line = next;
-        } else {
-            result.push(line);
-            line = word;
-        }
-    }
-
-    result.push(line);
-
-    if (result.length <= lines) return result;
-
-    return [...result.slice(0, lines - 1), fit(result.slice(lines - 1).join(' '), width, size).replace(/…?$/, '…')];
 }

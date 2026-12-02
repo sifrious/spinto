@@ -55,12 +55,58 @@
     zoom: 0.875;
 }
 
+/* The list reports' tables carry up to nine columns: about 8pt, as dense printed tables are. */
+[data-report-page='landscape'] [data-flux-table] {
+    zoom: 0.8;
+}
+
 [data-report] [data-flux-table] td {
     overflow-wrap: break-word;
 }
 
-[data-report] [data-flux-table] td .truncate {
+/*
+ * Paper has no hover and nothing to expand, so a report never ends text in "…": text the dashboard truncates wraps
+ * instead, and an identifier prints whole, from the full value it already carries for screen readers.
+ */
+[data-report] .truncate {
     overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: break-word;
+}
+
+/*
+ * Whole IDs and errors share a table's width: cells padded more tightly than on screen, an ID on two lines rather than
+ * four, and an error in a column wide enough to read.
+ */
+[data-report] [data-flux-table] :is(td, th) {
+    padding-inline: 0.375rem;
+}
+
+[data-report] [data-flux-table] :is(td, th):first-child {
+    padding-inline-start: 0;
+}
+
+[data-report] [data-flux-table] [data-identifier] {
+    min-width: 19ch;
+}
+
+[data-report] [data-flux-table] [data-error] {
+    min-width: 10rem;
+}
+
+[data-report] [data-identifier] [aria-hidden='true'] {
+    display: none;
+}
+
+[data-report] [data-identifier] .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
     white-space: normal;
 }
 
