@@ -62,9 +62,11 @@ export function graphDrawing(
 
 /**
  * The graph for paper: top to bottom, in drawings about `budget` pixels tall that break between rows of entries, so a
- * long run continues on the next page instead of shrinking to fit one. Untitled, because the report titles the section.
+ * long run continues on the next page instead of shrinking to fit one. The budget is a Letter page's 941 pixels inside
+ * its margins, less the section's heading: a graph that fits one page is never cut. Untitled, because the report
+ * titles the section.
  */
-export function graphPages(graph: ExecutionGraph, entries: Entry[], runTone: Tone, budget = 640): string[] {
+export function graphPages(graph: ExecutionGraph, entries: Entry[], runTone: Tone, budget = 840): string[] {
     const drawn = drawGraph(graph, entries, runTone, 'down');
     const count = Math.max(1, Math.ceil(drawn.height / budget));
     // Each page ends at the gap between rows nearest its share of the height.

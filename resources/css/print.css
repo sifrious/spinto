@@ -131,8 +131,12 @@
         page: landscape;
     }
 
-    /* A section's heading and a table's column headings stay with the first row below them. */
-    [data-report-section] > :first-child,
+    /*
+     * A section's heading and a table's column headings stay with the first row below them. Only when something
+     * follows: a section that is all heading and chart would pass the avoid on to the next section's start, and
+     * Chromium would then part that section's heading from its chart.
+     */
+    [data-report-section] > :first-child:not(:last-child),
     [data-report] [data-flux-columns] {
         break-after: avoid;
     }

@@ -186,12 +186,14 @@ function ImageFigure({ image, what }: { image: Image; what: string }) {
     );
 }
 
-/** The rest of a chart's images, one per page of rows. */
+/** The rest of a chart's images, one per page of rows: each starts a page, so a part never reads as a chart of its own. */
 function Images({ images, what }: { images: Image[]; what: string }) {
     return images.length === 0 ? null : (
         <div className="space-y-3">
             {images.map((image, index) => (
-                <ImageFigure key={index} image={image} what={what} />
+                <div key={index} className="print:break-before-page">
+                    <ImageFigure image={image} what={what} />
+                </div>
             ))}
         </div>
     );
