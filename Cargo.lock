@@ -3368,6 +3368,7 @@ name = "spinto"
 version = "0.1.0"
 dependencies = [
  "laravel-rust",
+ "regex",
  "rmcp",
  "serde",
  "serde_json",
