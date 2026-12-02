@@ -4,7 +4,7 @@
 //! selects a journal entry so a link can point at one step; the page keeps it in the URL as the
 //! selection changes. Open pages refresh with partial reloads of `detail` only.
 
-use laravel::http::Query;
+use laravel::http::{Query, StatusCode};
 use laravel::inertia::{self, Page, props};
 use laravel::routing::Params;
 use laravel::workflow::RunId;
@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::config::SpintoConfig;
 use crate::contracts::RunDetail;
-use crate::workflows::Reader;
+use crate::workflows::{Reader, ReaderError};
 
 /// The longest `entry` parameter the page accepts. Entry names are step names chosen in code.
 const MAX_ENTRY_LENGTH: usize = 512;
@@ -20,6 +20,34 @@ const MAX_ENTRY_LENGTH: usize = 512;
 #[laravel::query]
 pub struct RunQuery {
     entry: Option<String>,
+}
+
+/// Why the store couldn't be read: the reader's error, for the page's callout instead of a 500.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unreadable {
+    /// `listingUnsupported`, `storeMissing`, `schema` or `invalidFilter`.
+    kind: &'static str,
+    message: String,
+    /// The columns a `schema` problem found missing.
+    missing: Vec<String>,
+}
+
+impl Unreadable {
+    fn from_error(error: &ReaderError) -> Self {
+        let (kind, missing) = match error {
+            ReaderError::ListingUnsupported { .. } => ("listingUnsupported", Vec::new()),
+            ReaderError::StoreMissing { .. } => ("storeMissing", Vec::new()),
+            ReaderError::Schema { missing } => ("schema", missing.clone()),
+            ReaderError::InvalidFilter(_) => ("invalidFilter", Vec::new()),
+        };
+
+        Self {
+            kind,
+            message: error.to_string(),
+            missing,
+        }
+    }
 }
 
 /// Why the page has no run to show.
@@ -45,8 +73,20 @@ pub async fn show(
         return Ok(missing(&run, Missing::Malformed, poll_ms));
     };
 
-    let Some(detail) = Reader::new().run(&id).await? else {
-        return Ok(missing(&id, Missing::Absent, poll_ms));
+    let detail = match Reader::new().run(&id).await {
+        Ok(Some(detail)) => detail,
+        Ok(None) => return Ok(missing(&id, Missing::Absent, poll_ms)),
+        Err(error) => match error.downcast_ref::<ReaderError>() {
+            Some(reason) => {
+                return Ok(unreadable(
+                    &id,
+                    Unreadable::from_error(reason),
+                    error.status(),
+                    poll_ms,
+                ));
+            }
+            None => return Err(error),
+        },
     };
 
     let requested = query.entry.as_deref().and_then(entry_id);
@@ -64,9 +104,26 @@ pub async fn show(
             selected,
             unknownEntry => unknown_entry,
             missing => None::<Missing>,
+            unreadable => None::<Unreadable>,
             pollMs => poll_ms,
         },
     ))
+}
+
+fn unreadable(id: &str, reason: Unreadable, status: StatusCode, poll_ms: u64) -> Page {
+    inertia::render(
+        "Runs/Show",
+        props! {
+            runId => id,
+            detail => None::<RunDetail>,
+            selected => None::<String>,
+            unknownEntry => None::<String>,
+            missing => None::<Missing>,
+            unreadable => Some(reason),
+            pollMs => poll_ms,
+        },
+    )
+    .with_status(status)
 }
 
 fn missing(id: &str, reason: Missing, poll_ms: u64) -> Page {
@@ -78,6 +135,7 @@ fn missing(id: &str, reason: Missing, poll_ms: u64) -> Page {
             selected => None::<String>,
             unknownEntry => None::<String>,
             missing => Some(reason),
+            unreadable => None::<Unreadable>,
             pollMs => poll_ms,
         },
     )
@@ -209,5 +267,24 @@ mod tests {
         assert!(truncate(&long).len() <= MAX_ENTRY_LENGTH);
         assert!(truncate(&long).chars().all(|c| c == 'é'));
         assert_eq!(truncate("short"), "short");
+    }
+
+    #[test]
+    fn reader_errors_become_a_callout_with_their_message() {
+        let schema = Unreadable::from_error(&ReaderError::Schema {
+            missing: vec!["workflow_steps.wake_at".into()],
+        });
+
+        assert_eq!(schema.kind, "schema");
+        assert_eq!(schema.missing, vec!["workflow_steps.wake_at".to_string()]);
+        assert!(schema.message.contains("workflow_steps.wake_at"));
+
+        let store = Unreadable::from_error(&ReaderError::StoreMissing {
+            store: "archive".into(),
+        });
+
+        assert_eq!(store.kind, "storeMissing");
+        assert!(store.missing.is_empty());
+        assert!(store.message.contains("`archive`"));
     }
 }

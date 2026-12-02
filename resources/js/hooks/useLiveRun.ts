@@ -96,7 +96,12 @@ export function useLiveRun(detail: RunDetail | null, intervalMs: number): LiveRu
                 checkedAt: state.checkedAt,
                 failures: state.failures,
                 retryAt: state.nextAt,
-                reason: status === null ? 'The server could not be reached.' : `The server answered ${status}.`,
+                reason:
+                    status === null
+                        ? 'The server could not be reached.'
+                        : status === 503
+                          ? "The workflow store can't be read right now (503)."
+                          : `The server answered ${status}.`,
             });
         },
         [intervalMs],

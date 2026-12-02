@@ -1,5 +1,5 @@
 import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
+import { ArrowLeftIcon, CircleStackIcon, ListBulletIcon, MagnifyingGlassIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
@@ -15,6 +15,14 @@ import { useMediaQuery, useNow, usePrefersReducedMotion } from '../../hooks/useB
 import { useLiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
 
+/** Why the store couldn't be read: the reader's error, which the handler renders instead of a 500. */
+export interface Unreadable {
+    kind: 'listingUnsupported' | 'storeMissing' | 'schema' | 'invalidFilter';
+    message: string;
+    /** The columns a `schema` problem found missing. */
+    missing: string[];
+}
+
 /** The props `src/dashboard/handlers/run.rs` renders. */
 export interface RunsShowProps {
     runId: string;
@@ -24,13 +32,18 @@ export interface RunsShowProps {
     /** What `?entry=` asked for when the run has no such entry. */
     unknownEntry: string | null;
     missing: 'malformed' | 'absent' | null;
+    unreadable?: Unreadable | null;
     pollMs: number;
 }
 
-export default function RunsShow({ runId, detail, selected, unknownEntry, missing, pollMs }: RunsShowProps) {
+export default function RunsShow({ runId, detail, selected, unknownEntry, missing, unreadable = null, pollMs }: RunsShowProps) {
     const shared = usePage<SharedProps>().props;
     const base = shared.spinto?.path ?? '/spinto';
     const live = useLiveRun(detail, pollMs > 0 ? pollMs : 5000);
+
+    if (unreadable) {
+        return <UnreadableStore runId={runId} problem={unreadable} runsHref={`${base}/runs`} />;
+    }
 
     if (missing || !detail || !live.detail) {
         return <MissingRun runId={runId} reason={missing ?? 'absent'} runsHref={`${base}/runs`} />;
@@ -184,6 +197,50 @@ function RunPage({
                     )}
                 </Modal>
             )}
+        </main>
+    );
+}
+
+const unreadableHeadings: Record<Unreadable['kind'], string> = {
+    storeMissing: "The workflow store isn't configured",
+    schema: 'The workflow tables are missing columns Spinto reads',
+    listingUnsupported: "This workflow store can't be read here",
+    invalidFilter: "Spinto can't use that request",
+};
+
+/** The store couldn't be read at all. Nothing about the run is known, so nothing about it is shown. */
+function UnreadableStore({ runId, problem, runsHref }: { runId: string; problem: Unreadable; runsHref: string }) {
+    return (
+        <main className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6" data-unreadable={problem.kind}>
+            <Head title="Workflow store unavailable" />
+            <div className="space-y-6">
+                <div className="space-y-2">
+                    <Text size="sm" variant="subtle">
+                        Run <code className="font-mono break-all">{runId}</code>
+                    </Text>
+                    <Heading size="xl" level={1}>
+                        Spinto couldn't read the workflow store
+                    </Heading>
+                </div>
+                <Callout variant={problem.kind === 'invalidFilter' ? 'warning' : 'danger'} icon={CircleStackIcon} heading={unreadableHeadings[problem.kind]}>
+                    <Callout.Text>{problem.message}</Callout.Text>
+                    {problem.missing.length > 0 && (
+                        <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Missing columns">
+                            {problem.missing.map((column) => (
+                                <li key={column} className="rounded bg-white/70 px-1.5 py-0.5 font-mono text-xs dark:bg-black/20">
+                                    {column}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </Callout>
+                <Text size="sm" variant="subtle">
+                    Spinto only reads the store and changed nothing. The page will show this run once the store can be read.
+                </Text>
+                <Button href={runsHref} icon={ArrowLeftIcon} variant="outline" size="sm">
+                    All runs
+                </Button>
+            </div>
         </main>
     );
 }
