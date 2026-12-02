@@ -826,3 +826,37 @@ fn credential_names_are_replaced_and_numbered_per_run() {
         "nothing to say when nothing was replaced"
     );
 }
+
+/// A run that ended while it waited, as a cancelled run's rows read: its wait entry is still
+/// `pending` with a timeout days ahead. It waits for nothing: no token in `waitingFor`, and the wait
+/// is abandoned, with no timeout and no resume.
+#[test]
+fn a_run_that_ended_while_waiting_waits_for_nothing() {
+    let scope = scope("2026-12-02T03:23:36.243");
+    for status in ["cancelled", "failed", "completed"] {
+        let (mut run, steps) = snapshot("01-waiting-for-approval.jsonl");
+        run.status = status.into();
+        run.finished_at = Some(at("2026-12-02T03:23:36.000"));
+
+        let summary = derive::summary(
+            &run,
+            &steps,
+            &BTreeMap::new(),
+            &scope,
+            &PayloadPolicy::default(),
+        );
+        assert_eq!(summary.waiting_for, Vec::<String>::new(), "{status}");
+
+        let conditions = derive::waits(&run, &steps, None, None, &scope);
+        assert_eq!(conditions.len(), 1, "{status}");
+        assert_eq!(conditions[0].state, WaitState::Abandoned, "{status}");
+        assert_eq!(conditions[0].timeout_at, Known::None, "{status}");
+        assert_eq!(conditions[0].resumed_at, Known::None, "{status}");
+    }
+
+    // The same rows while the run waits still wait, with their timeout.
+    let (run, steps) = snapshot("01-waiting-for-approval.jsonl");
+    let conditions = derive::waits(&run, &steps, None, None, &scope);
+    assert_eq!(conditions[0].state, WaitState::Waiting);
+    assert!(conditions[0].timeout_at.as_value().is_some());
+}

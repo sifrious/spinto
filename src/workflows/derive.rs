@@ -274,7 +274,7 @@ pub fn last_activity_at(run: &RunRow, steps: &[StepRow]) -> Timestamp {
         .unwrap_or(run.created_at)
 }
 
-/// The tokens the run waits for now, as `RunInfo::waiting_for` lists them.
+/// The tokens a run that hasn't ended waits for now, as `RunInfo::waiting_for` lists them.
 pub fn waiting_for(steps: &[StepRow]) -> Vec<String> {
     let mut tokens: Vec<String> = Vec::new();
     for step in steps.iter().filter(|step| is_pending(step)) {
@@ -420,7 +420,12 @@ pub fn summary(
         tries,
         failure: failure(run, policy),
         attributes: policy.attributes(attributes),
-        waiting_for: waiting_for(steps),
+        // A run that has ended waits for nothing, whatever its last entry still says.
+        waiting_for: if ended {
+            Vec::new()
+        } else {
+            waiting_for(steps)
+        },
         purged: is_purged(run),
         provenance: provenance(scope, Some(&scope.tables.runs), format!("id={}", run.id)),
     }
@@ -594,6 +599,7 @@ pub fn waits(
 
         let state = match step.status.as_str() {
             "pending" if delivered.is_some() || resume_row.is_some() => WaitState::Resumed,
+            "pending" if ended => WaitState::Abandoned,
             "pending" => WaitState::Waiting,
             _ => match timed_out(step, purged) {
                 Some(true) => WaitState::TimedOut,
@@ -605,7 +611,7 @@ pub fn waits(
             (Some(row), _, _) => Known::value(row.created_at),
             (None, Some(at), _) => Known::value(at),
             (None, None, WaitState::Waiting) => Known::NotYet,
-            (None, None, WaitState::TimedOut) => Known::None,
+            (None, None, WaitState::TimedOut | WaitState::Abandoned) => Known::None,
             (None, None, WaitState::Unknown) => Known::unavailable(PURGED),
             (None, None, _) if ended => Known::unavailable(
                 "the store deletes a run's resume values when it ends; the entry's finishedAt is when the run read the value",
@@ -639,7 +645,10 @@ pub fn waits(
             entry_id: Known::value(entry_id(&step.kind, &step.name)),
             state,
             since: Known::value(step.started_at),
-            timeout_at: Known::from_option(step.wake_at, Known::None),
+            timeout_at: match state {
+                WaitState::Abandoned => Known::None,
+                _ => Known::from_option(step.wake_at, Known::None),
+            },
             resumed_at,
             provenance,
         });
