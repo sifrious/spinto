@@ -332,7 +332,7 @@ export interface Column {
     key: string;
     label: string;
     kind: ColumnKind;
-    hiddenBelow: 'sm' | 'md' | 'lg' | null;
+    hiddenBelow: 'sm' | 'md' | 'lg' | '2xl' | null;
 }
 
 export interface FilterOption {
