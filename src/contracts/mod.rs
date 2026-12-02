@@ -11,6 +11,8 @@ use std::collections::BTreeMap;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use evidence::{ReadBound, RunFacts};
+
 pub mod admin;
 pub mod checks;
 pub mod evidence;
@@ -23,7 +25,7 @@ pub const CONTRACT_VERSION: &str = "spinto.v1";
 
 /// A value as the dashboard knows it. Absence has five distinct meanings, and they never collapse
 /// into one another or into an empty value.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum Known<T> {
     /// The runtime recorded this value.
@@ -467,7 +469,8 @@ pub struct ExecutionGraph {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphNode {
-    /// An entry ID, or `run:start` / `run:end` / `run:frontier`.
+    /// An entry ID, or `run:start` / `run:end` / `run:frontier`. `run:unread`, a frontier right
+    /// after the start, stands for the earlier entries of a journal longer than Spinto reads.
     pub id: String,
     pub entry_index: Option<u32>,
     pub kind: GraphNodeKind,
@@ -503,7 +506,8 @@ pub struct GraphEdge {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GraphEdgeKind {
-    /// `to` was reached after `from` finished.
+    /// `to` was reached after `from` finished. At `run:unread` it says only that the journal has
+    /// the unread entries in between.
     ObservedSequence,
 }
 
@@ -559,6 +563,8 @@ pub struct RunDetail {
     pub timeline: Vec<TimelineEvent>,
     pub graph: ExecutionGraph,
     pub evidence: Vec<EvidenceCheck>,
+    /// How far all of the above can be trusted, as facts none of which stands in for another.
+    pub facts: RunFacts,
 }
 
 /// One page of a list, newest first. Pass `nextCursor` back as it is: it says where the next page
@@ -570,6 +576,9 @@ pub struct Paginated<T> {
     pub per_page: u32,
     pub next_cursor: Option<String>,
     pub total: Known<u64>,
+    /// What a limit left out of the items or the total. Absent when nothing was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
 }
 
 /// The filters of the runs explorer, as they appear in its URL.
@@ -607,6 +616,9 @@ pub struct Overview {
     pub recent_runs: Vec<RunSummary>,
     pub workflows: Vec<WorkflowTotals>,
     pub aggregation: Vec<String>,
+    /// What a limit left out of the numbers above. Absent when nothing was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

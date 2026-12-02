@@ -110,6 +110,7 @@ pub async fn run(
         run: Some(detail.run.clone()),
         error: Some(detail.error),
         context_keys: Some(detail.context_keys),
+        facts: Some(detail.facts),
         ..ReportRecords::default()
     };
     if choice.includes("graph") {

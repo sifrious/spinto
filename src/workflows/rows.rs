@@ -10,6 +10,7 @@ use laravel::time::Timestamp;
 
 use super::redaction::Names;
 use crate::contracts::Source;
+use crate::contracts::evidence::ReadBound;
 
 /// A `workflow_runs` row, without the payload columns (`input`, `context`, `output`), which only
 /// the run detail reads.
@@ -33,6 +34,29 @@ pub struct RunRow {
     /// the run's `workflow_waits` rows has both `number` and `resumed_at` set. Read from the waits
     /// table, so `false` when it wasn't read.
     pub resumed: bool,
+    /// What was left out of the run's journal. `None` when the rows with it are the whole journal.
+    pub cut: Option<JournalCut>,
+}
+
+/// A journal longer than what was read of it. The rows that were read are its newest. The counts
+/// and times are over the whole journal, so what they say stays true of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JournalCut {
+    /// How many entries the journal has.
+    pub entries: u64,
+    /// How many of them, the newest, were read.
+    pub read: u64,
+    /// Whether an entry that wasn't read is pending, so it may be where an unfinished run stands.
+    pub pending_unread: bool,
+    pub last_started_at: Option<Timestamp>,
+    pub last_finished_at: Option<Timestamp>,
+}
+
+impl JournalCut {
+    /// How many entries weren't read.
+    pub fn unread(&self) -> u64 {
+        self.entries.saturating_sub(self.read)
+    }
 }
 
 /// A run's payload columns. `input` and `context` are `None` when the source doesn't return them,
@@ -96,6 +120,8 @@ pub struct RunRecord {
     pub waits: Option<Vec<WaitRow>>,
     /// `None` when the resumes table couldn't be read.
     pub resumes: Option<Vec<ResumeRow>>,
+    /// The limits the reads above had, and what they cut.
+    pub bounds: Vec<ReadBound>,
     /// The entry names and tokens above that were replaced, for everything else that names the
     /// run's entries.
     pub names: Names,

@@ -29,6 +29,8 @@ its last failure (redacted), attributes and provenance. Pass `nextCursor` back a
 
 const GET_RUN: &str = "Fetches one run as the dashboard's run page shows it: summary, error, the names of its logged context values (never values), \
 waits, evidence checks that tie the record to the runtime, and by default its journal entries. \
+`facts` says, apart from the run's status, whether records are missing, what Spinto observed and whether the records agree with the runtime. \
+A journal longer than Spinto reads has its newest entries; pass the `journal` bound's `nextCursor` as `journal_cursor` for a page of earlier ones. \
 Add `payloads` to `include` for the redacted input, output and entry outputs, `timeline` for timestamped events, and `graph` for the observed execution graph. \
 A step that is running right now has no journal row yet. The store keeps each step's try count and last error; the entries' `attempts` add the tries Spinto observed, \
 each with its `source`, and the `observations` evidence check says what was merged. \
@@ -40,6 +42,7 @@ const GET_ENTRY: &str = "Inspects one step of a run: any journal entry (a step, 
 status, tries, scheduled wake time, redacted output, last error, the wait it belongs to, and its timeline events. \
 The runtime keeps one row per entry and overwrites it on each try; earlier tries' errors and times come from Spinto's observations when it observed them \
 (each attempt's `source` says which, and an observed one has `startedAt`), and a step that is running right now has no entry until its try ends. \
+In a journal longer than Spinto reads, an entry it can't find may be one it didn't read, and the answer says so. \
 An abandoned entry's `lapsedWakeAt` was scheduled but no longer applies, because the run ended first; \
 an event's `earlier` is what it said until `earlier.until`.";
 
@@ -56,8 +59,8 @@ and the entry names their runs reached, in first-reached order. Observed entries
 
 const SEARCH: &str = "Keyword search across run IDs (prefix), workflow names, attribute values, journal entry names and redacted error text. \
 Case-insensitive substring match, not semantic search, and payloads are never searched. Bounded: it reads the workflow list, \
-the store's own run-ID and attribute search, the newest run summaries and the full journals of the newest runs; \
-`scanned` says exactly how much it read and `complete` whether that covered every run.";
+the store's own run-ID and attribute search, the newest run summaries and the journals of the newest runs; \
+`scanned` says exactly how much it read, `complete` whether that covered every run, and `bounds` what a limit left out.";
 
 /// A time range, as the dashboard's filters name it.
 #[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
@@ -208,6 +211,11 @@ pub struct GetRunParams {
     #[serde(default)]
     #[schemars(with = "Vec<Include>", transform = optional)]
     pub include: Option<Vec<Include>>,
+    /// For a journal longer than the answer holds: a page of 100 earlier entries instead of the run,
+    /// from the `nextCursor` of its `journal` bound or of the page before.
+    #[serde(default)]
+    #[schemars(with = "String", transform = optional)]
+    pub journal_cursor: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -393,14 +401,16 @@ impl SpintoMcp {
     )]
     async fn list_workflows(&self) -> CallToolResult {
         self.answer("list_workflow_definitions", async {
-            let definitions = Reader::new().definitions().await?;
-            let text = text::workflows(&definitions);
-
-            Answer::new(
+            let (definitions, bounds) = Reader::new().bounded_definitions().await?;
+            let text = text::workflows(&definitions, &bounds);
+            let mut answer = Answer::new(
                 store_provenance(Source::WorkflowStore, None),
                 definitions,
                 text,
-            )
+            )?;
+            answer.bounds = bounds;
+
+            Ok(answer)
         })
         .await
     }
@@ -416,8 +426,27 @@ impl SpintoMcp {
             Err(invalid) => return *invalid,
         };
         let include = params.include.unwrap_or_else(|| vec![Include::Entries]);
+        let journal_cursor = non_empty(params.journal_cursor);
 
         self.answer("inspect_workflow_run", async move {
+            if let Some(cursor) = journal_cursor {
+                let Some(mut page) = Reader::new()
+                    .journal(&id, Some(&cursor), Some(MAX_PAGE))
+                    .await?
+                else {
+                    return not_found(&id);
+                };
+                if !include.contains(&Include::Payloads) {
+                    crate::exports::without_outputs(&mut page.items);
+                }
+                let text = text::journal(&id, &page);
+
+                return Answer::new(
+                    store_provenance(Source::WorkflowStore, Some(format!("run_id={id}"))),
+                    json!({ "runId": id, "journal": page }),
+                    text,
+                );
+            }
             let Some(detail) = Reader::new().run(&id).await? else {
                 return not_found(&id);
             };
@@ -453,12 +482,19 @@ impl SpintoMcp {
 
             let Some(entry) = entry else {
                 let known: Vec<&str> = detail.entries.iter().map(|entry| entry.id.as_str()).collect();
-                let text = format!(
+                // A cut journal can't say that the run has no such entry.
+                let unread = detail.entries.first().map_or(0, |first| first.index);
+                let text = if unread > 0 {
+                    format!(
+                        "`{wanted}` isn't one of the newest {} entries of run {id}. {unread} earlier ones weren't read, so it may be one of them: page through them with inspect_workflow_run and journal_cursor.",
+                        known.len(),
+                    )
+                } else { format!(
                     "Run {id} has no journal entry `{wanted}`. Its entries are: {}. A step that is running right now has no entry until its try ends.",
                     if known.is_empty() { "none yet".to_owned() } else { known.join(", ") },
-                );
-                let mut answer = Answer::new(detail.run.provenance.clone(), json!({ "runId": id, "entryId": wanted, "entries": known }), text)?;
-                answer.not_found = true;
+                ) };
+                let mut answer = Answer::new(detail.run.provenance.clone(), json!({ "runId": id, "entryId": wanted, "entries": known, "unread": unread }), text)?;
+                answer.not_found = unread == 0;
 
                 return Ok(answer);
             };

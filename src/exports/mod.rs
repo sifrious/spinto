@@ -174,6 +174,11 @@ pub fn run_counts(runs: &[RunSummary]) -> RunCounts {
 pub fn append<T>(page: &mut Paginated<T>, next: Paginated<T>) {
     page.items.extend(next.items);
     page.next_cursor = next.next_cursor;
+    for bound in next.bounds {
+        if !page.bounds.contains(&bound) {
+            page.bounds.push(bound);
+        }
+    }
 }
 
 /// Every source the records name, once each, in the order they first appear, without row keys
@@ -255,6 +260,7 @@ pub fn file_name(kind: ReportKind, subject: Option<&str>, read_at: Timestamp) ->
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::evidence::ReadBound;
 
     fn keys(sections: &[ReportSection]) -> Vec<&str> {
         sections
@@ -330,6 +336,27 @@ mod tests {
             choice.omitted[1].reason.as_deref(),
             Some("Spinto couldn't read batches")
         );
+    }
+
+    #[test]
+    fn a_report_of_several_pages_keeps_what_each_page_left_out() {
+        let page = |item: u8, cut: &[&str]| Paginated {
+            items: vec![item],
+            next_cursor: None,
+            per_page: 1,
+            total: Known::value(2),
+            bounds: cut
+                .iter()
+                .map(|id| ReadBound::cut(id, id, 1, 1, Known::value(2), "cut"))
+                .collect(),
+        };
+        let mut first = page(1, &["pageEntries"]);
+
+        append(&mut first, page(2, &["pageEntries", "searchedValues"]));
+
+        let ids: Vec<&str> = first.bounds.iter().map(|bound| bound.id.as_str()).collect();
+        assert_eq!(first.items, [1, 2]);
+        assert_eq!(ids, ["pageEntries", "searchedValues"]);
     }
 
     #[test]

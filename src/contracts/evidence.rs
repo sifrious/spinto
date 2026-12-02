@@ -37,7 +37,7 @@ impl Completeness {
 }
 
 /// One read with a limit, a sample or a budget, and what that left out.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadBound {
     /// Stable, such as `journal`, `waits`, `resumes`, `observations` or `payloadBytes`.
@@ -56,6 +56,53 @@ pub struct ReadBound {
     pub window: Option<String>,
     /// Why something was left out. `None` when the read is complete.
     pub reason: Option<String>,
+}
+
+impl ReadBound {
+    /// A limited read that reached everything.
+    pub fn complete(id: &str, label: &str, limit: u64, returned: u64) -> Self {
+        Self {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            completeness: Completeness::Complete,
+            limit: Some(limit),
+            returned,
+            total: Known::value(returned),
+            next_cursor: None,
+            window: None,
+            reason: None,
+        }
+    }
+
+    /// A read its limit cut, and why that matters.
+    pub fn cut(
+        id: &str,
+        label: &str,
+        limit: u64,
+        returned: u64,
+        total: Known<u64>,
+        reason: impl Into<String>,
+    ) -> Self {
+        Self {
+            completeness: Completeness::Partial,
+            total,
+            reason: Some(reason.into()),
+            ..Self::complete(id, label, limit, returned)
+        }
+    }
+
+    /// What was asked for, such as `the newest entries`.
+    #[must_use]
+    pub fn window(mut self, window: impl Into<String>) -> Self {
+        self.window = Some(window.into());
+        self
+    }
+
+    #[must_use]
+    pub fn with_cursor(mut self, cursor: Option<String>) -> Self {
+        self.next_cursor = cursor;
+        self
+    }
 }
 
 /// One thing a run's evidence is missing, or may be missing.
@@ -227,6 +274,8 @@ pub struct BehaviorFact {
     pub failed: u32,
     pub blocked: u32,
     pub not_run: u32,
+    /// What was evaluated, or why nothing was.
+    pub detail: String,
 }
 
 #[cfg(test)]

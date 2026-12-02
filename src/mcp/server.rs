@@ -14,6 +14,7 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool_handler};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::contracts::evidence::ReadBound;
 use crate::contracts::{CONTRACT_VERSION, Provenance, RunFilters, Source};
 use crate::workflows::{Reader, ReaderError};
 
@@ -147,6 +148,8 @@ fn refusal(error: &laravel::Error) -> (&'static str, String) {
 pub(crate) struct Answer {
     pub provenance: Provenance,
     pub result: Value,
+    /// What a limit cut, for a result that has no place of its own to say it.
+    pub bounds: Vec<ReadBound>,
     pub text: String,
     /// An answer the agent should treat as a tool error, such as a run that doesn't exist.
     pub not_found: bool,
@@ -161,6 +164,7 @@ impl Answer {
         Ok(Self {
             provenance,
             result: serde_json::to_value(result)?,
+            bounds: Vec::new(),
             text,
             not_found: false,
         })
@@ -173,6 +177,10 @@ impl Answer {
             "provenance": self.provenance,
             "result": self.result,
         });
+
+        if !self.bounds.is_empty() {
+            structured["bounds"] = json!(self.bounds);
+        }
 
         // Every error result has an `error.kind`, so an agent checks one field.
         if self.not_found {

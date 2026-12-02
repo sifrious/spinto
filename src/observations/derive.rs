@@ -10,6 +10,7 @@ use super::rows::{
     ADVANCE, JOB_ATTEMPT, JOB_FAILED, ObservationRow, RUN_ENDED, STEP_STARTED, STEP_TRY,
     SightingRow,
 };
+use crate::contracts::evidence::{Completeness, ObservationAvailability};
 use crate::contracts::observations::{
     AttemptTree, JobAttempt, JobHistory, JobNameThroughput, JobThroughput, RunJobLink, TraceLink,
     TreeAdvance, TreeJobAttempt, TreeStepTry, Worker, WorkerLiveness,
@@ -33,7 +34,7 @@ const NO_PLACEHOLDER: &str =
 
 const NO_OUTCOME: &str = "No outcome was observed: the worker stopped before it settled this attempt, or the attempt is still running.";
 
-const UNOBSERVED_ATTEMPT: &str = "Spinto has no observation of this attempt: it ran before Spinto was installed or before the retention window, or the observer missed it.";
+const UNOBSERVED_ATTEMPT: &str = "Spinto has no observation of this attempt: it ran before Spinto was installed or before the retention window, the observer missed it, or it is older than the observations this read reached.";
 
 /// When retention starts: `days` days before `now`, and at least one.
 pub fn retained_since(now: Timestamp, days: u64) -> Timestamp {
@@ -323,18 +324,65 @@ fn error_record(line: Option<&str>, policy: &PayloadPolicy) -> Option<ErrorRecor
     line.map(|line| policy.error(line))
 }
 
-/// The job attempts the rows show, by job and attempt number: settled ones from `job-attempt` and
-/// `job-failed`, and ones known only from the advances and step tries that ran inside them.
-///
-/// One number can hold several attempts, in the order they ended, because `queue:retry` starts a
-/// job's count again. What ran inside an attempt belongs to the first of them that ended after it,
-/// or to the last.
-fn attempts_by_number<'a>(
+/// How often each job's attempts were counted from 1. `queue:retry` puts a failed job back on its
+/// queue and starts its count again, so a job can have several attempts with one number, and only
+/// the attempts settled before a moment say which of them it belongs to.
+struct Counts<'a>(BTreeMap<&'a str, Vec<(Timestamp, i64)>>);
+
+impl<'a> Counts<'a> {
+    fn of(rows: impl IntoIterator<Item = &'a ObservationRow>) -> Self {
+        let mut settled: BTreeMap<&str, Vec<(Timestamp, i64)>> = BTreeMap::new();
+        for row in rows.into_iter().filter(|row| row.kind == JOB_ATTEMPT) {
+            settled
+                .entry(&row.subject)
+                .or_default()
+                .push((row.at, row.attempt));
+        }
+        for attempts in settled.values_mut() {
+            attempts.sort_unstable();
+            attempts.dedup();
+        }
+
+        Self(settled)
+    }
+
+    /// Which count, from 0, the job's attempt `attempt` was in at `at`. Numbers only grow within
+    /// one, so an attempt that isn't above the last settled one started another.
+    fn which(&self, job: &str, attempt: i64, at: Timestamp) -> usize {
+        let before = self.0.get(job).into_iter().flatten();
+        let (mut count, mut last) = (0, None);
+        for number in before
+            .take_while(|(ended, _)| *ended < at)
+            .map(|(_, number)| *number)
+            .chain([attempt])
+        {
+            count += usize::from(last.is_some_and(|last| number <= last));
+            last = Some(number);
+        }
+
+        count
+    }
+}
+
+/// One attempt of a job: the job, which count it's in, and its number in that count.
+type AttemptOf = (String, usize, i64);
+
+/// Why an attempt that failed and will be retried has no error.
+const RETRIED_ERROR: &str =
+    "Spinto records a job's error when the job fails for good, not when an attempt is retried.";
+
+/// Why a job that failed for good has no error.
+const LOST_ERROR: &str = "The job failed for good, and Spinto has no observation of its error: the observer missed it, it was pruned, or it is older than the observations this read reached.";
+
+/// The job attempts the rows show, in the order each job ran them: settled ones from `job-attempt`
+/// and `job-failed`, and ones known only from the advances and step tries that ran inside them.
+fn attempts_by_count<'a>(
     rows: impl IntoIterator<Item = &'a ObservationRow>,
+    counts: &Counts,
     template: Option<&str>,
     policy: &PayloadPolicy,
-) -> BTreeMap<(String, i64), Vec<JobAttempt>> {
-    let mut attempts: BTreeMap<(String, i64), Vec<JobAttempt>> = BTreeMap::new();
+) -> BTreeMap<AttemptOf, JobAttempt> {
+    let mut attempts: BTreeMap<AttemptOf, JobAttempt> = BTreeMap::new();
     let blank = |job: &str, attempt: i64| JobAttempt {
         job: job.to_owned(),
         attempt: number(attempt),
@@ -343,7 +391,7 @@ fn attempts_by_number<'a>(
         outcome: Known::unknown(NO_OUTCOME),
         finished_at: Known::unknown(NO_OUTCOME),
         duration_ms: Known::unknown(NO_OUTCOME),
-        error: Known::None,
+        error: Known::unknown(NO_OUTCOME),
         runs: Vec::new(),
         trace: Known::unsupported(NO_TRACE),
         source: Source::Observation,
@@ -352,50 +400,44 @@ fn attempts_by_number<'a>(
     let mut sorted: Vec<&ObservationRow> = rows.into_iter().collect();
     sorted.sort_by_key(|row| (row.kind != JOB_ATTEMPT, row.at));
     for row in sorted {
-        if row.kind == JOB_ATTEMPT {
-            attempts
-                .entry((row.subject.clone(), row.attempt))
-                .or_default()
-                .push(JobAttempt {
-                    name: Known::value(policy.text(&row.name)),
-                    queue: Known::from_option(row.queue.clone(), Known::None),
-                    outcome: Known::from_option(row.outcome.clone(), Known::None),
-                    finished_at: Known::value(row.at),
-                    duration_ms: Known::from_option(row.duration_ms, Known::None),
-                    trace: trace_link(row.trace_id.as_deref(), template),
-                    ..blank(&row.subject, row.attempt)
-                });
-            continue;
-        }
-        let failed = row.kind == JOB_FAILED;
+        let settled = matches!(row.kind.as_str(), JOB_ATTEMPT | JOB_FAILED);
         let (job, attempt) = match (&row.job, row.job_attempt) {
-            _ if failed => (&row.subject, row.attempt),
+            _ if settled => (&row.subject, row.attempt),
             (Some(job), Some(attempt)) => (job, attempt),
             _ => continue,
         };
-        let same = attempts.entry((job.clone(), attempt)).or_default();
-        if same.is_empty() {
-            same.push(blank(job, attempt));
-        }
-        let index = same
-            .iter()
-            .position(|attempt| attempt.finished_at.as_value() >= Some(&row.at))
-            .unwrap_or(same.len() - 1);
-        let attempt = &mut same[index];
-        if failed {
-            if let Some(error) = error_record(row.error_line.as_deref(), policy) {
-                attempt.error = Known::value(error);
+        let key = (job.clone(), counts.which(job, attempt, row.at), attempt);
+        let found = attempts.entry(key).or_insert_with(|| blank(job, attempt));
+        match row.kind.as_str() {
+            JOB_ATTEMPT => {
+                found.name = Known::value(policy.text(&row.name));
+                found.queue = Known::from_option(row.queue.clone(), Known::None);
+                found.outcome = Known::from_option(row.outcome.clone(), Known::None);
+                found.finished_at = Known::value(row.at);
+                found.duration_ms = Known::from_option(row.duration_ms, Known::None);
+                found.trace = trace_link(row.trace_id.as_deref(), template);
+                found.error = match row.outcome.as_deref() {
+                    Some("failed") => Known::unknown(LOST_ERROR),
+                    Some("retrying") => Known::unsupported(RETRIED_ERROR),
+                    _ => Known::None,
+                };
             }
-            if matches!(attempt.name, Known::Unknown { .. }) {
-                attempt.name = Known::value(policy.text(&row.name));
+            JOB_FAILED => {
+                if let Some(error) = error_record(row.error_line.as_deref(), policy) {
+                    found.error = Known::value(error);
+                }
+                if matches!(found.name, Known::Unknown { .. }) {
+                    found.name = Known::value(policy.text(&row.name));
+                }
             }
-            continue;
-        }
-        if !attempt.runs.contains(&row.subject) {
-            attempt.runs.push(row.subject.clone());
-        }
-        if matches!(attempt.trace, Known::Unsupported { .. }) && row.trace_id.is_some() {
-            attempt.trace = trace_link(row.trace_id.as_deref(), template);
+            _ => {
+                if !found.runs.contains(&row.subject) {
+                    found.runs.push(row.subject.clone());
+                }
+                if matches!(found.trace, Known::Unsupported { .. }) && row.trace_id.is_some() {
+                    found.trace = trace_link(row.trace_id.as_deref(), template);
+                }
+            }
         }
     }
 
@@ -403,22 +445,23 @@ fn attempts_by_number<'a>(
 }
 
 /// Job attempts as the job history lists them (R23): one for each `job-attempt` observation in
-/// `settled`, in the same order. `inside` holds the observations that ran inside them.
+/// `settled`, in the same order. `around` holds everything else observed of their jobs: the other
+/// attempts, the errors they failed for good with, and the advances that ran inside them.
 pub fn job_attempt_list(
     settled: &[ObservationRow],
-    inside: &[ObservationRow],
+    around: &[ObservationRow],
     template: Option<&str>,
     policy: &PayloadPolicy,
 ) -> Vec<JobAttempt> {
-    let attempts = attempts_by_number(settled.iter().chain(inside), template, policy);
+    let counts = Counts::of(settled.iter().chain(around));
+    let attempts = attempts_by_count(settled.iter().chain(around), &counts, template, policy);
 
     settled
         .iter()
         .filter_map(|row| {
+            let count = counts.which(&row.subject, row.attempt, row.at);
             attempts
-                .get(&(row.subject.clone(), row.attempt))?
-                .iter()
-                .find(|attempt| attempt.finished_at.as_value() == Some(&row.at))
+                .get(&(row.subject.clone(), count, row.attempt))
                 .cloned()
         })
         .collect()
@@ -427,7 +470,8 @@ pub fn job_attempt_list(
 /// The job attempts that advanced runs, from the rows' advances and step tries, joined to the
 /// queue's report of each attempt (R25).
 pub fn links(rows: &[ObservationRow]) -> Vec<RunJobLink> {
-    let mut links: BTreeMap<(String, String, i64), (Timestamp, RunJobLink)> = BTreeMap::new();
+    let counts = Counts::of(rows);
+    let mut links: BTreeMap<(String, AttemptOf), (Timestamp, RunJobLink)> = BTreeMap::new();
     for row in rows {
         let (Some(job), Some(job_attempt)) = (&row.job, row.job_attempt) else {
             continue;
@@ -435,7 +479,8 @@ pub fn links(rows: &[ObservationRow]) -> Vec<RunJobLink> {
         if !matches!(row.kind.as_str(), ADVANCE | STEP_STARTED | STEP_TRY) {
             continue;
         }
-        let key = (row.subject.clone(), job.clone(), job_attempt);
+        let count = counts.which(job, job_attempt, row.at);
+        let key = (row.subject.clone(), (job.clone(), count, job_attempt));
         let (first, link) = links.entry(key).or_insert_with(|| {
             (
                 row.at,
@@ -462,8 +507,13 @@ pub fn links(rows: &[ObservationRow]) -> Vec<RunJobLink> {
         }
     }
     for row in rows.iter().filter(|row| row.kind == JOB_ATTEMPT) {
-        for (_, link) in links.values_mut() {
-            if link.job == row.subject && i64::from(link.job_attempt) == row.attempt {
+        let settled = (
+            row.subject.clone(),
+            counts.which(&row.subject, row.attempt, row.at),
+            row.attempt,
+        );
+        for ((_, attempt), (_, link)) in &mut links {
+            if *attempt == settled {
                 link.job_outcome = Known::from_option(row.outcome.clone(), Known::None);
             }
         }
@@ -477,24 +527,6 @@ pub fn links(rows: &[ObservationRow]) -> Vec<RunJobLink> {
     ordered.into_iter().map(|(_, link)| link).collect()
 }
 
-/// The attempts of a job whose numbers repeat, in the order they ended. One that wasn't seen to end
-/// goes before the first later number.
-fn in_order_ended(attempts: Vec<JobAttempt>) -> Vec<JobAttempt> {
-    let (mut ordered, unsettled): (Vec<_>, Vec<_>) = attempts
-        .into_iter()
-        .partition(|attempt| attempt.finished_at.as_value().is_some());
-    ordered.sort_by_key(|attempt| attempt.finished_at.as_value().copied());
-    for attempt in unsettled {
-        let place = ordered
-            .iter()
-            .position(|other| other.attempt > attempt.attempt)
-            .unwrap_or(ordered.len());
-        ordered.insert(place, attempt);
-    }
-
-    ordered
-}
-
 /// Everything observed of one job: its attempts in order, with a row for each attempt number
 /// Spinto has no observation of, the error it failed for good with, and the runs it advanced
 /// (R23, R25). `None` when nothing was observed.
@@ -505,17 +537,23 @@ pub fn job_history(
     policy: &PayloadPolicy,
     provenance: Provenance,
 ) -> Option<JobHistory> {
-    let mut attempts: Vec<JobAttempt> = attempts_by_number(rows, template, policy)
-        .into_iter()
-        .filter(|((key, _), _)| key == job)
-        .flat_map(|(_, attempts)| attempts)
-        .collect();
-    let highest = attempts.iter().map(|attempt| attempt.attempt).max()?;
-    for missing in 1..highest {
-        if attempts.iter().all(|attempt| attempt.attempt != missing) {
-            attempts.push(JobAttempt {
+    let mut by_count: BTreeMap<usize, BTreeMap<i64, JobAttempt>> = BTreeMap::new();
+    for ((key, count, number), attempt) in
+        attempts_by_count(rows, &Counts::of(rows), template, policy)
+    {
+        if key == job {
+            by_count.entry(count).or_default().insert(number, attempt);
+        }
+    }
+    if by_count.is_empty() {
+        return None;
+    }
+    for observed in by_count.values_mut() {
+        let highest = observed.keys().next_back().copied().unwrap_or(0);
+        for missing in 1..highest {
+            observed.entry(missing).or_insert_with(|| JobAttempt {
                 job: job.to_owned(),
-                attempt: missing,
+                attempt: number(missing),
                 name: Known::unknown(UNOBSERVED_ATTEMPT),
                 queue: Known::unknown(UNOBSERVED_ATTEMPT),
                 outcome: Known::unknown(UNOBSERVED_ATTEMPT),
@@ -528,13 +566,10 @@ pub fn job_history(
             });
         }
     }
-    attempts.sort_by_key(|attempt| attempt.attempt);
-    if attempts
-        .windows(2)
-        .any(|two| two[0].attempt == two[1].attempt)
-    {
-        attempts = in_order_ended(attempts);
-    }
+    let attempts: Vec<JobAttempt> = by_count
+        .into_values()
+        .flat_map(BTreeMap::into_values)
+        .collect();
 
     let failed = rows
         .iter()
@@ -567,12 +602,24 @@ pub fn job_history(
         attempts,
         failed,
         provenance,
+        bounds: Vec::new(),
     })
+}
+
+/// A window's minutes, at least one, and how many attempts ended in each.
+pub fn rate(attempts: u64, since: Timestamp, until: Timestamp) -> (f64, f64) {
+    let minutes = (duration_ms(since, until).max(60_000) as f64) / 60_000.0;
+
+    (
+        minutes,
+        ((attempts as f64 / minutes) * 100.0).round() / 100.0,
+    )
 }
 
 /// Job attempts that ended in a window, counted by name and outcome, with duration percentiles
 /// (R24). `counts` holds (name, outcome, attempts) for the whole window; `durations` holds
-/// (name, milliseconds) for at most `sample` of its newest attempts. Names go through the value
+/// (name, milliseconds) for its newest attempts, of which `sample` are used: one more says that the
+/// window has more. Names go through the value
 /// patterns, as every job name Spinto shows does.
 pub fn throughput(
     range: &str,
@@ -583,8 +630,10 @@ pub fn throughput(
     sample: usize,
     clipped: bool,
 ) -> JobThroughput {
+    let sampled = durations.len() > sample;
     let durations: Vec<(String, i64)> = durations
         .iter()
+        .take(sample)
         .map(|(name, ms)| (redact_text(name), *ms))
         .collect();
     let mut by_outcome: BTreeMap<String, u64> = BTreeMap::new();
@@ -597,8 +646,7 @@ pub fn throughput(
         *outcomes.entry(outcome.clone()).or_default() += attempts;
     }
     let attempts: u64 = by_outcome.values().sum();
-    let minutes = (duration_ms(since, until).max(60_000) as f64) / 60_000.0;
-    let per_minute = ((attempts as f64 / minutes) * 100.0).round() / 100.0;
+    let (minutes, per_minute) = rate(attempts, since, until);
 
     let mut jobs: Vec<JobNameThroughput> = per_name
         .into_iter()
@@ -626,7 +674,7 @@ pub fn throughput(
             "attempts: job attempts a worker settled between {since} and {until}, as Spinto's JobProcessed listener recorded them, by the outcome the queue reported."
         ),
         format!("perMinute: attempts divided by the window's {minutes:.1} minutes."),
-        if durations.len() >= sample {
+        if sampled {
             format!(
                 "durations: nearest-rank percentiles of the newest {sample} attempts' durations, as the queue reported them (including each job's failed hook)."
             )
@@ -651,6 +699,7 @@ pub fn throughput(
         durations: duration_stats(durations.iter().map(|(_, ms)| *ms).collect()),
         jobs,
         aggregation,
+        bounds: Vec::new(),
     }
 }
 
@@ -712,7 +761,12 @@ pub fn attempt_tree(
     policy: &PayloadPolicy,
     provenance: Provenance,
 ) -> AttemptTree {
-    type Key = Option<(String, i64)>;
+    type Key = Option<AttemptOf>;
+    let counts = Counts::of(rows);
+    let key_of = |job: &Option<String>, attempt: Option<i64>, at: Timestamp| -> Key {
+        let (job, attempt) = job.as_deref().zip(attempt)?;
+        Some((job.to_owned(), counts.which(job, attempt, at), attempt))
+    };
     let mut groups: Vec<(Key, Timestamp)> = Vec::new();
     let mut note =
         |key: Key, at: Timestamp| match groups.iter_mut().find(|(known, _)| *known == key) {
@@ -725,25 +779,29 @@ pub fn attempt_tree(
         .collect();
     for advance in &advances {
         let started = minus_ms(advance.at, advance.duration_ms.unwrap_or(0));
-        note(advance.job.clone().zip(advance.job_attempt), started);
+        note(
+            key_of(&advance.job, advance.job_attempt, advance.at),
+            started,
+        );
     }
     for observed in tries {
         note(
-            observed.job.clone().zip(observed.job_attempt),
+            key_of(&observed.job, observed.job_attempt, observed.at()),
             observed.at(),
         );
     }
     groups.sort_by_key(|(_, first)| *first);
 
-    let mut by_key = attempts_by_number(rows, template, policy);
+    let mut by_key = attempts_by_count(rows, &counts, template, policy);
     let job_attempts = groups
         .into_iter()
         .map(|(key, _)| {
-            let in_group =
-                |job: &Option<String>, attempt: Option<i64>| job.clone().zip(attempt) == key;
+            let in_group = |observed: &ObservedTry| {
+                key_of(&observed.job, observed.job_attempt, observed.at()) == key
+            };
             let group_tries: Vec<TreeStepTry> = tries
                 .iter()
-                .filter(|observed| in_group(&observed.job, observed.job_attempt))
+                .filter(|observed| in_group(observed))
                 .map(|observed| {
                     let later = tries.iter().any(|other| {
                         other.entry_id == observed.entry_id && other.at() > observed.at()
@@ -751,12 +809,12 @@ pub fn attempt_tree(
                     tree_try(observed, later, policy)
                 })
                 .collect();
-            let running = tries.iter().any(|observed| {
-                in_group(&observed.job, observed.job_attempt) && observed.state == TryState::Running
-            });
+            let running = tries
+                .iter()
+                .any(|observed| in_group(observed) && observed.state == TryState::Running);
             let group_advances: Vec<&&ObservationRow> = advances
                 .iter()
-                .filter(|advance| in_group(&advance.job, advance.job_attempt))
+                .filter(|advance| key_of(&advance.job, advance.job_attempt, advance.at) == key)
                 .collect();
 
             let advances = if group_advances.is_empty() {
@@ -769,7 +827,7 @@ pub fn attempt_tree(
                 vec![TreeAdvance {
                     workflow: tries
                         .iter()
-                        .find(|observed| in_group(&observed.job, observed.job_attempt))
+                        .find(|observed| in_group(observed))
                         .map(|observed| observed.workflow.clone())
                         .unwrap_or_default(),
                     outcome,
@@ -812,7 +870,6 @@ pub fn attempt_tree(
                 attempt: match &key {
                     Some(key) => by_key
                         .remove(key)
-                        .and_then(|mut attempts| attempts.pop())
                         .map_or_else(|| Known::unknown(NO_OUTCOME), Known::value),
                     None => Known::unsupported("These step tries ran outside a queued job."),
                 },
@@ -834,7 +891,7 @@ pub fn attempt_tree(
 }
 
 /// Why a counted try has no observation.
-const UNOBSERVED_TRY: &str = "the runtime keeps only the latest failed try's error, and Spinto didn't observe this try: it ran before Spinto was installed or outside its retention window, or the observer missed it";
+const UNOBSERVED_TRY: &str = "the runtime keeps only the latest failed try's error, and Spinto didn't observe this try: it ran before Spinto was installed or outside its retention window, the observer missed it, or it is older than the observations this read reached";
 
 /// The column observed times come from.
 const OBSERVED_AT: &str = "spinto_observations.at";
@@ -1140,7 +1197,7 @@ fn observed_events(
             TimelineKind::Gap,
             Some(entry.id.clone()),
             format!("{tries} of {} weren't observed", entry.name),
-            Some("The runtime counted them, but Spinto has no record of when they ran or how they failed: they ran before Spinto was installed or outside its retention window, or the observer missed them.".into()),
+            Some("The runtime counted them, but Spinto has no record of when they ran or how they failed: they ran before Spinto was installed or outside its retention window, the observer missed them, or they are older than the observations this read reached.".into()),
             Source::Derived,
             format!("{table}.tries"),
         ));
@@ -1234,7 +1291,14 @@ pub fn observe(
         .iter()
         .filter(|observed| observed.state == TryState::Interrupted)
         .count();
-    let (outcome, text) = if tried + advances + endings + cut_short == 0 {
+    let seen = tried + advances + endings + cut_short > 0;
+    let unread = detail
+        .facts
+        .evidence
+        .bounds
+        .iter()
+        .any(|bound| bound.id.ends_with("bservations") && bound.reason.is_some());
+    let (outcome, text) = if !seen {
         (
             CheckOutcome::NotRun,
             format!(
@@ -1243,15 +1307,38 @@ pub fn observe(
         )
     } else {
         (
-            CheckOutcome::Pass,
+            if unread {
+                CheckOutcome::Blocked
+            } else {
+                CheckOutcome::Pass
+            },
             format!(
-                "Spinto observed {}, {} cut short by a stopped worker, {} and {}, and merged them into the tries and the timeline. Observations are kept for {retention_days} days.",
+                "Spinto observed {}, {} cut short by a stopped worker, {} and {}, and merged them into the tries and the timeline. Observations are kept for {retention_days} days.{}",
                 counted(tried, "step try", "step tries"),
                 counted(cut_short, "try", "tries"),
                 counted(advances, "advance", "advances"),
                 counted(endings, "run ending", "run endings"),
+                if unread {
+                    " The run has more than Spinto reads, so these are its newest."
+                } else {
+                    ""
+                },
             ),
         )
+    };
+    let fact = &mut detail.facts.observation;
+    fact.availability = if rows.iter().any(|row| row.subject == run_id) {
+        ObservationAvailability::Available
+    } else {
+        ObservationAvailability::None
+    };
+    if unread {
+        fact.completeness = Completeness::Partial;
+    }
+    fact.detail = if seen {
+        "Spinto observed parts of the run. Its observers don't record yet what they covered, so it can't tell whether something is missing.".into()
+    } else {
+        text.clone()
     };
 
     EvidenceCheck {

@@ -6,6 +6,7 @@
 //! `laravel::workflow::find`. `docs/architecture/reader.md` describes every derived field.
 
 pub mod derive;
+pub(crate) mod facts;
 pub mod reader;
 pub mod redaction;
 pub mod rows;

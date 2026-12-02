@@ -41,15 +41,24 @@ const MAX: u32 = 100;
 type Key = (Timestamp, String, i64);
 
 fn app(url: String) -> Application {
+    app_at(url, None)
+}
+
+/// The application, with its connection's `time_precision` when one is given.
+fn app_at(url: String, time_precision: Option<u8>) -> Application {
     Application::configure()
         .for_testing(env!("CARGO_MANIFEST_DIR"))
         .with_env("WORKFLOW_STORE", "database")
         .with_config(move |config, _| {
             config.database.default = "primary".into();
+            let mut connection = ConnectionConfig::new(url);
+            if let Some(precision) = time_precision {
+                connection.time_precision = precision;
+            }
             config
                 .database
                 .connections
-                .insert("primary".into(), ConnectionConfig::new(url));
+                .insert("primary".into(), connection);
         })
         .with_providers(|providers| {
             providers.add(spinto::Spinto::new());
@@ -263,6 +272,53 @@ async fn writes_between_pages_repeat_nothing_and_drop_nothing(app: &Application)
     .await;
 }
 
+/// A connection whose `time_precision` was lowered after the attempts were written can't send their
+/// times back, so the list stops and says why. It used to go on and lose attempts.
+async fn a_coarser_connection_says_it_cant_go_on(url: String, cursor: String) {
+    let app = app_at(url, Some(0));
+    app.scope(async || {
+        let reader = Reader::new();
+        let filters = JobFilters {
+            per_page: Some(10),
+            ..JobFilters::default()
+        };
+        let page = reader.job_attempts(&filters).await.unwrap();
+        assert_eq!((page.items.len(), page.next_cursor), (10, None));
+        assert!(
+            page.bounds[0]
+                .reason
+                .as_deref()
+                .unwrap()
+                .contains("time_precision")
+        );
+        let error = reader
+            .job_attempts(&JobFilters {
+                cursor: Some(cursor),
+                ..filters
+            })
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("time_precision"), "{error}");
+    })
+    .await;
+}
+
+/// The cursor of the first page of ten.
+async fn cursor(app: &Application) -> String {
+    app.scope(async || {
+        Reader::new()
+            .job_attempts(&JobFilters {
+                per_page: Some(10),
+                ..JobFilters::default()
+            })
+            .await
+            .unwrap()
+            .next_cursor
+            .unwrap()
+    })
+    .await
+}
+
 fn sqlite(name: &str) -> (std::path::PathBuf, Application) {
     let path =
         std::env::temp_dir().join(format!("spinto-pages-{name}-{}.sqlite", std::process::id()));
@@ -276,6 +332,11 @@ async fn on_sqlite_every_page_together_is_the_list() {
     // One test, because the observation buffer is one per process.
     let (path, app) = sqlite("jobs");
     every_page_together_is_the_list(&app).await;
+    a_coarser_connection_says_it_cant_go_on(
+        format!("sqlite://{}", path.display()),
+        cursor(&app).await,
+    )
+    .await;
     writes_between_pages_repeat_nothing_and_drop_nothing(&app).await;
 
     app.scope(async || {
@@ -439,7 +500,8 @@ async fn lists_that_page_by_a_primary_key_lose_nothing_when_times_tie() {
 async fn on_postgresql_every_page_together_is_the_list() {
     let url = std::env::var("SPINTO_PAGINATION_DATABASE_URL")
         .expect("set SPINTO_PAGINATION_DATABASE_URL to a PostgreSQL database this test may wipe");
-    let app = app(url);
+    let app = app(url.clone());
     every_page_together_is_the_list(&app).await;
+    a_coarser_connection_says_it_cant_go_on(url, cursor(&app).await).await;
     writes_between_pages_repeat_nothing_and_drop_nothing(&app).await;
 }

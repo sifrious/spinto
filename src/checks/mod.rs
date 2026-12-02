@@ -147,19 +147,45 @@ pub fn results(behaviors: &[Behavior], workflow: &str, runs: &[RunDetail]) -> Wo
     }
 }
 
+/// How the detail of a result starts when missing records block it.
+pub(crate) const WITHHELD: &str = "The records Spinto read";
+
 /// The checks for the behaviors declared for the run's workflow, in the order they were declared.
+///
+/// A pass or a failure is blocked when the run's evidence is missing whole records, such as the
+/// entries past the journal's limit: the behavior can't see what it wasn't given, and a record it
+/// expects may be one of those. The check says what the records that were read showed.
 pub fn evaluate(behaviors: &[Behavior], detail: &RunDetail) -> Vec<EvidenceCheck> {
     behaviors
         .iter()
         .filter(|behavior| behavior.workflow == detail.run.workflow)
         .map(|behavior| {
             let verdict = (behavior.check)(detail);
+            let missing = detail
+                .facts
+                .evidence
+                .missing_records()
+                .filter(|_| {
+                    matches!(verdict.outcome, CheckOutcome::Pass | CheckOutcome::Fail)
+                });
+            let (outcome, text) = match missing {
+                Some(gap) => (
+                    CheckOutcome::Blocked,
+                    format!(
+                        "{WITHHELD} {} it, but others are missing, so the result isn't known. {} {}",
+                        if verdict.outcome == CheckOutcome::Pass { "pass" } else { "fail" },
+                        gap.detail,
+                        describe(&verdict)
+                    ),
+                ),
+                None => (verdict.outcome, describe(&verdict)),
+            };
 
             EvidenceCheck {
                 id: format!("{EXPECTATION_PREFIX}{}", behavior.label),
                 label: behavior.label.clone(),
-                outcome: verdict.outcome,
-                detail: describe(&verdict),
+                outcome,
+                detail: text,
                 source: Source::Derived,
             }
         })
@@ -226,6 +252,7 @@ pub(crate) async fn declared() -> laravel::Result<Vec<Behavior>> {
 pub(crate) async fn checked(mut detail: RunDetail) -> laravel::Result<RunDetail> {
     let declared = laravel::resolve::<Declared>().await?;
     let checks = evaluate(&declared.0, &detail);
+    detail.facts.behavior = crate::workflows::facts::behavior(&checks);
     detail.evidence.extend(checks);
 
     Ok(detail)

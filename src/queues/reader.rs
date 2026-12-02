@@ -228,6 +228,7 @@ impl Queues {
                 per_page,
                 next_cursor,
                 total,
+                bounds: Vec::new(),
             }),
             cloud,
             actions,
@@ -302,6 +303,7 @@ impl Queues {
             per_page,
             next_cursor,
             total,
+            bounds: Vec::new(),
         })
     }
 

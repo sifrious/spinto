@@ -55,6 +55,7 @@ fn snapshot(name: &str) -> (RunRow, Vec<StepRow>) {
                     finished_at: time(&row["finished_at"]),
                     purge_data: false,
                     resumed: false,
+                    cut: None,
                 });
             }
             "steps" => steps.push(StepRow {
@@ -101,6 +102,7 @@ fn record(run: RunRow, steps: Vec<StepRow>) -> RunRecord {
         attributes: BTreeMap::from([("customer".into(), "3".into())]),
         waits: Some(Vec::new()),
         resumes: Some(Vec::new()),
+        bounds: Vec::new(),
         names: Names::default(),
     }
 }
