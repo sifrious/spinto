@@ -1,0 +1,21 @@
+import { cn } from './cn';
+import { formatDuration, isoDuration } from './time';
+
+export type DurationProps = {
+    ms: number;
+    /** `false` for an unfinished run's elapsed time, which grows: it reads "so far". */
+    final?: boolean;
+    className?: string;
+};
+
+/** A length of time in Spinto's format: `1.2s`, `18.0s`, `2m 03s`, `3d 4h`. */
+export function Duration({ ms, final = true, className }: DurationProps) {
+    return (
+        <span className={cn('whitespace-nowrap', className)}>
+            <time dateTime={isoDuration(ms)} className="font-mono text-[0.8125rem] tabular-nums">
+                {formatDuration(ms)}
+            </time>
+            {!final && <span className="text-zinc-500 dark:text-zinc-400"> so far</span>}
+        </span>
+    );
+}
