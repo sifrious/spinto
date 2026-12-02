@@ -201,7 +201,7 @@ describe('batches', () => {
 
         render(<BatchProgress batch={batch} />);
 
-        expect(document.querySelector('[data-progress]')?.textContent).toBe('3 of 4 processed· 1 pending· 1 failed');
+        expect(document.querySelector('[data-progress]')?.textContent).toBe('3 of 4 processed· 1 failed');
         expect(document.body.textContent).not.toContain('%');
     });
 

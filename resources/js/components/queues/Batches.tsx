@@ -89,12 +89,12 @@ export function BatchDetailView({ detail, base, connection }: { detail: BatchDet
 
             <section aria-label="Counts" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <StatCard label="Total" value={batch.totalJobs} counts="Jobs in the batch, from job_batches.total_jobs." />
-                <StatCard label="Processed" value={batch.processedJobs} tone="success" counts="Total minus pending, as the runtime counts it." />
+                <StatCard label="Processed" value={batch.processedJobs} tone="success" counts="Jobs that succeeded: job_batches.total_jobs minus job_batches.pending_jobs." />
                 <StatCard
                     label="Pending"
                     value={batch.pendingJobs}
                     tone="info"
-                    counts="Jobs that haven't succeeded yet, failed jobs included, from job_batches.pending_jobs."
+                    counts="Jobs still to run: job_batches.pending_jobs minus the failed jobs it also counts."
                 />
                 <StatCard
                     label="Failed"
