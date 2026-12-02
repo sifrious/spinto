@@ -1,7 +1,8 @@
-import type { AttemptTree, RunDetail, Tone } from '../../../contracts/spinto';
+import type { AttemptTree, RunDetail } from '../../../contracts/spinto';
 import { toneFor } from '../../ui';
 import { type Chart, attemptTreeChart, chartDrawing, chartPages, timelineChart } from './ganttSvg';
-import { graphDescription, graphDrawing } from './graphSvg';
+import type { GraphDirection } from '../graphLayout';
+import { graphDescription, graphDrawing, graphPages as graphPageDrawings } from './graphSvg';
 import { type ExportMeta, standaloneSvg } from './standalone';
 import { svgDataUrl } from './svg';
 
@@ -21,19 +22,34 @@ type Run = Pick<RunDetail['run'], 'id' | 'workflow' | 'status'>;
 /** What to draw at the top of a downloaded image; a report titles its sections itself. */
 const heading = (run: Run, what: string) => ({ title: `${run.workflow} run: ${what}`, subtitle: run.id });
 
-export function graphImage(detail: Pick<RunDetail, 'run' | 'graph' | 'entries'>, headed = true): Image {
-    const runTone: Tone = toneFor(detail.run.status);
+type GraphDetail = Pick<RunDetail, 'run' | 'graph' | 'entries'>;
 
+function graphMeta(detail: GraphDetail): ExportMeta {
     return {
-        markup: graphDrawing(detail.graph, detail.entries, runTone, headed ? heading(detail.run, 'execution graph') : undefined),
-        meta: {
-            title: `${detail.run.workflow} run: execution graph`,
-            description: graphDescription(detail.graph, detail.entries),
-            source: detail.run.id,
-            readAt: detail.run.provenance.readAt,
-            view: 'spinto.graph@1',
-        },
+        title: `${detail.run.workflow} run: execution graph`,
+        description: graphDescription(detail.graph, detail.entries),
+        source: detail.run.id,
+        readAt: detail.run.provenance.readAt,
+        view: 'spinto.graph@1',
     };
+}
+
+/** The graph as one image, left to right as the page draws it, or top to bottom. */
+export function graphImage(detail: GraphDetail, direction: GraphDirection = 'across'): Image {
+    const title = heading(detail.run, direction === 'down' ? 'execution graph, top to bottom' : 'execution graph');
+
+    return { markup: graphDrawing(detail.graph, detail.entries, toneFor(detail.run.status), { title, direction }), meta: graphMeta(detail) };
+}
+
+/** The graph for paper: top to bottom, one untitled image per page of rows, each saying which part it is. */
+export function graphPages(detail: GraphDetail): Image[] {
+    const drawings = graphPageDrawings(detail.graph, detail.entries, toneFor(detail.run.status));
+    const meta = graphMeta(detail);
+
+    return drawings.map((markup, index) => ({
+        markup,
+        meta: drawings.length > 1 ? { ...meta, description: `${meta.description} Part ${index + 1} of ${drawings.length}.` } : meta,
+    }));
 }
 
 function chartMeta(chart: Chart, run: Run, readAt: string, view: string): ExportMeta {

@@ -154,7 +154,7 @@ function RunPage({
                                 </Text>
                             </div>
                             <div className="flex items-center gap-3">
-                                <ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} />
+                                <ImageMenu what="graph" label="execution graph" image={() => graphImage(detail)} down={() => graphImage(detail, 'down')} />
                                 <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
                                     <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
                                         Graph
