@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { ActionCommands, TableSection } from '../admin';
 import { Identifier, KnownValue, Meta, StatCard, StatusBadge, StatusCounts, Time } from '../ui';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
-import { Section } from '../workflows/inspector/Section';
+import { Section, SectionLevel } from '../workflows/inspector/Section';
 import type { BatchDetail, BatchSummary } from './types';
 
 const number = new Intl.NumberFormat('en');
@@ -19,7 +19,9 @@ export function BatchProgress({ batch }: { batch: Pick<BatchSummary, 'totalJobs'
                 <span className="text-zinc-900 tabular-nums dark:text-white">{number.format(batch.processedJobs)}</span>
                 <span className="text-zinc-500 dark:text-zinc-400"> of {number.format(batch.totalJobs)} processed</span>
             </span>
-            {batch.pendingJobs > 0 && <span className="whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">· {number.format(batch.pendingJobs)} pending</span>}
+            {batch.pendingJobs > 0 && (
+                <span className="whitespace-nowrap text-zinc-500 tabular-nums dark:text-zinc-400">· {number.format(batch.pendingJobs)} pending</span>
+            )}
             {batch.failedJobs > 0 && <span className="whitespace-nowrap text-tone-danger tabular-nums">· {number.format(batch.failedJobs)} failed</span>}
         </span>
     );
@@ -27,7 +29,11 @@ export function BatchProgress({ batch }: { batch: Pick<BatchSummary, 'totalJobs'
 
 /** The batch's name, or its ID when it has none. */
 export function BatchName({ batch }: { batch: Pick<BatchSummary, 'id' | 'name'> }) {
-    return batch.name.state === 'value' ? <span className="font-medium text-zinc-900 dark:text-white">{batch.name.value}</span> : <span className="text-zinc-500 italic dark:text-zinc-400">unnamed batch</span>;
+    return batch.name.state === 'value' ? (
+        <span className="font-medium text-zinc-900 dark:text-white">{batch.name.value}</span>
+    ) : (
+        <span className="text-zinc-500 italic dark:text-zinc-400">unnamed batch</span>
+    );
 }
 
 /** The cells a batch table draws itself, by column key. */
@@ -69,7 +75,9 @@ export function BatchDetailView({ detail, base, connection }: { detail: BatchDet
                     </Meta>
                     <Meta label={batch.state === 'cancelled' ? 'Cancelled' : 'Finished'}>
                         <KnownValue value={ended} reason="inline">
-                            {(at) => <Time value={at} format="date" field={batch.state === 'cancelled' ? 'job_batches.cancelled_at' : 'job_batches.finished_at'} />}
+                            {(at) => (
+                                <Time value={at} format="date" field={batch.state === 'cancelled' ? 'job_batches.cancelled_at' : 'job_batches.finished_at'} />
+                            )}
                         </KnownValue>
                     </Meta>
                     <Meta label="On a failure">
@@ -81,54 +89,67 @@ export function BatchDetailView({ detail, base, connection }: { detail: BatchDet
             <section aria-label="Counts" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                 <StatCard label="Total" value={batch.totalJobs} counts="Jobs in the batch, from job_batches.total_jobs." />
                 <StatCard label="Processed" value={batch.processedJobs} tone="success" counts="Total minus pending, as the runtime counts it." />
-                <StatCard label="Pending" value={batch.pendingJobs} tone="info" counts="Jobs that haven't succeeded yet, failed jobs included, from job_batches.pending_jobs." />
-                <StatCard label="Failed" value={batch.failedJobs} tone={batch.failedJobs > 0 ? 'danger' : 'neutral'} counts="Jobs the batch counts as failed, from job_batches.failed_jobs." />
+                <StatCard
+                    label="Pending"
+                    value={batch.pendingJobs}
+                    tone="info"
+                    counts="Jobs that haven't succeeded yet, failed jobs included, from job_batches.pending_jobs."
+                />
+                <StatCard
+                    label="Failed"
+                    value={batch.failedJobs}
+                    tone={batch.failedJobs > 0 ? 'danger' : 'neutral'}
+                    counts="Jobs the batch counts as failed, from job_batches.failed_jobs."
+                />
             </section>
 
-            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
-                <Section title="Member jobs" aside={<StatusCounts counts={detail.membersByStatus} />}>
-                    {members.length > 0 ? (
-                        <TableSection label="Member jobs">
-                            <Table bleed className="text-sm">
-                                <caption className="sr-only">Member jobs, in dispatch order</caption>
-                                <Table.Columns>
-                                    <Table.Column scope="col" className="text-xs font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        Job
-                                    </Table.Column>
-                                    <Table.Column scope="col" className="text-xs font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
-                                        Status
-                                    </Table.Column>
-                                </Table.Columns>
-                                <Table.Rows>
-                                    {members.map((member) => (
-                                        <Table.Row key={member.jobId}>
-                                            <Table.Cell className="py-2">
-                                                <Identifier value={member.jobId} label="job ID" />
-                                            </Table.Cell>
-                                            <Table.Cell className="py-2">
-                                                <StatusBadge status={member.status} raw={member.statusRaw} />
-                                            </Table.Cell>
-                                        </Table.Row>
-                                    ))}
-                                </Table.Rows>
-                            </Table>
-                        </TableSection>
-                    ) : (
-                        <p className="text-sm text-zinc-500 dark:text-zinc-400">The batch has no member jobs recorded.</p>
-                    )}
-                    {members.length < batch.totalJobs && members.length > 0 && (
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                            The first {number.format(members.length)} of {number.format(batch.totalJobs)}, in dispatch order. The counts above cover every member.
-                        </p>
-                    )}
-                </Section>
-                <aside className="min-w-0 space-y-8" aria-label="Commands and evidence">
-                    <Section title="Commands">
-                        <ActionCommands actions={detail.actions} />
+            <SectionLevel level={2}>
+                <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+                    <Section title="Member jobs" aside={<StatusCounts counts={detail.membersByStatus} />}>
+                        {members.length > 0 ? (
+                            <TableSection label="Member jobs">
+                                <Table bleed className="text-sm">
+                                    <caption className="sr-only">Member jobs, in dispatch order</caption>
+                                    <Table.Columns>
+                                        <Table.Column scope="col" className="text-xs font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
+                                            Job
+                                        </Table.Column>
+                                        <Table.Column scope="col" className="text-xs font-medium tracking-wide text-zinc-500 dark:text-zinc-400">
+                                            Status
+                                        </Table.Column>
+                                    </Table.Columns>
+                                    <Table.Rows>
+                                        {members.map((member) => (
+                                            <Table.Row key={member.jobId}>
+                                                <Table.Cell className="py-2">
+                                                    <Identifier value={member.jobId} label="job ID" />
+                                                </Table.Cell>
+                                                <Table.Cell className="py-2">
+                                                    <StatusBadge status={member.status} raw={member.statusRaw} />
+                                                </Table.Cell>
+                                            </Table.Row>
+                                        ))}
+                                    </Table.Rows>
+                                </Table>
+                            </TableSection>
+                        ) : (
+                            <p className="text-sm text-zinc-500 dark:text-zinc-400">The batch has no member jobs recorded.</p>
+                        )}
+                        {members.length < batch.totalJobs && members.length > 0 && (
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                The first {number.format(members.length)} of {number.format(batch.totalJobs)}, in dispatch order. The counts above cover every
+                                member.
+                            </p>
+                        )}
                     </Section>
-                    <EvidencePanel checks={detail.evidence} rows={[{ record: 'Batch', provenance: batch.provenance }]} />
-                </aside>
-            </div>
+                    <aside className="min-w-0 space-y-8" aria-label="Commands and evidence">
+                        <Section title="Commands">
+                            <ActionCommands actions={detail.actions} />
+                        </Section>
+                        <EvidencePanel checks={detail.evidence} rows={[{ record: 'Batch', provenance: batch.provenance }]} />
+                    </aside>
+                </div>
+            </SectionLevel>
         </div>
     );
 }

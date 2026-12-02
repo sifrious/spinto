@@ -1,13 +1,22 @@
-import type { ReactNode } from 'react';
+import { createContext, use, type ReactNode } from 'react';
 
-/** A titled part of the inspector. Sections sit flat on the panel, divided by space, never nested cards. */
+const Level = createContext<2 | 3>(3);
+
+/** Sections inside rank their titles at `level`: 3 inside an inspector, under its h2, and 2 directly under a page's h1. */
+export function SectionLevel({ level, children }: { level: 2 | 3; children: ReactNode }) {
+    return <Level value={level}>{children}</Level>;
+}
+
+/** A titled part of an inspector or a detail page. Sections sit flat on the panel, divided by space, never nested cards. */
 export function Section({ title, aside, children, id }: { title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
+    const Title = use(Level) === 2 ? 'h2' : 'h3';
+
     return (
         <section className="space-y-3" aria-labelledby={id}>
             <div className="flex min-h-6 items-center justify-between gap-2">
-                <h3 id={id} className="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
+                <Title id={id} className="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">
                     {title}
-                </h3>
+                </Title>
                 {aside}
             </div>
             {children}

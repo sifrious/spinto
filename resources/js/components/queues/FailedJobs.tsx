@@ -9,7 +9,7 @@ import { EmptyState, Identifier, KnownValue, Meta, Mono, StatusBadge, Time, sent
 import { ErrorInspector } from '../workflows/inspector/ErrorInspector';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
 import { PayloadInspector } from '../workflows/inspector/PayloadInspector';
-import { Section } from '../workflows/inspector/Section';
+import { Section, SectionLevel } from '../workflows/inspector/Section';
 import type { FailedJob, FailedJobs } from './types';
 
 /** The job's name as the queue stored it, or that its payload names none. */
@@ -121,7 +121,10 @@ export function FailedJobDetail({ job, base }: { job: FailedJob; base: string })
                     <Meta label="Batch">
                         <KnownValue value={job.batchId} labels={{ none: 'none' }}>
                             {(id) => (
-                                <Link href={`${base}/batches/${encodeURIComponent(id)}`} className="font-mono text-[0.8125rem] text-zinc-900 underline-offset-4 hover:underline dark:text-white">
+                                <Link
+                                    href={`${base}/batches/${encodeURIComponent(id)}`}
+                                    className="font-mono text-[0.8125rem] text-zinc-900 underline-offset-4 hover:underline dark:text-white"
+                                >
                                     {id.slice(0, 8)}…
                                 </Link>
                             )}
@@ -130,36 +133,43 @@ export function FailedJobDetail({ job, base }: { job: FailedJob; base: string })
                 </dl>
             </header>
 
-            <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
-                <div className="min-w-0 space-y-8">
-                    <ErrorInspector title="Error" error={{ state: 'value', value: job.error }} />
-                    <PayloadInspector title="Payload" payload={job.payload} />
-                    <Section title="Context">
-                        <KnownValue value={job.contextKeys} reason="below">
-                            {(keys) =>
-                                keys.length === 0 ? (
-                                    <p className="text-sm text-zinc-500 dark:text-zinc-400">The job was dispatched with no logged context.</p>
-                                ) : (
-                                    <ul className="flex flex-wrap gap-1.5" aria-label="Context names">
-                                        {keys.map((key) => (
-                                            <li key={key} className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-                                                {key}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )
-                            }
-                        </KnownValue>
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400">Names only. Context values are never shown, and hidden context isn’t named.</p>
-                    </Section>
+            <SectionLevel level={2}>
+                <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
+                    <div className="min-w-0 space-y-8">
+                        <ErrorInspector title="Error" error={{ state: 'value', value: job.error }} />
+                        <PayloadInspector title="Payload" payload={job.payload} />
+                        <Section title="Context">
+                            <KnownValue value={job.contextKeys} reason="below">
+                                {(keys) =>
+                                    keys.length === 0 ? (
+                                        <p className="text-sm text-zinc-500 dark:text-zinc-400">The job was dispatched with no logged context.</p>
+                                    ) : (
+                                        <ul className="flex flex-wrap gap-1.5" aria-label="Context names">
+                                            {keys.map((key) => (
+                                                <li
+                                                    key={key}
+                                                    className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                                >
+                                                    {key}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )
+                                }
+                            </KnownValue>
+                            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                Names only. Context values are never shown, and hidden context isn’t named.
+                            </p>
+                        </Section>
+                    </div>
+                    <aside className="min-w-0 space-y-8" aria-label="Commands and evidence">
+                        <Section title="Commands">
+                            <ActionCommands actions={job.actions} />
+                        </Section>
+                        <EvidencePanel checks={[]} rows={[{ record: 'Failed job', provenance: job.provenance }]} />
+                    </aside>
                 </div>
-                <aside className="min-w-0 space-y-8" aria-label="Commands and evidence">
-                    <Section title="Commands">
-                        <ActionCommands actions={job.actions} />
-                    </Section>
-                    <EvidencePanel checks={[]} rows={[{ record: 'Failed job', provenance: job.provenance }]} />
-                </aside>
-            </div>
+            </SectionLevel>
         </div>
     );
 }

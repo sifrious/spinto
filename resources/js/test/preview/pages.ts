@@ -6,6 +6,18 @@ import Overview, { type OverviewPageProps } from '../../pages/Overview';
 import RunsIndex from '../../pages/Runs/Index';
 import WaitingIndex from '../../pages/Waiting/Index';
 import WorkflowsIndex, { type WorkflowsPageProps } from '../../pages/Workflows/Index';
+import BatchesIndex from '../../pages/Batches/Index';
+import BatchShow, { type BatchPageProps } from '../../pages/Batches/Show';
+import Environment, { type EnvironmentPageProps } from '../../pages/Environment';
+import FailedJobsIndex, { type FailedJobsPageProps } from '../../pages/FailedJobs/Index';
+import FailedJobShow, { type FailedJobPageProps } from '../../pages/FailedJobs/Show';
+import QueuesIndex, { type QueuesPageProps } from '../../pages/Queues/Index';
+import RunsShow, { type RunsShowProps } from '../../pages/Runs/Show';
+import recordedCapabilities from '../../../../tests/fixtures/capabilities.json';
+import type { Capabilities } from '../../contracts/spinto';
+import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from '../../components/queues/testing';
+import { checkedRun } from '../../components/workflows/testing/fixtures';
+import { AttemptTreeDesign, WorkersDesign } from './designs';
 import { awaitingRun, failedRun, noFilters, now, overview, overviewData, retryRun, run, runsTable, sleepingRun, waitingTable, workflow, workflowsTable } from '../fixtures';
 
 type Preview = { component: string; page: ComponentType<never>; url: string; props: object };
@@ -123,4 +135,102 @@ export const previews: Record<string, Preview> = {
         url: '/spinto/workflows',
         props: { table: workflowsTable, pollSeconds: 0, rows: { state: 'ok', value: workflows } } satisfies WorkflowsPageProps,
     },
+    Environment: {
+        component: 'Environment',
+        page: Environment as ComponentType<never>,
+        url: '/spinto/environment',
+        props: { capabilities: { state: 'ok', value: capabilities() } } satisfies EnvironmentPageProps,
+    },
+    'Environment:cloud': {
+        component: 'Environment',
+        page: Environment as ComponentType<never>,
+        url: '/spinto/environment',
+        props: { capabilities: { state: 'ok', value: onCloud() } } satisfies EnvironmentPageProps,
+    },
+    'Queues/Index': {
+        component: 'Queues/Index',
+        page: QueuesIndex as ComponentType<never>,
+        url: '/spinto/queues',
+        props: { table: queuesTable, pollSeconds: 0, rows: depths() } satisfies QueuesPageProps,
+    },
+    'FailedJobs/Index': {
+        component: 'FailedJobs/Index',
+        page: FailedJobsIndex as ComponentType<never>,
+        url: '/spinto/failed-jobs',
+        props: { table: failedJobsTable(), pollSeconds: 0, jobs: { state: 'ok', value: failedJobs() } } satisfies FailedJobsPageProps,
+    },
+    'FailedJobs/Index:cloud': {
+        component: 'FailedJobs/Index',
+        page: FailedJobsIndex as ComponentType<never>,
+        url: '/spinto/failed-jobs?connection=cloud',
+        props: {
+            table: failedJobsTable({ connection: 'cloud' }),
+            pollSeconds: 0,
+            jobs: {
+                state: 'ok',
+                value: {
+                    ...failedJobs(),
+                    filters: { connection: 'cloud', queue: null, cursor: null, perPage: null },
+                    page: { state: 'unsupported', reason: 'Laravel Cloud keeps the failed jobs of the `cloud` connection; the runtime never writes them to `failed_jobs`' },
+                    cloud: { state: 'value', value: { url: 'https://cloud.laravel.com', configured: false, label: 'Queues, then Failed jobs' } },
+                },
+            },
+        } satisfies FailedJobsPageProps,
+    },
+    'FailedJobs/Show': {
+        component: 'FailedJobs/Show',
+        page: FailedJobShow as ComponentType<never>,
+        url: '/spinto/failed-jobs/1',
+        props: { id: '1', job: { state: 'ok', value: firstFailedJob() } } satisfies FailedJobPageProps,
+    },
+    'Batches/Index': {
+        component: 'Batches/Index',
+        page: BatchesIndex as ComponentType<never>,
+        url: '/spinto/batches',
+        props: { table: batchesTable, filters: { cursor: null, perPage: null }, pollSeconds: 0, rows: { state: 'ok', value: batches() } },
+    },
+    'Batches/Show': {
+        component: 'Batches/Show',
+        page: BatchShow as ComponentType<never>,
+        url: `/spinto/batches/${finished().batch.id}`,
+        props: { id: finished().batch.id, pollSeconds: 0, detail: { state: 'ok', value: finished() } } satisfies BatchPageProps,
+    },
+    'Batches/Show:in-progress': {
+        component: 'Batches/Show',
+        page: BatchShow as ComponentType<never>,
+        url: `/spinto/batches/${inProgress().batch.id}`,
+        props: { id: inProgress().batch.id, pollSeconds: 0, detail: { state: 'ok', value: inProgress() } } satisfies BatchPageProps,
+    },
+    'Runs/Show:checks': {
+        component: 'Runs/Show',
+        page: RunsShow as ComponentType<never>,
+        url: `/spinto/runs/${checkedRun().run.id}`,
+        props: { runId: checkedRun().run.id, detail: checkedRun(), selected: null, unknownEntry: null, missing: null, unreadable: null, pollMs: 0 } satisfies RunsShowProps,
+    },
+    'Design/Workers': { component: 'Design/Workers', page: WorkersDesign as ComponentType<never>, url: '/spinto/workers', props: {} },
+    'Design/AttemptTree': { component: 'Design/AttemptTree', page: AttemptTreeDesign as ComponentType<never>, url: '/spinto/traces', props: {} },
 };
+
+function capabilities(): Capabilities {
+    return structuredClone(recordedCapabilities) as Capabilities;
+}
+
+/** The same deployment on Laravel Cloud, as `LARAVEL_CLOUD=1` and a `cloud` connection report it. */
+function onCloud(): Capabilities {
+    const value = capabilities();
+    const link = { url: 'https://cloud.laravel.com', configured: false, label: 'The environment’s queues, logs and workers' };
+
+    value.queues.platform = { kind: 'laravelCloud', signals: ['LARAVEL_CLOUD=1', 'a `cloud` queue connection, from LARAVEL_CLOUD_MANAGED_QUEUES_CONFIG'], cloud: { state: 'value', value: link } };
+    value.queues.cloudFailedJobs = { state: 'value', value: { ...link, label: 'Queues, then Failed jobs' } };
+    value.queues.sizes = [...value.queues.sizes, { connection: 'cloud', driver: 'cloud', accuracy: { state: 'value', value: 'approximate' } }];
+
+    return value;
+}
+
+function firstFailedJob() {
+    const page = failedJobs().page;
+
+    if (page.state !== 'value') throw new Error('The failed jobs fixture has a page.');
+
+    return page.value.items[0]!;
+}

@@ -1,7 +1,7 @@
-import { Badge, Callout, Table } from '@fluxui-dev/react';
+import { Badge, Callout } from '@fluxui-dev/react';
 import { BeakerIcon } from '@fluxui-dev/react/icons';
 import type { EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
-import { StatusBadge, Time } from '../../ui';
+import { StatusBadge, Time, withCode } from '../../ui';
 import { splitChecks } from '../../verification/behaviors';
 import { Section } from './Section';
 
@@ -45,44 +45,41 @@ export function EvidencePanel({ checks: all, rows }: { checks: EvidenceCheck[]; 
                             <StatusBadge status={check.outcome} className="shrink-0" />
                             <div className="min-w-0">
                                 <p className="font-medium text-zinc-900 dark:text-white">{check.label}</p>
-                                <p className="text-xs text-zinc-500 dark:text-zinc-400">{check.detail}</p>
+                                <p className="text-xs text-zinc-500 dark:text-zinc-400">{withCode(check.detail)}</p>
                             </div>
                         </li>
                     ))}
                 </ul>
             )}
-            <Table containerClassName="-mx-1" className="text-xs" data-provenance>
-                <Table.Columns>
-                    <Table.Column>Record</Table.Column>
-                    <Table.Column>Table</Table.Column>
-                    <Table.Column>Key</Table.Column>
-                    <Table.Column>Read at</Table.Column>
-                    <Table.Column>Source</Table.Column>
-                </Table.Columns>
-                <Table.Rows>
-                    {rows.map((row) => (
-                        <Table.Row key={`${row.record}:${row.provenance.key ?? ''}`}>
-                            <Table.Cell className="whitespace-nowrap">{row.record}</Table.Cell>
-                            <Table.Cell className="font-mono whitespace-nowrap">{row.provenance.table ?? '—'}</Table.Cell>
-                            <Table.Cell className="max-w-40 truncate font-mono" title={row.provenance.key ?? undefined}>
+            {/* A list, not a table: it fits the narrow inspector without a box that scrolls sideways. */}
+            <ul className="divide-y divide-zinc-100 text-xs dark:divide-white/5" aria-label="Where each record was read" data-provenance>
+                {rows.map((row) => (
+                    <li key={`${row.record}:${row.provenance.key ?? ''}`} className="py-2 first:pt-0 last:pb-0">
+                        <div className="flex items-baseline justify-between gap-3">
+                            <span className="font-medium text-zinc-900 dark:text-white">{row.record}</span>
+                            {row.provenance.source === 'fixture' ? (
+                                <Badge size="sm" color="red">
+                                    fixture
+                                </Badge>
+                            ) : (
+                                <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{sources[row.provenance.source]}</span>
+                            )}
+                        </div>
+                        <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5">
+                            <dt className="text-zinc-500 dark:text-zinc-400">Table</dt>
+                            <dd className="truncate font-mono text-zinc-700 dark:text-zinc-200">{row.provenance.table ?? '—'}</dd>
+                            <dt className="text-zinc-500 dark:text-zinc-400">Key</dt>
+                            <dd className="truncate font-mono text-zinc-700 dark:text-zinc-200" title={row.provenance.key ?? undefined}>
                                 {row.provenance.key ?? '—'}
-                            </Table.Cell>
-                            <Table.Cell className="whitespace-nowrap">
+                            </dd>
+                            <dt className="text-zinc-500 dark:text-zinc-400">Read at</dt>
+                            <dd className="text-zinc-700 dark:text-zinc-200">
                                 <Time value={row.provenance.readAt} format="clock" />
-                            </Table.Cell>
-                            <Table.Cell>
-                                {row.provenance.source === 'fixture' ? (
-                                    <Badge size="sm" color="red">
-                                        fixture
-                                    </Badge>
-                                ) : (
-                                    sources[row.provenance.source]
-                                )}
-                            </Table.Cell>
-                        </Table.Row>
-                    ))}
-                </Table.Rows>
-            </Table>
+                            </dd>
+                        </dl>
+                    </li>
+                ))}
+            </ul>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 Store <span className="font-mono">{rows[0]?.provenance.store ?? 'unknown'}</span>, connection{' '}
                 <span className="font-mono">{rows[0]?.provenance.connection ?? 'default'}</span>. Spinto only reads these tables.
