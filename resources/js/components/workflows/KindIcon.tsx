@@ -7,7 +7,7 @@ import {
     PauseCircleIcon,
     PlayIcon,
     QuestionMarkCircleIcon,
-} from '@fluxui-dev/react/icons';
+} from '../../kit/icons';
 import type { EntryKind, GraphNodeKind } from '../../contracts/spinto';
 
 const icons = {

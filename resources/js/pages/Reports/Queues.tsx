@@ -1,4 +1,4 @@
-import { Text } from '@fluxui-dev/react';
+import { Text } from '../../kit';
 import { usePage } from '@inertiajs/react';
 import type { FailedJob, Report, SharedProps, Table } from '../../contracts/spinto';
 import { MoreRows, ReportDocument, ReportSection, ReportTable } from '../../components/export/ReportDocument';

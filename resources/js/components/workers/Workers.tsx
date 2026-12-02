@@ -1,5 +1,5 @@
-import { Badge } from '@fluxui-dev/react';
-import { EyeIcon } from '@fluxui-dev/react/icons';
+import { Badge } from '../../kit';
+import { EyeIcon } from '../../kit/icons';
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { Known, Table } from '../../contracts/spinto';
 import { ResourceTable, TableSection } from '../admin';
@@ -71,9 +71,9 @@ export function WorkersTable({ table, workers, cloud }: { table: Table; workers:
     const tableArea = useRef<HTMLDivElement>(null);
 
     // A worker row links nowhere, so a table wider than the page has nothing for a keyboard to focus and scroll by.
-    // Flux's Table takes no props for the div it scrolls in, so this names that div and puts it in the tab order.
+    // The kit's Table takes no props for the div it scrolls in, so this names that div and puts it in the tab order.
     useEffect(() => {
-        const scrollArea = tableArea.current?.querySelector('[data-flux-table]')?.parentElement;
+        const scrollArea = tableArea.current?.querySelector('[data-ui-table]')?.parentElement;
         scrollArea?.setAttribute('tabindex', '0');
         scrollArea?.setAttribute('role', 'region');
         scrollArea?.setAttribute('aria-label', 'Workers table, scrollable');

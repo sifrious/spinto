@@ -1,5 +1,5 @@
-import { Button, Heading, Radio, Skeleton, Table, Text } from '@fluxui-dev/react';
-import { ArrowRightIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Radio, Skeleton, Table, Text } from '../kit';
+import { ArrowRightIcon } from '../kit/icons';
 import { Deferred, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
@@ -187,7 +187,7 @@ function Section({ heading, description, action, children }: { heading: string; 
 }
 
 function Box({ children }: { children: ReactNode }) {
-    return <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900">{children}</div>;
+    return <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900">{children}</div>;
 }
 
 function Figure({ label, children }: { label: string; children: ReactNode }) {

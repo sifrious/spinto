@@ -186,7 +186,7 @@ test('the queues, with failed job payloads', async ({ page }) => {
 
 test('the environment, with the dashboard set to dark', async ({ page, context }) => {
     // The appearance setting, not only the system theme: the report is light all the same.
-    await context.addInitScript(() => localStorage.setItem('flux.appearance', 'dark'));
+    await context.addInitScript(() => localStorage.setItem('spinto.appearance', 'dark'));
     await print(page, '/spinto/reports/environment', 'environment');
 });
 

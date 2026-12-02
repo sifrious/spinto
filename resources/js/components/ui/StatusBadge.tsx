@@ -1,4 +1,4 @@
-import { Badge } from '@fluxui-dev/react';
+import { Badge } from '../../kit';
 import type { Activity, RunStatus } from '../../contracts/spinto';
 import { cn } from './cn';
 import { iconFor, labelFor, toneColor, toneDot, toneFor, toneText, type Tone } from './tone';

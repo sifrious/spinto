@@ -1,5 +1,5 @@
-import { Button, Tooltip } from '@fluxui-dev/react';
-import { ArrowPathIcon } from '@fluxui-dev/react/icons';
+import { Button, Tooltip } from '../../kit';
+import { ArrowPathIcon } from '../../kit/icons';
 import { useNow } from './clock';
 import { cn } from './cn';
 import { formatRelative } from './format';

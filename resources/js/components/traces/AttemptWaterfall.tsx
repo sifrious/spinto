@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../kit';
+import { ExclamationTriangleIcon } from '../../kit/icons';
 import { Link } from '@inertiajs/react';
 import { useMemo } from 'react';
 import { ErrorLine, TableSection } from '../admin';

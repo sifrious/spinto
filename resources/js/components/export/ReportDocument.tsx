@@ -1,5 +1,5 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, CodeBracketIcon, PrinterIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Text } from '../../kit';
+import { ArrowLeftIcon, CodeBracketIcon, PrinterIcon } from '../../kit/icons';
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Paginated, Report, Table } from '../../contracts/spinto';

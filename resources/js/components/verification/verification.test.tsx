@@ -60,7 +60,7 @@ describe('expected behaviors', () => {
         render(<RunsShow {...props(checkedRun())} />);
 
         const header = document.querySelector('header')!;
-        const status = header.querySelector('[data-flux-badge][data-status]')!;
+        const status = header.querySelector('[data-ui-badge][data-status]')!;
 
         expect(status.textContent).toBe('Completed');
 

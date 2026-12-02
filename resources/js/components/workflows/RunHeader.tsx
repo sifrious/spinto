@@ -1,5 +1,5 @@
-import { Badge, Breadcrumbs, Button, Callout, Heading } from '@fluxui-dev/react';
-import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
+import { Badge, Breadcrumbs, Button, Callout, Heading } from '../../kit';
+import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '../../kit/icons';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
 import { BehaviorSummary } from '../verification/BehaviorResults';

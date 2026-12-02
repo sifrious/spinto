@@ -11,17 +11,29 @@ rust-version = "1.99"
 license = "MIT"
 description = "A dashboard for Laravel for Rust durable workflows: runs, steps, waits, retries and recovery, read from the runtime's own records."
 repository = "https://github.com/sifrious/spinto"
+homepage = "https://spinto.dev"
+documentation = "https://docs.rs/spinto"
 readme = "README.md"
 keywords = ["laravel", "workflow", "dashboard", "durable", "inertia"]
 categories = ["web-programming", "development-tools"]
-# Not published to crates.io until the release review clears the bundled frontend assets.
-publish = false
-include = ["src/**", "database/**", "build.rs", "resources/views/**", "dist/**", "Cargo.toml", "README.md", "LICENSE.md"]
+# The package ships the built frontend in dist/, which git leaves out: run `npm ci && npm run build` before
+# `cargo package` or `cargo publish`. build.rs stops the build with that instruction when dist/ is empty. Because git
+# ignores the built files, Cargo counts them as uncommitted: package with `--allow-dirty` from a clean checkout, and
+# with a database driver, as `cargo publish --features sqlite --allow-dirty`.
+publish = true
+include = ["/src/**", "/database/**", "/build.rs", "/resources/views/**", "/dist/app.js", "/dist/app.css", "/Cargo.toml", "/README.md", "/LICENSE.md"]
 
 [features]
 default = ["mcp"]
 # Read-only MCP tools for agents: the `spinto:mcp` stdio command and the token-guarded HTTP endpoint.
 mcp = ["dep:rmcp", "dep:sha2", "dep:subtle"]
+# The host application picks its database driver on laravel-rust; these turn one on from here, for a build of Spinto
+# on its own, such as docs.rs's or the check `cargo publish` runs.
+sqlite = ["laravel-rust/database-sqlite"]
+postgres = ["laravel-rust/database-postgres"]
+
+[package.metadata.docs.rs]
+features = ["sqlite", "postgres"]
 
 [dependencies]
 laravel-rust = { version = "0.1.4", default-features = false, features = ["database", "inertia"] }

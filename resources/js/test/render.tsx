@@ -1,4 +1,4 @@
-import { FluxProvider } from '@fluxui-dev/react/inertia';
+import { UiProvider } from '../kit';
 import type { Page } from '@inertiajs/core';
 import { App } from '@inertiajs/react';
 import { render } from '@testing-library/react';
@@ -20,8 +20,8 @@ export function renderPage<Props extends object>(component: string, Page: Compon
     window.history.replaceState(null, '', url);
 
     return render(
-        <FluxProvider>
+        <UiProvider>
             <App initialPage={page} initialComponent={Page as ComponentType} resolveComponent={() => Page as ComponentType} defaultLayout={() => AppShell} />
-        </FluxProvider>,
+        </UiProvider>,
     );
 }

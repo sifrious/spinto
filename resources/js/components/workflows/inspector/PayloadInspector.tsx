@@ -1,5 +1,5 @@
-import { Button, Callout, Tooltip } from '@fluxui-dev/react';
-import { ChevronRightIcon, LockClosedIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Tooltip } from '../../../kit';
+import { ChevronRightIcon, LockClosedIcon } from '../../../kit/icons';
 import { createContext, use, useMemo, useState } from 'react';
 import type { Payload, RedactedJson } from '../../../contracts/spinto';
 import { CopyButton, KnownValue, formatBytes, type KnownLabels } from '../../ui';

@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { ClockIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../kit';
+import { ClockIcon, ExclamationTriangleIcon } from '../../kit/icons';
 import type { RunSummary } from '../../contracts/spinto';
 import { Command, KnownValue, Mono, Time } from '../ui';
 

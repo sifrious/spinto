@@ -1,4 +1,4 @@
-import { Heading, Text } from '@fluxui-dev/react';
+import { Heading, Text } from '../../kit';
 import { Link } from '@inertiajs/react';
 import type { BehaviorRun, WorkflowBehaviors } from '../../contracts/spinto';
 import { TableSection } from '../admin';

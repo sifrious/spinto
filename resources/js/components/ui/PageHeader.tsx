@@ -1,5 +1,5 @@
 import { Head } from '@inertiajs/react';
-import { Heading, Text } from '@fluxui-dev/react';
+import { Heading, Text } from '../../kit';
 import type { ReactNode } from 'react';
 
 export type PageHeaderProps = {

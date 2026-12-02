@@ -1,5 +1,5 @@
-import { Button, Heading, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading, Text } from '../../kit';
+import { ArrowLeftIcon } from '../../kit/icons';
 import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import { ReadErrorCallout, type Outcome } from '../../components/admin';

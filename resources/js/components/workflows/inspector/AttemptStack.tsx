@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { EyeIcon, InformationCircleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../../kit';
+import { EyeIcon, InformationCircleIcon } from '../../../kit/icons';
 import type { Attempt, Entry, Source } from '../../../contracts/spinto';
 import { KnownValue, StatusWord, Time, scheduledPhrase } from '../../ui';
 import { formatTries } from '../status';

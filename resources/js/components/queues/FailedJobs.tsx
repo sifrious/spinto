@@ -1,5 +1,5 @@
-import { Breadcrumbs, Heading } from '@fluxui-dev/react';
-import { CloudIcon } from '@fluxui-dev/react/icons';
+import { Breadcrumbs, Heading } from '../../kit';
+import { CloudIcon } from '../../kit/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Table } from '../../contracts/spinto';

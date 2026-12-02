@@ -1,5 +1,5 @@
-import { Button, Dropdown, toast } from '@fluxui-dev/react';
-import { CodeBracketIcon, PhotoIcon } from '@fluxui-dev/react/icons';
+import { Button, Dropdown, toast } from '../../../kit';
+import { CodeBracketIcon, PhotoIcon } from '../../../kit/icons';
 import { imageName, savePng, saveSvg } from './download';
 import { type Image, imageFile } from './images';
 import { LIGHT_CSS } from './standalone';

@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { ArrowTopRightOnSquareIcon, InformationCircleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../kit';
+import { ArrowTopRightOnSquareIcon, InformationCircleIcon } from '../../kit/icons';
 import type { Known } from '../../contracts/spinto';
 import { Identifier, KnownValue, Mono, externalHref } from '../ui';
 import type { TraceLink } from './types';

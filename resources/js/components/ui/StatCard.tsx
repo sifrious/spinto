@@ -1,4 +1,4 @@
-import { Skeleton, Tooltip } from '@fluxui-dev/react';
+import { Skeleton, Tooltip } from '../../kit';
 import { Link } from '@inertiajs/react';
 import { useId, type ReactNode } from 'react';
 import type { Tone } from '../../contracts/spinto';

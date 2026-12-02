@@ -1,5 +1,5 @@
-import { Button, Callout, Heading, Text } from '@fluxui-dev/react';
-import { ArrowTopRightOnSquareIcon, CloudIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Text } from '../../kit';
+import { ArrowTopRightOnSquareIcon, CloudIcon } from '../../kit/icons';
 import type { Known } from '../../contracts/spinto';
 import { externalHref, Mono } from '../ui';
 import type { CloudLink, Platform } from './types';

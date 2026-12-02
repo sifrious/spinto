@@ -1,6 +1,6 @@
-import { Heading, Icon as FluxIcon, Text } from '@fluxui-dev/react';
-import { InboxIcon } from '@fluxui-dev/react/icons';
-import type { IconComponent } from '@fluxui-dev/react';
+import { Heading, Icon, Text } from '../../kit';
+import { InboxIcon } from '../../kit/icons';
+import type { IconComponent } from '../../kit';
 import type { ReactNode } from 'react';
 import { cn } from './cn';
 
@@ -18,7 +18,7 @@ export function EmptyState({ heading, body, icon = InboxIcon, action, className 
     return (
         <div className={cn('flex flex-col items-center px-6 py-14 text-center', className)} data-empty-state="">
             <span className="flex size-10 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400" aria-hidden="true">
-                <FluxIcon icon={icon} variant="outline" className="size-5" />
+                <Icon icon={icon} variant="outline" className="size-5" />
             </span>
             <Heading level={2} size="lg" className="mt-4">
                 {heading}

@@ -1,4 +1,4 @@
-import { LockClosedIcon } from '@fluxui-dev/react/icons';
+import { LockClosedIcon } from '../../kit/icons';
 import type { Action } from '../../contracts/spinto';
 import { Command, cn } from '../ui';
 

@@ -1,5 +1,5 @@
-import { Button } from '@fluxui-dev/react';
-import { ChevronDoubleLeftIcon, ChevronLeftIcon, ChevronRightIcon } from '@fluxui-dev/react/icons';
+import { Button } from '../../kit';
+import { ChevronDoubleLeftIcon, ChevronLeftIcon, ChevronRightIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import type { Paginated } from '../../contracts/spinto';
 import { cn } from '../ui';

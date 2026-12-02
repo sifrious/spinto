@@ -1,4 +1,4 @@
-import { Separator } from '@fluxui-dev/react';
+import { Separator } from '../../../kit';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
 import { entryState, upcomingWake } from '../status';

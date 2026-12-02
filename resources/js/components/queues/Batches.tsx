@@ -1,4 +1,4 @@
-import { Breadcrumbs, Heading, Table } from '@fluxui-dev/react';
+import { Breadcrumbs, Heading, Table } from '../../kit';
 import type { ReactNode } from 'react';
 import { ActionCommands, TableSection } from '../admin';
 import { Identifier, KnownValue, Meta, StatCard, StatusBadge, StatusCounts, Time } from '../ui';

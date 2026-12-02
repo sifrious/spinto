@@ -8,7 +8,7 @@
  */
 import '../../../css/app.css';
 
-import { FluxProvider } from '@fluxui-dev/react/inertia';
+import { UiProvider } from '../../kit';
 import type { Page } from '@inertiajs/core';
 import { App } from '@inertiajs/react';
 import type { ComponentType } from 'react';
@@ -34,8 +34,8 @@ if (!preview) {
     } as unknown as Page;
 
     root.render(
-        <FluxProvider>
+        <UiProvider>
             <App initialPage={page} initialComponent={preview.page as ComponentType} resolveComponent={() => preview.page as ComponentType} defaultLayout={() => AppShell} />
-        </FluxProvider>,
+        </UiProvider>,
     );
 }

@@ -1,5 +1,5 @@
-import { Button, toast, Tooltip } from '@fluxui-dev/react';
-import { CheckIcon, ClipboardDocumentIcon } from '@fluxui-dev/react/icons';
+import { Button, toast, Tooltip } from '../../kit';
+import { CheckIcon, ClipboardDocumentIcon } from '../../kit/icons';
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { cn } from './cn';

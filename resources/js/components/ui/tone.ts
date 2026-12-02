@@ -10,8 +10,8 @@ import {
     PlayCircleIcon,
     QuestionMarkCircleIcon,
     XCircleIcon,
-} from '@fluxui-dev/react/icons';
-import type { BadgeColor, IconComponent } from '@fluxui-dev/react';
+} from '../../kit/icons';
+import type { BadgeColor, IconComponent } from '../../kit';
 import type { Tone } from '../../contracts/spinto';
 
 export type { Tone };
@@ -158,7 +158,7 @@ export function iconFor(status: string): IconComponent {
     return (Object.hasOwn(icons, status) ? icons[status] : undefined) ?? QuestionMarkCircleIcon;
 }
 
-/** The Flux colour of each tone, for Badge and Callout. */
+/** The colour of each tone, for Badge and Callout. */
 export const toneColor: Record<Tone, BadgeColor> = {
     neutral: 'zinc',
     info: 'sky',

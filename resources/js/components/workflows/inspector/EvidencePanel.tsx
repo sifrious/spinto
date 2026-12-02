@@ -1,5 +1,5 @@
-import { Badge, Callout } from '@fluxui-dev/react';
-import { BeakerIcon } from '@fluxui-dev/react/icons';
+import { Badge, Callout } from '../../../kit';
+import { BeakerIcon } from '../../../kit/icons';
 import type { EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
 import { StatusBadge, Time, withCode } from '../../ui';
 import { splitChecks } from '../../verification/behaviors';

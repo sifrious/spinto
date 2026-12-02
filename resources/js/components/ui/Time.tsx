@@ -1,4 +1,4 @@
-import { Tooltip } from '@fluxui-dev/react';
+import { Tooltip } from '../../kit';
 import type { Timestamp } from '../../contracts/spinto';
 import { cn } from './cn';
 import { formatClock, formatDateTime, formatLocal, formatRelative, formatUtc, isOverdue, scheduledPhrase } from './format';

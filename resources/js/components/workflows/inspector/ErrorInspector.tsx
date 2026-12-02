@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../../kit';
+import { ExclamationTriangleIcon } from '../../../kit/icons';
 import type { ErrorRecord, Known } from '../../../contracts/spinto';
 import { CopyButton, KnownValue } from '../../ui';
 import { Section } from './Section';

@@ -1,4 +1,4 @@
-import { Table } from '@fluxui-dev/react';
+import { Table } from '../../kit';
 import { Link, router } from '@inertiajs/react';
 import { useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import type { Column, Table as TableSchema } from '../../contracts/spinto';
@@ -36,7 +36,7 @@ const folds: Record<string, { into: string; word: string }> = {
     tries: { into: 'currentEntry', word: 'try' },
 };
 
-const interactive = 'a, button, input, select, textarea, summary, label, [role="button"], [data-flux-tooltip-content]';
+const interactive = 'a, button, input, select, textarea, summary, label, [role="button"], [data-ui-tooltip-content]';
 
 /** The URL of a row's record: the table's `recordUrl` with the row's `recordKey` in place of `{key}`. */
 export function recordHref(table: TableSchema, row: object): string | undefined {
@@ -46,7 +46,7 @@ export function recordHref(table: TableSchema, row: object): string | undefined 
 }
 
 /**
- * Any admin `Table` and its rows, drawn with Flux's Table: dense rows, a sticky header, columns that hide below their
+ * Any admin `Table` and its rows, drawn with the kit's Table: dense rows, a sticky header, columns that hide below their
  * `hiddenBelow` breakpoint, and, below 640px, one stacked card per row. Each row links to its record: its record-key
  * cell (or its first cell) is a real link for keyboards and screen readers, and a click anywhere else on the row
  * follows it too. A row whose status, entry or error changed since the last reload flashes once.

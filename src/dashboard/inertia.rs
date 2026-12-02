@@ -27,7 +27,7 @@ impl inertia::Middleware for SpintoInertia {
         <meta name="robots" content="noindex, nofollow">
         <script{nonce}>
             (() => {{
-                const stored = localStorage.getItem('flux.appearance');
+                const stored = localStorage.getItem('spinto.appearance');
                 const dark = stored === 'dark' || ((!stored || stored === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
                 document.documentElement.classList.toggle('dark', dark);
             }})();
@@ -47,10 +47,9 @@ impl inertia::Middleware for SpintoInertia {
         )))
     }
 
-    /// Every page also gets `cspNonce`, the page's Content Security Policy nonce, which Flux's
-    /// Inertia provider reads by that name. The style elements Inertia adds, such as the progress
-    /// bar's, take the nonce from the root view's scripts instead: `createInertiaApp({ nonce })`
-    /// needs it before Inertia reads the page.
+    /// Every page also gets `cspNonce`, the page's Content Security Policy nonce. The style
+    /// elements Inertia and Base UI add, such as the progress bar's, take the nonce from the root
+    /// view's scripts instead: `createInertiaApp({ nonce })` needs it before Inertia reads the page.
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let settings = laravel::config().section::<SpintoConfig>().clone();
         let _ = request;

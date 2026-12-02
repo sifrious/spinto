@@ -1,5 +1,5 @@
-import { Header, Main, Navlist, Radio, Sidebar, Tooltip, useAppearance, type Appearance } from '@fluxui-dev/react';
-import { Bars2Icon, ComputerDesktopIcon, LockClosedIcon, MoonIcon, SunIcon } from '@fluxui-dev/react/icons';
+import { Header, Main, Navlist, Radio, Sidebar, Tooltip, useAppearance, type Appearance } from '../kit';
+import { Bars2Icon, ComputerDesktopIcon, LockClosedIcon, MoonIcon, SunIcon } from '../kit/icons';
 import { Link, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { NavigationItem, Panel, SharedProps } from '../contracts/spinto';
@@ -7,7 +7,7 @@ import { toneColor } from '../components/ui';
 import { navigationIcon } from './navigationIcons';
 
 /**
- * Every Spinto page's frame: Flux's Sidebar on desktop, which becomes an off-canvas menu behind a header below 1024px.
+ * Every Spinto page's frame: a sidebar on desktop, which becomes an off-canvas menu behind a header below 1024px.
  * It is Inertia's default layout (see app.tsx), so it stays mounted from page to page: the sidebar keeps its scroll
  * position and the appearance switch its focus.
  */
@@ -16,7 +16,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const panel = props.spinto;
 
     return (
-        <div className="min-h-dvh bg-white text-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+        <div className="min-h-dvh bg-white text-zinc-800 lg:grid lg:grid-cols-[auto_minmax(0,1fr)] dark:bg-zinc-900 dark:text-zinc-200">
             <a
                 href="#content"
                 className="sr-only rounded-md bg-white px-3 py-2 text-sm font-medium text-zinc-900 shadow-sm ring-1 ring-zinc-200 focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 dark:bg-zinc-800 dark:text-white dark:ring-zinc-700"
@@ -29,7 +29,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                 collapsible="mobile"
                 role="complementary"
                 aria-label="Sidebar"
-                className="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950"
+                className="border-e border-zinc-200 bg-zinc-50 lg:self-start dark:border-zinc-800 dark:bg-zinc-950"
             >
                 <Sidebar.Header>
                     <Brand panel={panel} />
@@ -41,7 +41,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
                         section.group ? (
                             <Sidebar.Group
                                 key={section.group}
-                                // Flux's heading is lighter than AA allows on the sidebar's background.
+                                // A heading lighter than this would fall short of AA on the sidebar's background.
                                 heading={<span className="text-zinc-500 dark:text-zinc-400">{section.group}</span>}
                                 role="group"
                                 aria-label={section.group}
@@ -173,7 +173,7 @@ const appearances: Array<{ value: Appearance; label: string; icon: typeof SunIco
     { value: 'system', label: 'System', icon: ComputerDesktopIcon },
 ];
 
-/** Light, dark, or the operating system's choice, remembered in this browser by Flux. */
+/** Light, dark, or the operating system's choice, remembered in this browser. */
 function AppearanceSwitch() {
     const { appearance, setAppearance } = useAppearance();
 

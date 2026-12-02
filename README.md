@@ -42,7 +42,7 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 
 - `src/`: the `spinto` crate, with its service provider, contracts (`spinto.v1`), the workflow and queue readers, the observer, expected behaviors, the dashboard's routes and the MCP server.
 - `database/migrations/`: the observer's two tables.
-- `resources/js/`: the React, Inertia and Flux frontend, built into `dist/` and embedded in the crate.
+- `resources/js/`: the React, Inertia and Tailwind frontend, with its own components in `resources/js/kit/` on Base UI, built into `dist/` and embedded in the crate.
 - `examples/onboarding/`: a Laravel for Rust application with a real customer-onboarding workflow and a batch import to run Spinto against.
 - `scripts/demo/launch.sh`: fills a database with every state Spinto shows and serves the dashboard.
 - `scripts/verify/`: local verification scripts, such as killing a real worker mid-step.

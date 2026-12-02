@@ -1,4 +1,4 @@
-import { Tooltip } from '@fluxui-dev/react';
+import { Tooltip } from '../../kit';
 import { ReadErrorCallout, ResourceTable, useLiveReload, type Outcome } from '../../components/admin';
 import { ConnectionStatus, EmptyState, Mono, PageHeader, StatusCounts } from '../../components/ui';
 import type { Table, WorkflowDefinition } from '../../contracts/spinto';
@@ -24,7 +24,7 @@ export default function WorkflowsIndex({ table, pollSeconds, rows }: WorkflowsPa
             {rows.state === 'error' ? (
                 <ReadErrorCallout error={rows.error} />
             ) : (
-                <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--flux-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label="Workflows">
+                <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label="Workflows">
                     {rows.value.length > 0 ? (
                         <ResourceTable
                             table={table}

@@ -1,5 +1,5 @@
-import { Badge, Button } from '@fluxui-dev/react';
-import { ArrowPathIcon, LockClosedIcon, StopCircleIcon } from '@fluxui-dev/react/icons';
+import { Badge, Button } from '../../kit';
+import { ArrowPathIcon, LockClosedIcon, StopCircleIcon } from '../../kit/icons';
 import type { ComponentType } from 'react';
 import type { RunStatus } from '../../contracts/spinto';
 import { hasEnded } from './status';

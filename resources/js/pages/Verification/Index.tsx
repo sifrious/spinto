@@ -1,4 +1,4 @@
-import { CheckBadgeIcon } from '@fluxui-dev/react/icons';
+import { CheckBadgeIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import { ReadErrorCallout, type Outcome } from '../../components/admin';
 import { EmptyState, Mono, PageHeader } from '../../components/ui';

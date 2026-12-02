@@ -1,5 +1,5 @@
-import { Badge, Button, Text } from '@fluxui-dev/react';
-import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@fluxui-dev/react/icons';
+import { Badge, Button, Text } from '../../kit';
+import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '../../kit/icons';
 import { useEffect, useMemo, useState } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
 import { formatOffset } from '../ui';

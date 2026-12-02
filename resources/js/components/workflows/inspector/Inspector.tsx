@@ -1,5 +1,5 @@
-import { Button, Heading } from '@fluxui-dev/react';
-import { XMarkIcon } from '@fluxui-dev/react/icons';
+import { Button, Heading } from '../../../kit';
+import { XMarkIcon } from '../../../kit/icons';
 import { memo } from 'react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KindIcon } from '../KindIcon';

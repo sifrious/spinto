@@ -1,5 +1,5 @@
-import { Tooltip } from '@fluxui-dev/react';
-import { ArchiveBoxXMarkIcon, EyeSlashIcon, NoSymbolIcon, QuestionMarkCircleIcon } from '@fluxui-dev/react/icons';
+import { Tooltip } from '../../kit';
+import { ArchiveBoxXMarkIcon, EyeSlashIcon, NoSymbolIcon, QuestionMarkCircleIcon } from '../../kit/icons';
 import type { ReactNode } from 'react';
 import type { Known } from '../../contracts/spinto';
 import { cn } from './cn';

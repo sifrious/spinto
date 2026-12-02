@@ -1,5 +1,5 @@
-import { Button, Input, Select } from '@fluxui-dev/react';
-import { MagnifyingGlassIcon, XMarkIcon } from '@fluxui-dev/react/icons';
+import { Button, Input, Select } from '../../kit';
+import { MagnifyingGlassIcon, XMarkIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import type { Filter } from '../../contracts/spinto';
@@ -14,7 +14,7 @@ export type ResourceFiltersProps = {
 };
 
 /**
- * A table's filters as Flux controls. Each one writes its value to the URL's query string through an Inertia visit, so
+ * A table's filters as form controls. Each one writes its value to the URL's query string through an Inertia visit, so
  * the server filters, and a filtered URL can be bookmarked or shared.
  */
 export function ResourceFilters({ filters, label, searchPlaceholder }: ResourceFiltersProps) {

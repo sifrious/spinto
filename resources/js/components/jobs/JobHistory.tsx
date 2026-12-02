@@ -1,4 +1,4 @@
-import { Breadcrumbs, Heading } from '@fluxui-dev/react';
+import { Breadcrumbs, Heading } from '../../kit';
 import { Link } from '@inertiajs/react';
 import { ErrorLine } from '../admin';
 import { TraceLinkView } from '../traces/TraceLink';

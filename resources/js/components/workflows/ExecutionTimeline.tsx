@@ -1,4 +1,4 @@
-import { Badge } from '@fluxui-dev/react';
+import { Badge } from '../../kit';
 import { type KeyboardEvent, type ReactNode, memo, useId, useMemo, useRef, useState } from 'react';
 import type { RunDetail, TimelineEvent, TimelineKind } from '../../contracts/spinto';
 import { Duration, StatusWord, Time, between, formatDuration, formatOffset, isOverdue, scheduledPhrase, toneDot, toneFor } from '../ui';

@@ -83,7 +83,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | ID | E/A | Requirement |
 |----|-----|-------------|
 | R70 | A | Spinto installs as one Laravel for Rust package with one service provider. |
-| R71 | A | Pages use Inertia, React, TypeScript, Flux React and Tailwind. |
+| R71 | A | Pages use Inertia, React, TypeScript, Tailwind, and Spinto's own MIT components on Base UI. |
 | R72 | A | Administration pages follow Filament's panel, resource, table, filter and action conventions, ready to move onto official Filament for Rust when it ships. |
 | R73 | A | Pages read correctly at 390, 768 and 1280 pixels, in light and dark, by keyboard. |
 

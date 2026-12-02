@@ -1,5 +1,5 @@
-import { Button, Callout, Heading, Modal, Text } from '@fluxui-dev/react';
-import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, PlayCircleIcon, RectangleGroupIcon } from '@fluxui-dev/react/icons';
+import { Button, Callout, Heading, Modal, Text } from '../../kit';
+import { ArrowLeftIcon, ListBulletIcon, MagnifyingGlassIcon, PlayCircleIcon, RectangleGroupIcon } from '../../kit/icons';
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import type { AttemptTree, RunDetail, SharedProps } from '../../contracts/spinto';

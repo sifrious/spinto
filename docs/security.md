@@ -109,7 +109,7 @@ frame-ancestors 'none'
 
 There is no `unsafe-inline` and no `unsafe-eval`. Spinto's script and stylesheet are its own prebuilt files, served from the host's origin. The one inline script, which picks light or dark mode before the page paints, carries a nonce that is new for every request.
 
-Spinto's frontend reads that nonce from the root view's script and passes it to `createInertiaApp({ nonce })`, so the style elements Inertia adds, such as the progress bar's, carry it too. Pages also get it as the `cspNonce` prop, the name Flux's Inertia provider reads.
+Spinto's frontend reads that nonce from the root view's script and passes it to `createInertiaApp({ nonce })`, so the style elements Inertia adds, such as the progress bar's, carry it too. Base UI's inline styles take it through `CSPProvider`, and pages also get it as the `cspNonce` prop.
 
 If the host already set a nonce for the request with `laravel::view::use_csp_nonce`, Spinto reuses it, as long as it is plain base64, so a host-wide policy and Spinto's agree.
 

@@ -8,7 +8,7 @@
         <!-- The same appearance script as the dashboard's root view in src/dashboard/inertia.rs. -->
         <script>
             (() => {
-                const stored = localStorage.getItem('flux.appearance');
+                const stored = localStorage.getItem('spinto.appearance');
                 const dark = stored === 'dark' || ((!stored || stored === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
                 document.documentElement.classList.toggle('dark', dark);
             })();

@@ -1,4 +1,4 @@
-import { Heading, Text } from '@fluxui-dev/react';
+import { Heading, Text } from '../../kit';
 import { StatusBadge, sentence, withCode } from '../ui';
 import type { CapabilityGroup, CapabilityRow } from './capabilities';
 

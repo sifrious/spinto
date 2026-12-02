@@ -1,4 +1,4 @@
-import { Badge } from '@fluxui-dev/react';
+import { Badge } from '../../kit';
 import type { ReactNode } from 'react';
 import type { Known, Table } from '../../contracts/spinto';
 import { EmptyState, KnownValue, Duration, Mono, StatusWord } from '../ui';

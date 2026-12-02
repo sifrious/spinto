@@ -43,7 +43,7 @@ function pollOptions(): ReloadOptions {
     return options();
 }
 
-// jsdom has no ResizeObserver; Flux's Table watches its own width with one.
+// jsdom has no ResizeObserver; Base UI's popups watch their size with one.
 globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

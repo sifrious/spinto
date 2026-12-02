@@ -1,5 +1,5 @@
-import { Callout } from '@fluxui-dev/react';
-import { CheckCircleIcon, InformationCircleIcon } from '@fluxui-dev/react/icons';
+import { Callout } from '../../kit';
+import { CheckCircleIcon, InformationCircleIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Known, Paginated, Table } from '../../contracts/spinto';

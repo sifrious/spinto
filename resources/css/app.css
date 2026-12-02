@@ -1,17 +1,12 @@
 /*
- * Spinto's stylesheet: Tailwind 4, Flux's stylesheet, and Spinto's design tokens.
+ * Spinto's stylesheet: Tailwind 4 and Spinto's design tokens.
  *
- * `source(none)` turns off Tailwind's scan of the whole repository (the Rust crate and the example app included),
- * and `@source not` turns off the scan of every Flux component that flux.css asks for. Tailwind reads Spinto's own
- * frontend instead, plus the classes of the Flux modules Spinto imports, which vite.config.ts writes to
- * node_modules/.cache/spinto/flux-classes.txt on every build. See `fluxClasses()` there.
+ * `source(none)` turns off Tailwind's scan of the whole repository (the Rust crate and the example app included).
+ * Tailwind reads Spinto's own frontend instead, its components in resources/js/kit included, and leaves out tests.
  */
 @import 'tailwindcss' source(none);
-@import '@fluxui-dev/react/flux.css';
 @import './print.css';
 
-@source not '../../node_modules/@fluxui-dev/react/src';
-@source '../../node_modules/.cache/spinto/flux-classes.txt';
 @source '../js';
 @source not '../js/test';
 @source not '../js/**/*.test.{ts,tsx}';
@@ -22,13 +17,13 @@
     --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
     --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace;
 
-    /* The one accent: the current page, links, focus, the brand mark. Flux reads these three. */
+    /* The one accent: the current page, links, focus, the brand mark. Spinto's components read these three. */
     --color-accent: var(--color-indigo-600);
     --color-accent-content: var(--color-indigo-600);
     --color-accent-foreground: var(--color-white);
 
     /*
-     * Status tones, for text and marks outside a Flux Badge. Every text tone reaches WCAG AA (4.5:1) on white and
+     * Status tones, for text and marks outside a Badge. Every text tone reaches WCAG AA (4.5:1) on white and
      * zinc-50 in light mode, and on zinc-800 and zinc-900 in dark mode. Colour is never the only signal: a tone always
      * sits next to the word it colours.
      */
@@ -87,12 +82,12 @@
 
 /* Windows High Contrast and other forced palettes: keep the edges colour used to draw. */
 @media (forced-colors: active) {
-    [data-flux-badge],
+    [data-ui-badge],
     [data-spinto-tone] {
         border: 1px solid CanvasText;
     }
 
-    [data-flux-sidebar-item][data-current] {
+    [data-ui-sidebar-item][data-current] {
         outline: 2px solid Highlight;
     }
 }

@@ -1,4 +1,4 @@
-import { Text } from '@fluxui-dev/react';
+import { Text } from '../../kit';
 import { usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Entry, Known, Report, RunDetail, SharedProps, Table } from '../../contracts/spinto';

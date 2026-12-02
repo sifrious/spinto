@@ -1,4 +1,4 @@
-import { Tooltip } from '@fluxui-dev/react';
+import { Tooltip } from '../../kit';
 import type { ReactNode } from 'react';
 import type { Activity, Column, EntryRef, ErrorRecord, Known } from '../../contracts/spinto';
 import { Duration, Identifier, isKnown, KnownValue, knownValue, Mono, StatusBadge, Time } from '../ui';

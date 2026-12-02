@@ -1,5 +1,5 @@
-import { Button, Checkbox, Heading, Input, Modal, Radio, Select, Text } from '@fluxui-dev/react';
-import { ArrowDownTrayIcon } from '@fluxui-dev/react/icons';
+import { Button, Checkbox, Heading, Input, Modal, Radio, Select, Text } from '../../kit';
+import { ArrowDownTrayIcon } from '../../kit/icons';
 import { usePage } from '@inertiajs/react';
 import { useId, useState } from 'react';
 import type { Filter, ReportKind, SharedProps } from '../../contracts/spinto';

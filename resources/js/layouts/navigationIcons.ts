@@ -17,8 +17,8 @@ import {
     RectangleStackIcon,
     ServerStackIcon,
     Squares2X2Icon,
-} from '@fluxui-dev/react/icons';
-import type { IconComponent } from '@fluxui-dev/react';
+} from '../kit/icons';
+import type { IconComponent } from '../kit';
 
 /**
  * The Heroicons a `NavigationItem` may name. Only these are bundled: importing every icon by name would ship all
