@@ -1,0 +1,42 @@
+{
+  "items": [
+    {
+      "id": "01a23523-c0ce-7cc7-84e0-0bcc8357b92e",
+      "name": {
+        "state": "value",
+        "value": "Import contacts"
+      },
+      "state": "finished",
+      "totalJobs": 4,
+      "pendingJobs": 1,
+      "failedJobs": 1,
+      "processedJobs": 3,
+      "allowFailures": {
+        "state": "value",
+        "value": true
+      },
+      "createdAt": "2026-12-02T05:04:25.31022Z",
+      "cancelledAt": {
+        "state": "none"
+      },
+      "finishedAt": {
+        "state": "value",
+        "value": "2026-12-02T05:04:41.496061Z"
+      },
+      "provenance": {
+        "source": "queueStore",
+        "store": "queue.batches",
+        "connection": null,
+        "table": "job_batches",
+        "key": "id=01a23523-c0ce-7cc7-84e0-0bcc8357b92e",
+        "readAt": "2026-12-02T05:04:41.584023Z"
+      }
+    }
+  ],
+  "perPage": 25,
+  "nextCursor": null,
+  "total": {
+    "state": "value",
+    "value": 1
+  }
+}

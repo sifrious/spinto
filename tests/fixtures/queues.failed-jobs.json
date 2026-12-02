@@ -1,0 +1,115 @@
+{
+  "filters": {
+    "connection": null,
+    "queue": null,
+    "cursor": null,
+    "perPage": null
+  },
+  "page": {
+    "state": "value",
+    "value": {
+      "items": [
+        {
+          "id": 1,
+          "jobId": "01a23523-c0ce-7e24-a2bb-d1c07e3f8e44",
+          "name": {
+            "state": "value",
+            "value": "demo.import-contacts"
+          },
+          "connection": "database",
+          "queue": "default",
+          "failedAt": "2026-12-02T05:04:33.452231Z",
+          "error": {
+            "message": "row 2 of part 2 of contacts-1796187865 isn't an email address: `contact 2 of part 2`",
+            "firstLine": "row 2 of part 2 of contacts-1796187865 isn't an email address: `contact 2 of part 2`"
+          },
+          "payload": {
+            "state": "value",
+            "value": {
+              "json": {
+                "version": 1,
+                "id": "01a23523-c0ce-7e24-a2bb-d1c07e3f8e44",
+                "job": "demo.import-contacts",
+                "data": {
+                  "import": "contacts-1796187865",
+                  "part": 2,
+                  "rows": [
+                    "contact-2-1@example.com",
+                    "contact 2 of part 2",
+                    "contact-2-3@example.com"
+                  ],
+                  "seconds": 4
+                },
+                "batch": "01a23523-c0ce-7cc7-84e0-0bcc8357b92e",
+                "dispatched_at": 1796187865
+              },
+              "redactedPaths": [],
+              "truncated": false,
+              "bytes": 304
+            }
+          },
+          "contextKeys": {
+            "state": "value",
+            "value": [
+              "import"
+            ]
+          },
+          "batchId": {
+            "state": "value",
+            "value": "01a23523-c0ce-7cc7-84e0-0bcc8357b92e"
+          },
+          "actions": [
+            {
+              "key": "retry",
+              "label": "Retry the job",
+              "enabled": false,
+              "disabledReason": "Spinto is read-only. Run the command instead.",
+              "cliEquivalent": "queue:retry 01a23523-c0ce-7e24-a2bb-d1c07e3f8e44"
+            },
+            {
+              "key": "forget",
+              "label": "Delete the failed job",
+              "enabled": false,
+              "disabledReason": "Spinto is read-only. Run the command instead.",
+              "cliEquivalent": "queue:forget 01a23523-c0ce-7e24-a2bb-d1c07e3f8e44"
+            }
+          ],
+          "provenance": {
+            "source": "queueStore",
+            "store": "queue.failed",
+            "connection": null,
+            "table": "failed_jobs",
+            "key": "id=1",
+            "readAt": "2026-12-02T05:04:41.534093Z"
+          }
+        }
+      ],
+      "perPage": 25,
+      "nextCursor": null,
+      "total": {
+        "state": "value",
+        "value": 1
+      }
+    }
+  },
+  "cloud": {
+    "state": "unsupported",
+    "reason": "the application has no `cloud` queue connection, whose failed jobs Laravel Cloud keeps"
+  },
+  "actions": [
+    {
+      "key": "retry-all",
+      "label": "Retry every failed job",
+      "enabled": false,
+      "disabledReason": "Spinto is read-only. Run the command instead.",
+      "cliEquivalent": "queue:retry all"
+    },
+    {
+      "key": "flush",
+      "label": "Delete every failed job",
+      "enabled": false,
+      "disabledReason": "Spinto is read-only. Run the command instead.",
+      "cliEquivalent": "queue:flush"
+    }
+  ]
+}

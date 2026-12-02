@@ -150,6 +150,7 @@ fn describe(verdict: &Verdict) -> String {
                 (Source::Derived, None) => "derived",
                 (Source::RuntimeApi, None) => "laravel::workflow::find",
                 (Source::Observation, None) => "observed by Spinto",
+                (Source::QueueStore, None) => "queue tables",
             };
             match &record.provenance.key {
                 Some(key) => format!("{name} ({from}: {key})"),

@@ -1,0 +1,92 @@
+{
+  "batch": {
+    "id": "01a23523-c0ce-7cc7-84e0-0bcc8357b92e",
+    "name": {
+      "state": "value",
+      "value": "Import contacts"
+    },
+    "state": "finished",
+    "totalJobs": 4,
+    "pendingJobs": 1,
+    "failedJobs": 1,
+    "processedJobs": 3,
+    "allowFailures": {
+      "state": "value",
+      "value": true
+    },
+    "createdAt": "2026-12-02T05:04:25.31022Z",
+    "cancelledAt": {
+      "state": "none"
+    },
+    "finishedAt": {
+      "state": "value",
+      "value": "2026-12-02T05:04:41.496061Z"
+    },
+    "provenance": {
+      "source": "queueStore",
+      "store": "queue.batches",
+      "connection": null,
+      "table": "job_batches",
+      "key": "id=01a23523-c0ce-7cc7-84e0-0bcc8357b92e",
+      "readAt": "2026-12-02T05:04:41.580432Z"
+    }
+  },
+  "members": [
+    {
+      "jobId": "01a23523-c0ce-7362-b305-03f0c835b608",
+      "status": "succeeded",
+      "statusRaw": "succeeded"
+    },
+    {
+      "jobId": "01a23523-c0ce-749f-a6fc-a7b858871d2f",
+      "status": "succeeded",
+      "statusRaw": "succeeded"
+    },
+    {
+      "jobId": "01a23523-c0ce-7839-bf39-77d69db3f28b",
+      "status": "succeeded",
+      "statusRaw": "succeeded"
+    },
+    {
+      "jobId": "01a23523-c0ce-7e24-a2bb-d1c07e3f8e44",
+      "status": "failed",
+      "statusRaw": "failed"
+    }
+  ],
+  "membersByStatus": {
+    "failed": 1,
+    "succeeded": 3
+  },
+  "actions": [
+    {
+      "key": "retry-batch",
+      "label": "Retry the batch's failed jobs",
+      "enabled": false,
+      "disabledReason": "Spinto is read-only. Run the command instead.",
+      "cliEquivalent": "queue:retry-batch 01a23523-c0ce-7cc7-84e0-0bcc8357b92e"
+    },
+    {
+      "key": "prune",
+      "label": "Delete batches that finished over 24 hours ago",
+      "enabled": false,
+      "disabledReason": "Spinto is read-only. Run the command instead.",
+      "cliEquivalent": "queue:prune-batches --hours=24"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "runtime-agreement",
+      "label": "Agrees with the runtime",
+      "outcome": "pass",
+      "detail": "`laravel::queue::find_batch` agrees with the `job_batches` row: 4 jobs, 1 pending, 1 failed, 3 processed, and the same name and times.",
+      "source": "runtimeApi"
+    },
+    {
+      "id": "members-agreement",
+      "label": "Members agree with the counts",
+      "outcome": "pass",
+      "detail": "`job_batch_jobs` agrees with the counts: 4 member rows, 1 of them pending or failed, 1 failed.",
+      "source": "queueStore"
+    }
+  ]
+}

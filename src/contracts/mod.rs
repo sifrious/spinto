@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod admin;
 pub mod checks;
+pub mod queues;
 
 /// The version of these contracts, sent with every page and MCP response.
 pub const CONTRACT_VERSION: &str = "spinto.v1";
@@ -84,7 +85,8 @@ impl<T> Known<T> {
 #[serde(rename_all = "camelCase")]
 pub struct Provenance {
     pub source: Source,
-    /// The workflow store's name in `config.workflow`, such as `database`.
+    /// The workflow store's name in `config.workflow`, such as `database`. For queue records, the
+    /// `config.queue` entry they come from, such as `queue.failed`.
     pub store: String,
     /// The database connection the store reads, or `None` for the default connection.
     pub connection: Option<String>,
@@ -101,7 +103,8 @@ pub struct Provenance {
 pub enum Source {
     /// Read from the workflow store's own tables.
     WorkflowStore,
-    /// Returned by the runtime's public API, `laravel::workflow::find`.
+    /// Returned by the runtime's public API, such as `laravel::workflow::find`,
+    /// `QueueManager::sizes` or `laravel::queue::find_batch`.
     RuntimeApi,
     /// Computed by the dashboard from store records; the record says how.
     Derived,
@@ -110,6 +113,8 @@ pub enum Source {
     /// Recorded by Spinto's own observer from the runtime's job events and tracing spans, after
     /// Spinto was installed.
     Observation,
+    /// Read from the queue's own tables: failed jobs and batches.
+    QueueStore,
 }
 
 /// A run's status as the runtime saved it.
@@ -600,6 +605,8 @@ pub struct Capabilities {
     pub read_only: bool,
     pub schema: SchemaCheck,
     pub payloads: String,
+    /// Queue sizes, failed jobs, batches, job history, tracing and the hosting platform.
+    pub queues: queues::QueueCapabilities,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
