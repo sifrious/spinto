@@ -55,6 +55,28 @@ const tones: Record<string, Tone> = {
     fail: 'danger',
     blocked: 'warning',
     notRun: 'neutral',
+
+    // Capabilities: what this deployment lets Spinto read. A missing capability is a fact, not a fault.
+    supported: 'success',
+    limited: 'info',
+    unsupported: 'neutral',
+
+    // How a queue driver counts its jobs.
+    exact: 'success',
+    approximate: 'info',
+    notReported: 'neutral',
+
+    // Batches and their members.
+    inProgress: 'info',
+    skipped: 'neutral',
+
+    // Job attempts, as the observer records them.
+    retrying: 'warning',
+    released: 'neutral',
+
+    // Worker processes, by their check-ins.
+    seen: 'success',
+    notSeen: 'warning',
 };
 
 export function toneFor(status: string | null | undefined): Tone {
@@ -71,6 +93,10 @@ const labels: Record<string, string> = {
     notRun: 'Not run',
     pass: 'Passed',
     fail: 'Failed',
+    unsupported: 'Not supported',
+    notReported: 'Not reported by this driver',
+    inProgress: 'In progress',
+    notSeen: 'Not seen',
 };
 
 /** The word shown for a status: `awaitingResume` reads "Awaiting resume". */
@@ -105,6 +131,15 @@ const icons: Record<string, IconComponent> = {
     notRun: MinusCircleIcon,
     claimed: MinusCircleIcon,
     finished: MinusCircleIcon,
+    supported: CheckCircleIcon,
+    limited: MinusCircleIcon,
+    unsupported: NoSymbolIcon,
+    inProgress: PlayCircleIcon,
+    skipped: MinusCircleIcon,
+    retrying: ArrowPathIcon,
+    released: ArrowPathIcon,
+    seen: CheckCircleIcon,
+    notSeen: ExclamationTriangleIcon,
 };
 
 /** A shape for each status, so a badge differs by more than its colour. */

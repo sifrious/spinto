@@ -1,4 +1,5 @@
 export { cn } from './cn';
+export { Command, type CommandProps } from './Command';
 export { ConnectionStatus, type Connection, type ConnectionStatusProps } from './ConnectionStatus';
 export { Duration, type DurationProps } from './Duration';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
