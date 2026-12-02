@@ -8,13 +8,45 @@ permalink: /404.html
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Page not found · Spinto</title>
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.bunny.net">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|jetbrains-mono:400,500&display=swap">
   <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
 </head>
 <body>
-  <main class="wrap notfound">
-    <h1>There's no page here</h1>
-    <p><a href="{{ '/' | relative_url }}">Go to the Spinto home page</a> or <a href="{{ '/docs/' | relative_url }}">read the docs</a>.</p>
-  </main>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <div class="page">
+    <header class="site-header">
+      <div class="left">
+        <a class="brand" href="{{ '/' | relative_url }}" aria-label="Spinto home">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path class="ink" d="M8 16h8.5" stroke-width="2"/><path class="ink" d="M20 16h3" stroke-width="2" stroke-dasharray="2 2"/><circle class="fill" cx="8" cy="16" r="3.5"/><circle class="fill" cx="16.5" cy="16" r="3.5"/><circle class="ink" cx="25.5" cy="16" r="3" fill="none" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
+          Spinto
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="{{ '/docs/' | relative_url }}">Docs</a>
+          <a href="{{ '/tour/' | relative_url }}">Tour</a>
+          <a href="https://github.com/{{ site.repository }}">GitHub</a>
+        </nav>
+      </div>
+      <a class="button primary small" href="https://github.com/{{ site.repository }}">View on GitHub <span aria-hidden="true">›</span></a>
+    </header>
+
+    <main id="main" class="notfound">
+      <p class="eyebrow">404 · Page not found</p>
+      <h1>There's no page here.</h1>
+      <p>Check the address, or start from the home page or the docs.</p>
+      <div class="actions">
+        <a class="button primary" href="{{ '/' | relative_url }}">Go to the home page <span aria-hidden="true">›</span></a>
+        <a class="button" href="{{ '/docs/' | relative_url }}">Read the docs</a>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
+      <p><a href="https://github.com/{{ site.repository }}/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/{{ site.repository }}">GitHub</a></p>
+    </footer>
+  </div>
 </body>
 </html>

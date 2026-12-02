@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Spinto: a dashboard for Laravel for Rust workflows</title>
   <meta name="description" content="Spinto reads your Laravel for Rust durable workflow runs from the workflow store and shows every step, sleep, wait and retry the runtime recorded.">
+  <meta name="color-scheme" content="light dark">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Spinto">
   <meta property="og:description" content="See every step your Laravel for Rust workflows take.">
@@ -13,38 +14,46 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.bunny.net">
-  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|jetbrains-mono:400,500&display=swap">
   <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
-  <header class="site-header">
-    <div class="wrap">
-      <a class="brand" href="./" aria-label="Spinto home">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 16h8.5" style="stroke:var(--accent)" stroke-width="2"/><path d="M20 16h3" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="2 2"/><circle cx="8" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="16.5" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="25.5" cy="16" r="3" fill="none" style="stroke:var(--accent)" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
-        Spinto
-      </a>
-      <nav class="nav" aria-label="Main">
-        <a href="docs/">Docs</a>
-        <a href="https://github.com/sifrious/spinto">GitHub</a>
-      </nav>
-    </div>
-  </header>
+  <div class="page">
+    <header class="site-header">
+      <div class="left">
+        <a class="brand" href="./" aria-label="Spinto home">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path class="ink" d="M8 16h8.5" stroke-width="2"/><path class="ink" d="M20 16h3" stroke-width="2" stroke-dasharray="2 2"/><circle class="fill" cx="8" cy="16" r="3.5"/><circle class="fill" cx="16.5" cy="16" r="3.5"/><circle class="ink" cx="25.5" cy="16" r="3" fill="none" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
+          Spinto
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="docs/">Docs</a>
+          <a href="tour/">Tour</a>
+          <a href="https://github.com/sifrious/spinto">GitHub</a>
+        </nav>
+      </div>
+      <a class="button primary small" href="https://github.com/sifrious/spinto">View on GitHub <span aria-hidden="true">›</span></a>
+    </header>
 
-  <main id="main">
-    <section class="hero">
-      <div class="wrap">
-        <p class="status">In development. Not released yet.</p>
-        <h1>See every step your workflows take.</h1>
-        <p class="lead">Spinto is a dashboard for <a href="https://laravel.com/rust/docs">Laravel for Rust</a> durable workflows. It reads your runs from the workflow store and shows every step, sleep, wait and retry the runtime recorded.</p>
-        <div class="actions">
-          <a class="button primary" href="docs/">Read the docs</a>
-          <a class="button" href="https://github.com/sifrious/spinto">View on GitHub</a>
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <p class="eyebrow">In development · Not released yet</p>
+        <h1 id="hero-title">See every step your workflows take.</h1>
+        <div class="lead">
+          <p>Spinto is a dashboard for <a href="https://laravel.com/rust/docs">Laravel for Rust</a> durable workflows. It reads your runs from the workflow store and shows every step, sleep, wait and retry the runtime recorded.</p>
+          <p>It never writes to your workflow tables, and it redacts secrets before a page leaves the server.</p>
         </div>
+        <div class="actions">
+          <a class="button primary" href="docs/">Read the docs <span aria-hidden="true">›</span></a>
+          <a class="button" href="tour/">See the tour</a>
+        </div>
+      </section>
 
-        <figure class="hero-shot">
-          <div class="frame">
+      <div class="hero-shot">
+        <figure class="frame" data-clip="run-live">
+          <div class="media">
             <picture>
               <source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="assets/img/phone-dark.png" width="390" height="844">
               <source media="(max-width: 640px)" srcset="assets/img/phone-light.png" width="390" height="844">
@@ -52,189 +61,266 @@
               <img src="assets/img/hero-light.png" width="1280" height="900" alt="Spinto's run page for a customers.onboard run. The header says the run is waiting for customers.1.approval and times out in 6 days 23 hours. The execution graph shows create billing profile and reserve subdomain completed side by side, then the approval wait, then a dashed box labeled Next step unknown. The inspector on the right shows the wait's token, state and scheduled timeout.">
             </picture>
           </div>
-          <figcaption>A run of the onboarding example, waiting for a person to approve customer 1. Every screenshot on this page comes from the development build and a real run.</figcaption>
+          <figcaption class="strip"><span>01 · The run page, live</span><span>Development build, real run</span></figcaption>
         </figure>
       </div>
-    </section>
 
-    <section class="feature" aria-labelledby="run-page">
-      <div class="wrap grid single">
-        <div class="copy">
-          <p class="kicker">The run page</p>
-          <h2 id="run-page">Your code, in the order it ran</h2>
-          <p>Every name you pass to <code>run.step</code>, <code>run.sleep</code> and <code>run.wait_for</code> becomes an entry on the run page, in the order the runtime recorded it. Steps that ran at the same time sit side by side.</p>
-          <p>When the next step depends on something that hasn't happened yet, such as an approval, the graph says the next step is unknown. It doesn't draw a guess.</p>
-        </div>
-        <div class="stack">
-          <pre class="code" tabindex="0" aria-label="The onboarding workflow's handle method"><span class="file"><a href="https://github.com/sifrious/spinto/blob/main/examples/onboarding/src/workflows/onboard_customer.rs">examples/onboarding/src/workflows/onboard_customer.rs</a></span><code><span class="a">#[workflow(name = <span class="s">"customers.onboard"</span>)]</span>
-<span class="k">impl</span> <span class="t">OnboardCustomer</span> {
-    <span class="k">async fn</span> handle(<span class="k">self</span>, run: &amp;<span class="t">Run</span>) -&gt; laravel::<span class="t">Result</span>&lt;<span class="t">Outcome</span>&gt; {
-        run.step(<mark class="s">"validate customer"</mark>, <span class="k">self</span>.validate()).<span class="k">await</span>?;
+      <section class="section" aria-labelledby="run-page">
+        <div class="split media-wide">
+          <div class="copy">
+            <p class="eyebrow">02 · The run page</p>
+            <h2 id="run-page">Your code, in the order it ran.</h2>
+            <p>Every name you pass to <code>run.step</code>, <code>run.sleep</code> and <code>run.wait_for</code> becomes an entry on the run page, in the order the runtime recorded it. Steps that ran at the same time sit side by side.</p>
+            <p>When the next step depends on something that hasn't happened yet, such as an approval, the graph says the next step is unknown. It doesn't draw a guess.</p>
+          </div>
+          <div class="stack">
+            <figure class="code">
+              <figcaption class="code-file">From <code>handle</code> in <a href="https://github.com/sifrious/spinto/blob/main/examples/onboarding/src/workflows/onboard_customer.rs">examples/<wbr>onboarding/<wbr>src/<wbr>workflows/<wbr>onboard_customer.rs</a></figcaption>
+              <pre tabindex="0"><code>run.step(<mark class="s">"validate customer"</mark>, <span class="k">self</span>.validate()).<span class="k">await</span>?;
 
-        <span class="k">let</span> account = run.step(<mark class="s">"create account"</mark>, <span class="k">self</span>.create_account()).<span class="k">await</span>?;
+<span class="k">let</span> account = run.step(<mark class="s">"create account"</mark>, <span class="k">self</span>.create_account()).<span class="k">await</span>?;
 
-        task::try_join!(
-            run.step(<mark class="s">"create billing profile"</mark>, <span class="k">self</span>.effect(<span class="s">"create billing profile"</span>)),
-            run.step(<mark class="s">"reserve subdomain"</mark>, <span class="k">self</span>.effect(<span class="s">"reserve subdomain"</span>)),
-        )?;
+task::try_join!(
+    run.step(<mark class="s">"create billing profile"</mark>, <span class="k">self</span>.effect(<span class="s">"create billing profile"</span>)),
+    run.step(<mark class="s">"reserve subdomain"</mark>, <span class="k">self</span>.effect(<span class="s">"reserve subdomain"</span>)),
+)?;
 
-        <span class="k">let</span> decision = run.wait_for(approval(<span class="k">self</span>.customer_id)).timeout(7.days()).<span class="k">await</span>?;
+run.set_attribute(<span class="s">"phase"</span>, <span class="s">"awaiting-approval"</span>);
 
-        <span class="c">// ...</span>
-    }
-}</code></pre>
-          <figure class="graph">
+<span class="k">let</span> decision = run.wait_for(approval(<span class="k">self</span>.customer_id)).timeout(<span class="a">7</span>.days()).<span class="k">await</span>?;
+
+<span class="c">// ...</span></code></pre>
+            </figure>
             <div class="frame">
               <picture>
                 <source media="(prefers-color-scheme: dark)" srcset="assets/img/graph-dark.png">
-                <img src="assets/img/graph-light.png" width="752" height="232" loading="lazy" alt="The execution graph: create billing profile and reserve subdomain, both completed in a few milliseconds, lead into customers.1.approval, which is waiting. A dashed box after it reads Next step unknown.">
+                <img src="assets/img/graph-light.png" width="752" height="232" loading="lazy" alt="The execution graph for that code: create billing profile and reserve subdomain, both completed in a few milliseconds, lead into customers.1.approval, which is waiting. A dashed box after it reads Next step unknown.">
               </picture>
             </div>
-            <figcaption>The graph for that code while the run waits for approval.</figcaption>
-          </figure>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="feature" aria-labelledby="waits">
-      <div class="wrap grid narrow-media">
-        <div class="copy">
-          <p class="kicker">Waits</p>
-          <h2 id="waits">A waiting run says what it's waiting for</h2>
-          <p>A run blocked on <code>run.wait_for</code> shows the token it's waiting for, when it started waiting and when it times out.</p>
-          <p>A time that hasn't happened yet is marked as scheduled. Spinto shows a resume only after the store records one.</p>
-        </div>
-        <figure>
-          <div class="frame">
+      <section class="section" aria-labelledby="waits">
+        <div class="split">
+          <div class="copy">
+            <p class="eyebrow">03 · Waits</p>
+            <h2 id="waits">A waiting run says what it's waiting for.</h2>
+            <p>A run blocked on <code>run.wait_for</code> shows the token it's waiting for, when it started waiting and when it times out.</p>
+            <p>A time that hasn't happened yet is marked as scheduled. Spinto shows a resume only after the store records one.</p>
+          </div>
+          <div class="frame narrow">
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="assets/img/wait-dark.png">
-              <img src="assets/img/wait-light.png" width="456" height="760" loading="lazy" alt="The inspector for the wait customers.1.approval. It started at 23:14:38, has not finished, times out on Dec 8, 2026 at 23:14:38, and is entry 5 of 5 in the run's journal. Its state is waiting and Resumed reads not yet.">
+              <img src="assets/img/wait-light.png" width="456" height="760" loading="lazy" alt="The inspector for the wait customers.1.approval, opened from the timeline. It started at 23:14:38, has not finished, times out on Dec 8, 2026 at 23:14:38, and is entry 5 of 5 in the run's journal. Its state is waiting and Resumed reads not yet.">
             </picture>
           </div>
-          <figcaption>The wait for <code>customers.1.approval</code>, opened from the timeline.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="feature" aria-labelledby="retries">
-      <div class="wrap grid">
-        <div class="copy">
-          <p class="kicker">Retries</p>
-          <h2 id="retries">Retries, without invented history</h2>
-          <p>The runtime stores a try count and the last error for each step. Spinto shows both, and says plainly what the runtime didn't keep, such as when the earlier tries ran.</p>
-          <p>While a retry is scheduled, the run page shows the error from the failed try and when the next try starts.</p>
         </div>
-        <figure>
-          <div class="frame">
-            <img src="assets/img/retry-light.png" width="752" height="160" loading="lazy" alt="The timeline entry for provision workspace: completed, 18.0 seconds across 3 tries including the backoff waits between them. Finished reads: Succeeded on try 3. The runtime doesn't record when the earlier tries ran.">
+      </section>
+
+      <section class="section" aria-labelledby="restarts">
+        <div class="split media-wide">
+          <div class="copy">
+            <p class="eyebrow">04 · Retries and restarts</p>
+            <h2 id="restarts">We killed the worker. The run finished.</h2>
+            <p>A test script started a run, approved it, and sent <code>SIGKILL</code> to the worker in the middle of <code>build welcome pack</code>. A second worker picked the run up and finished it.</p>
+            <p>A try cut short by a dead worker leaves no row in the store. Spinto marks the stretch where nothing was recorded instead of closing the gap.</p>
+            <p>The runtime keeps a try count and the last error for each step. Spinto shows both, and says what the runtime didn't keep, such as when the earlier tries ran.</p>
+            <p>The example also counts each side effect with the attempt number the runtime reports. In this run, <code>build welcome pack</code> ran twice, and both executions report attempt 1.</p>
           </div>
-          <figcaption><code>provision workspace</code> fails twice on purpose in the example and succeeds on try 3.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="feature" aria-labelledby="restarts">
-      <div class="wrap grid wide-media">
-        <div class="copy">
-          <p class="kicker">Worker restarts</p>
-          <h2 id="restarts">We killed the worker. The run finished.</h2>
-          <p>A test script started a run, approved it, and sent <code>SIGKILL</code> to the worker in the middle of <code>build welcome pack</code>. A second worker picked the run up and finished it.</p>
-          <p>A try cut short by a dead worker leaves no row in the store. Spinto marks the stretch where nothing was recorded instead of closing the gap.</p>
-          <p>The example also counts each side effect with the attempt number the runtime reports. In this run, <code>build welcome pack</code> ran twice, and both executions report attempt 1.</p>
+          <div class="stack">
+            <figure class="code log">
+              <figcaption class="code-file">Times in UTC, from the test script's log</figcaption>
+              <pre tabindex="0"><span class="row"><time>03:23:31.876</time><span>worker A started pid=82040</span></span><span class="row"><time>03:23:32.777</time><span>started run=01a234c7-65e3-7c96-8b40-f1ee6d1bd59e customer=3</span></span><span class="row"><time>03:23:36.305</time><span>approval delivered</span></span><span class="row"><time>03:23:59.069</time><span class="kill">worker A killed with SIGKILL pid=82040</span></span><span class="row"><time>03:24:05.251</time><span>worker B started pid=83430</span></span><span class="row"><time>03:25:41.375</time><span>run completed <span class="c">(workflow_runs.finished_at)</span></span></span></pre>
+            </figure>
+            <figure class="code log">
+              <figcaption class="code-file">The example's side-effect log for this run</figcaption>
+              <pre tabindex="0"><span class="row"><span class="when">attempt 1</span><span>build welcome pack</span></span><span class="row"><span class="when">attempt 1</span><span>build welcome pack</span></span></pre>
+            </figure>
+            <figure>
+              <div class="frame">
+                <img class="light-only" src="assets/img/gap-light.png" width="752" height="80" loading="lazy" alt="A timeline entry reading: Nothing recorded for 12.5 s. No entry was in progress from 23:19:40.721 to 23:19:53.224. A try that never ended, such as one a stopped worker was running, leaves no record.">
+              </div>
+              <figcaption class="caption">How the timeline shows a stretch with no records, from another run of the same example.</figcaption>
+            </figure>
+            <figure>
+              <div class="frame">
+                <img class="light-only" src="assets/img/retry-light.png" width="752" height="160" loading="lazy" alt="The timeline entry for provision workspace: completed, 18.0 seconds across 3 tries including the backoff waits between them. Finished reads: Succeeded on try 3. The runtime doesn't record when the earlier tries ran.">
+              </div>
+              <figcaption class="caption"><code>provision workspace</code> fails twice on purpose in the example and succeeds on try 3.</figcaption>
+            </figure>
+          </div>
         </div>
-        <div class="stack">
-          <pre class="code log" tabindex="0" aria-label="Log of the worker restart test"><span class="file">Times in UTC, from the test script's log</span><span class="row"><time>03:23:31.876</time><span>worker A started pid=82040</span></span><span class="row"><time>03:23:32.777</time><span>started run=01a234c7-65e3-7c96-8b40-f1ee6d1bd59e customer=3</span></span><span class="row"><time>03:23:36.305</time><span>approval delivered</span></span><span class="row"><time>03:23:59.069</time><span class="kill">worker A killed with SIGKILL pid=82040</span></span><span class="row"><time>03:24:05.251</time><span>worker B started pid=83430</span></span><span class="row"><time>03:25:41.375</time><span>run completed <span class="c">(workflow_runs.finished_at)</span></span></span></pre>
-          <figure>
-            <div class="frame">
-              <img src="assets/img/gap-light.png" width="752" height="80" loading="lazy" alt="A timeline entry reading: Nothing recorded for 12.5 s. No entry was in progress from 23:19:40.721 to 23:19:53.224. A try that never ended, such as one a stopped worker was running, leaves no record.">
-            </div>
-            <figcaption>How the timeline shows a stretch with no records, from another run of the same example.</figcaption>
+      </section>
+
+      <section class="section" aria-labelledby="checks">
+        <div class="split">
+          <div class="copy">
+            <p class="eyebrow">05 · Checks</p>
+            <h2 id="checks">A run can finish and still be wrong.</h2>
+            <p>Your application declares the behaviors it expects, such as "approval comes before provisioning". When a run is opened, Spinto checks it against them and shows pass, fail, blocked or not run beside the run's status.</p>
+            <p>A failing check never changes the run's status. A run can be completed while one of its checks fails.</p>
+            <p class="more"><a href="docs/checks/">Declaring expected behaviors</a></p>
+          </div>
+          <!-- Clip 09 goes here once it's recorded. tour.html shows the markup. -->
+          <figure data-clip="checks">
+            <div class="slot">Clip 09 · Checks on a completed run</div>
           </figure>
-          <pre class="code log" tabindex="0" aria-label="Side effects recorded for build welcome pack"><span class="file">The example's side-effect log for this run</span><span class="row"><span class="when">attempt 1</span><span>build welcome pack</span></span><span class="row"><span class="when">attempt 1</span><span>build welcome pack</span></span></pre>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="feature" aria-labelledby="safe">
-      <div class="wrap grid">
-        <div class="copy">
-          <p class="kicker">Safe by default</p>
-          <h2 id="safe">It only reads, and it hides secrets</h2>
-          <ul class="facts" style="margin-top:24px">
-            <li><strong>Read-only</strong><span>Spinto never inserts, updates or deletes a row in a <code>workflow_*</code> table.</span></li>
-            <li><strong>Redacted on the server</strong><span>Keys such as <code>billing_token</code>, and values such as bearer tokens and JWTs, are replaced before the page is sent.</span></li>
-            <li><strong>Unknown stays unknown</strong><span>A value the runtime doesn't record shows as not recorded, never as zero.</span></li>
-            <li><strong>Your access rules</strong><span>You decide who can open the dashboard by implementing <code>spinto::Authorize</code>.</span></li>
-          </ul>
-        </div>
-        <figure>
-          <div class="frame">
+      <section class="section" aria-labelledby="safe">
+        <div class="split">
+          <div class="copy">
+            <p class="eyebrow">06 · Safe by default</p>
+            <h2 id="safe">It never writes to your workflow tables.</h2>
+            <dl class="facts">
+              <div><dt>Read-only</dt><dd>Spinto never inserts, updates or deletes a row in a <code>workflow_*</code> table.</dd></div>
+              <div><dt>Redacted on the server</dt><dd>Keys such as <code>billing_token</code>, and values such as bearer tokens and JWTs, are replaced before the page is sent.</dd></div>
+              <div><dt>Unknown stays unknown</dt><dd>A value the runtime doesn't record shows as not recorded, never as zero.</dd></div>
+              <div><dt>Your access rules</dt><dd>You decide who can open the dashboard by implementing <code>spinto::Authorize</code>.</dd></div>
+            </dl>
+            <p class="more"><a href="docs/security/">How Spinto protects run data</a></p>
+          </div>
+          <div class="frame narrow">
             <picture>
               <source media="(prefers-color-scheme: dark)" srcset="assets/img/run-dark.png">
               <img src="assets/img/run-light.png" width="456" height="345" loading="lazy" alt="The run inspector's input panel: 110 bytes stored, 1 value redacted. customer_id is 1, provisioning_failures is 2, welcome_pack_seconds is 20, and billing_token shows a redacted badge instead of its value.">
             </picture>
           </div>
-          <figcaption>The run's input, with <code>billing_token</code> redacted.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section class="feature" aria-labelledby="mcp">
-      <div class="wrap grid">
-        <div class="copy">
-          <p class="kicker">MCP</p>
-          <h2 id="mcp">Your agent can read runs too</h2>
-          <p>Spinto includes a read-only MCP server. An agent gets the same records the dashboard shows, with the same redaction, and none of the tools can retry, cancel or resume a run.</p>
-          <p>Start it over stdio with <code>cargo run -- spinto:mcp</code> from your application's directory, or set <code>SPINTO_MCP_TOKEN</code> to serve it over HTTP at <code>/spinto/mcp</code>.</p>
         </div>
-        <div>
-          <ul class="tools" aria-label="MCP tools">
-            <li>get_runtime_capabilities</li>
-            <li>get_workflow_overview</li>
-            <li>list_workflow_runs</li>
-            <li>inspect_workflow_run</li>
-            <li>inspect_workflow_step</li>
-            <li>list_waiting_workflows</li>
-            <li>list_workflow_failures</li>
-            <li>list_workflow_definitions</li>
-            <li>search_workflows</li>
-          </ul>
-        </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="feature" aria-labelledby="next">
-      <div class="wrap">
-        <p class="kicker">Planned</p>
-        <h2 id="next">What's next</h2>
-        <p class="planned-note">None of this is built yet. Each item reads something Laravel for Rust already records.</p>
-        <ul class="facts two" style="margin-top:24px">
-          <li><strong>Queues, jobs and batches</strong><span>Throughput, durations and failures from the <code>JobProcessed</code> and <code>JobFailed</code> events, with buttons that run <code>queue:pause</code>, <code>queue:continue</code> and <code>queue:retry</code>.</span></li>
-          <li><strong>Workers</strong><span>What each worker is running and how many jobs it runs at once.</span></li>
-          <li><strong>Traces</strong><span>Follow a step to the job that ran it, then to the queries and HTTP calls inside that job.</span></li>
-          <li><strong>Checks</strong><span>Rules such as "the welcome pack is built once", checked against what actually ran.</span></li>
-          <li><strong>Laravel Cloud</strong><span>Show Cloud's managed queues and workers without starting workers of its own.</span></li>
+      <section class="section" aria-labelledby="mcp">
+        <div class="split">
+          <div class="copy">
+            <p class="eyebrow">07 · MCP</p>
+            <h2 id="mcp">Your agent can read runs too.</h2>
+            <p>Spinto includes a read-only MCP server. An agent gets the same records the dashboard shows, with the same redaction, and none of the tools can retry, cancel or resume a run.</p>
+            <p>Start it over stdio with <code>cargo run -- spinto:mcp</code> from your application's directory, or set <code>SPINTO_MCP_TOKEN</code> to serve it over HTTP at <code>/spinto/mcp</code>.</p>
+            <p class="more"><a href="docs/mcp/">Connecting a client</a></p>
+          </div>
+          <div class="tool-groups">
+            <div>
+              <p class="eyebrow" id="tools-runs">Runs</p>
+              <ul class="tools" aria-labelledby="tools-runs">
+                <li>get_runtime_capabilities</li>
+                <li>get_workflow_overview</li>
+                <li>list_workflow_runs</li>
+                <li>list_workflow_failures</li>
+                <li>list_waiting_workflows</li>
+                <li>list_workflow_definitions</li>
+                <li>inspect_workflow_run</li>
+                <li>inspect_workflow_step</li>
+                <li>search_workflows</li>
+              </ul>
+            </div>
+            <div>
+              <p class="eyebrow" id="tools-queues">Queues</p>
+              <ul class="tools" aria-labelledby="tools-queues">
+                <li>list_queues</li>
+                <li>list_failed_jobs</li>
+                <li>inspect_batch</li>
+              </ul>
+            </div>
+            <div>
+              <p class="eyebrow" id="tools-observations">Observations</p>
+              <ul class="tools" aria-labelledby="tools-observations">
+                <li>list_job_history</li>
+                <li>inspect_job</li>
+                <li>list_queue_workers</li>
+                <li>inspect_run_attempts</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="coming">
+        <p class="eyebrow">08 · Roadmap</p>
+        <h2 id="coming">What's coming.</h2>
+        <div class="roadmap">
+          <div>
+            <h3>In the first release</h3>
+            <ul>
+              <li><strong>Queues, jobs and batches</strong><span>Depth, failed jobs and batches, read from what the queue runtime already keeps.</span></li>
+              <li><strong>Traces</strong><span>A step's job attempts and the spans inside them, linked to your trace viewer.</span></li>
+              <li><strong>Laravel Cloud</strong><span>Shows what this install can and can't see, links to Cloud's own pages, and never starts workers.</span></li>
+            </ul>
+          </div>
+          <div class="later">
+            <h3>Later releases</h3>
+            <ul>
+              <li><strong>Controls</strong><span>Pause, continue and retry from the dashboard, each one recorded.</span></li>
+              <li><strong>Workers</strong><span>What each worker is running.</span></li>
+              <li><strong>History</strong><span>Retained metrics and playback of past runs.</span></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="tour">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">09 · Tour</p>
+            <h2 id="tour">See it run.</h2>
+          </div>
+          <a href="tour/">See all 15 clips <span aria-hidden="true">›</span></a>
+        </div>
+        <ul class="teasers">
+          <li>
+            <a href="tour/#run-live">
+              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/hero-dark.png"><img src="assets/img/hero-light.png" width="1280" height="900" loading="lazy" alt=""></picture></div>
+              <div class="label"><span class="n">01</span><span class="title">The run page, live</span></div>
+            </a>
+          </li>
+          <li>
+            <a href="tour/#graph-select">
+              <div class="thumb"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/graph-dark.png"><img src="assets/img/graph-light.png" width="752" height="232" loading="lazy" alt=""></picture></div>
+              <div class="label"><span class="n">02</span><span class="title">Click a step, see all of it</span></div>
+            </a>
+          </li>
+          <li>
+            <a href="tour/#wait-resume">
+              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/wait-dark.png"><img src="assets/img/wait-light.png" width="456" height="760" loading="lazy" alt=""></picture></div>
+              <div class="label"><span class="n">04</span><span class="title">Scheduled versus happened</span></div>
+            </a>
+          </li>
+          <li>
+            <a href="tour/#retry">
+              <div class="thumb"><img class="light-only" src="assets/img/retry-light.png" width="752" height="160" loading="lazy" alt=""></div>
+              <div class="label"><span class="n">05</span><span class="title">A retry, then success</span></div>
+            </a>
+          </li>
+          <li>
+            <a href="tour/#worker-kill">
+              <div class="thumb"><img class="light-only" src="assets/img/gap-light.png" width="752" height="80" loading="lazy" alt=""></div>
+              <div class="label"><span class="n">08</span><span class="title">Kill the worker</span></div>
+            </a>
+          </li>
+          <li>
+            <a href="tour/#phone">
+              <div class="thumb cover"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/img/phone-dark.png"><img src="assets/img/phone-light.png" width="390" height="844" loading="lazy" alt=""></picture></div>
+              <div class="label"><span class="n">14</span><span class="title">On a phone</span></div>
+            </a>
+          </li>
         </ul>
-      </div>
-    </section>
+      </section>
 
-    <section class="closing" aria-labelledby="status">
-      <div class="wrap">
-        <h2 id="status">Spinto isn't released yet</h2>
+      <section class="closing" aria-labelledby="status">
+        <h2 id="status">Spinto isn't released yet.</h2>
         <p>The code is public. Watch the repository on GitHub to hear about the first release.</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/sifrious/spinto">Watch on GitHub</a>
+          <a class="button primary" href="https://github.com/sifrious/spinto">Watch on GitHub <span aria-hidden="true">›</span></a>
           <a class="button" href="docs/">Read the docs</a>
         </div>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
 
-  <footer class="site-footer">
-    <div class="wrap">
+    <footer class="site-footer">
       <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
       <p><a href="https://github.com/sifrious/spinto/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/sifrious/spinto">GitHub</a></p>
-    </div>
-  </footer>
+    </footer>
+  </div>
 </body>
 </html>

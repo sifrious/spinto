@@ -1,0 +1,19 @@
+# The docs sidebar, in order. Each entry is a page's permalink; its link text is the page's
+# nav_title. The previous and next links at the foot of each page follow this order too.
+- title: Getting started
+  pages:
+    - /docs/
+    - /docs/installation/
+    - /docs/deployment/
+    - /docs/compatibility/
+- title: Using Spinto
+  pages:
+    - /docs/reader/
+    - /docs/checks/
+    - /docs/queues/
+    - /docs/observations/
+    - /docs/mcp/
+- title: Operating
+  pages:
+    - /docs/security/
+    - /docs/recovery/

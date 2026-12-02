@@ -3,57 +3,113 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{{ page.title }} · Spinto docs</title>
+  <title>{% if page.url == "/docs/" %}Spinto docs{% else %}{{ page.title }} · Spinto docs{% endif %}</title>
   {% if page.description %}<meta name="description" content="{{ page.description }}">{% endif %}
+  <meta name="color-scheme" content="light dark">
   <link rel="icon" href="{{ '/assets/favicon.svg' | relative_url }}" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.bunny.net">
-  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600&display=swap">
+  <link rel="stylesheet" href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600|jetbrains-mono:400,500&display=swap">
   <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+  <script src="{{ '/assets/site.js' | relative_url }}" defer></script>
 </head>
 <body>
+  {%- comment -%}
+    Find this page in _data/docs.yml: the group it sits in, and the pages before and after it.
+  {%- endcomment -%}
+  {%- assign group_title = "" -%}
+  {%- assign prev_doc = nil -%}
+  {%- assign next_doc = nil -%}
+  {%- assign last_doc = nil -%}
+  {%- assign found = false -%}
+  {%- for group in site.data.docs -%}
+    {%- for url in group.pages -%}
+      {%- assign doc = site.pages | where: "url", url | first -%}
+      {%- if doc -%}
+        {%- if found and next_doc == nil -%}
+          {%- assign next_doc = doc -%}
+        {%- endif -%}
+        {%- if doc.url == page.url -%}
+          {%- assign found = true -%}
+          {%- assign prev_doc = last_doc -%}
+          {%- assign group_title = group.title -%}
+        {%- endif -%}
+        {%- assign last_doc = doc -%}
+      {%- endif -%}
+    {%- endfor -%}
+  {%- endfor %}
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="site-header">
-    <div class="wrap">
+    <div class="left">
       <a class="brand" href="{{ '/' | relative_url }}" aria-label="Spinto home">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 16h8.5" style="stroke:var(--accent)" stroke-width="2"/><path d="M20 16h3" style="stroke:var(--accent)" stroke-width="2" stroke-dasharray="2 2"/><circle cx="8" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="16.5" cy="16" r="3.5" style="fill:var(--accent)"/><circle cx="25.5" cy="16" r="3" fill="none" style="stroke:var(--accent)" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path class="ink" d="M8 16h8.5" stroke-width="2"/><path class="ink" d="M20 16h3" stroke-width="2" stroke-dasharray="2 2"/><circle class="fill" cx="8" cy="16" r="3.5"/><circle class="fill" cx="16.5" cy="16" r="3.5"/><circle class="ink" cx="25.5" cy="16" r="3" fill="none" stroke-width="1.75" stroke-dasharray="2.4 1.8"/></svg>
         Spinto
       </a>
       <nav class="nav" aria-label="Main">
         <a href="{{ '/docs/' | relative_url }}" aria-current="page">Docs</a>
+        <a href="{{ '/tour/' | relative_url }}">Tour</a>
         <a href="https://github.com/{{ site.repository }}">GitHub</a>
       </nav>
     </div>
+    <a class="button primary small" href="https://github.com/{{ site.repository }}">View on GitHub <span aria-hidden="true">›</span></a>
   </header>
 
-  <div class="wrap docs">
+  <div class="docs-shell">
     <nav class="docs-nav" aria-label="Docs">
-      <h2>Docs</h2>
-      <ul>
-        {% assign pages_in_order = "/docs/|/docs/compatibility/|/docs/reader/" | split: "|" %}
-        {% for url in pages_in_order %}
-          {% assign doc = site.pages | where: "url", url | first %}
-          {% if doc %}
+      <details open>
+        <summary><span class="eyebrow">Docs menu</span></summary>
+        {%- for group in site.data.docs %}
+        {%- assign group_id = group.title | slugify | prepend: "docs-" %}
+        <div class="docs-group">
+          <p class="eyebrow" id="{{ group_id }}">{{ group.title }}</p>
+          <ul aria-labelledby="{{ group_id }}">
+            {%- for url in group.pages %}
+            {%- assign doc = site.pages | where: "url", url | first %}
+            {%- if doc %}
             <li><a href="{{ doc.url | relative_url }}"{% if doc.url == page.url %} aria-current="page"{% endif %}>{{ doc.nav_title | default: doc.title }}</a></li>
-          {% endif %}
-        {% endfor %}
-      </ul>
+            {%- endif %}
+            {%- endfor %}
+          </ul>
+        </div>
+        {%- endfor %}
+      </details>
     </nav>
 
-    <main id="main" class="prose">
-      <h1>{{ page.title }}</h1>
-      {% if page.source %}
+    <main id="main" class="docs-main">
+      <article class="prose">
+        {%- if group_title != "" %}
+        <p class="eyebrow">{{ group_title }}</p>
+        {%- endif %}
+        <h1>{{ page.title }}</h1>
+        {%- if page.source %}
         <p class="source">From <a href="https://github.com/{{ site.repository }}/blob/{{ page.source_commit }}/{{ page.source }}"><code>{{ page.source }}</code></a> at commit <code>{{ page.source_commit | slice: 0, 7 }}</code>.</p>
-      {% endif %}
-      {{ content }}
+        {%- endif %}
+        <div class="notice"><p><strong>Not released yet.</strong> These docs describe the development build on <code>main</code>. Names and options can change before the first release.</p></div>
+        <div class="doc-body">
+          {{ content | replace: '<pre class="highlight">', '<pre class="highlight" tabindex="0">' | replace: '<pre><code>', '<pre tabindex="0"><code>' | replace: '<table>', '<div class="table" tabindex="0"><table>' | replace: '</table>', '</table></div>' }}
+        </div>
+        {%- if prev_doc or next_doc %}
+        <nav class="pager" aria-label="Previous and next page">
+          {%- if prev_doc %}
+          <a class="prev" href="{{ prev_doc.url | relative_url }}" rel="prev"><span>Previous</span>{{ prev_doc.nav_title | default: prev_doc.title }}</a>
+          {%- endif %}
+          {%- if next_doc %}
+          <a class="next" href="{{ next_doc.url | relative_url }}" rel="next"><span>Next</span>{{ next_doc.nav_title | default: next_doc.title }}</a>
+          {%- endif %}
+        </nav>
+        {%- endif %}
+      </article>
+
+      <nav class="toc" aria-labelledby="toc-title" hidden>
+        <p class="eyebrow" id="toc-title">On this page</p>
+        <ul></ul>
+      </nav>
     </main>
   </div>
 
   <footer class="site-footer">
-    <div class="wrap">
-      <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
-      <p><a href="https://github.com/{{ site.repository }}/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/{{ site.repository }}">GitHub</a></p>
-    </div>
+    <p>Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.</p>
+    <p><a href="https://github.com/{{ site.repository }}/blob/main/LICENSE.md">MIT License</a> · <a href="https://github.com/{{ site.repository }}">GitHub</a></p>
   </footer>
 </body>
 </html>
