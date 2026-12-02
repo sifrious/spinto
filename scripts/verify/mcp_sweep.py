@@ -50,7 +50,7 @@ def stable(value):
     """Leaves out what differs between two reads of the same records: when they read, and what they counted
     from that moment, such as a window's ends, an age or a time inside a sentence."""
     if isinstance(value, dict):
-        moving = {"readAt", "oldestPendingAgeMs", "probe", "since", "until"} | ({"durationMs"} if value.get("durationIsFinal") is False else set())
+        moving = {"readAt", "readStartedAt", "readFinishedAt", "oldestPendingAgeMs", "probe", "since", "until"} | ({"durationMs"} if value.get("durationIsFinal") is False else set())
         return {key: stable(item) for key, item in value.items() if key not in moving}
     if isinstance(value, str) and " " in value:
         return re.sub(r"\d{4}-\d\d-\d\dT[\d:.]+Z", "<time>", value)
