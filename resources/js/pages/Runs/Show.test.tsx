@@ -1,0 +1,412 @@
+import type { ReloadOptions } from '@inertiajs/core';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RunDetail } from '../../contracts/spinto';
+import { completedRun, retryingRun, waitingRun } from '../../components/workflows/testing/fixtures';
+import RunsShow, { type RunsShowProps } from './Show';
+
+const inertia = vi.hoisted(() => ({
+    start: vi.fn(),
+    stop: vi.fn(),
+    replace: vi.fn(),
+    reload: vi.fn(),
+    usePoll: vi.fn(),
+}));
+
+vi.mock('@inertiajs/react', () => ({
+    usePage: () => ({ props: { spinto: { path: '/spinto' }, errors: {} } }),
+    usePoll: (...args: unknown[]) => {
+        inertia.usePoll(...args);
+
+        return { start: inertia.start, stop: inertia.stop, polling: false };
+    },
+    router: { replace: inertia.replace, reload: inertia.reload },
+    Head: () => null,
+}));
+
+function props(detail: RunDetail | null, overrides: Partial<RunsShowProps> = {}): RunsShowProps {
+    return { runId: detail?.run.id ?? 'missing', detail, selected: null, unknownEntry: null, missing: null, pollMs: 5000, ...overrides };
+}
+
+/** The reload options the page last handed to `usePoll`. */
+function pollOptions(): ReloadOptions {
+    const calls = inertia.usePoll.mock.calls;
+    const options = calls[calls.length - 1]![1] as () => ReloadOptions;
+
+    return options();
+}
+
+// jsdom has no ResizeObserver; Flux's Table watches its own width with one.
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+const node = (id: string) => [...document.querySelectorAll<HTMLButtonElement>('[data-graph] [data-node]')].find((element) => element.dataset.node === id) ?? null;
+
+beforeEach(() => {
+    Object.values(inertia).forEach((mock) => mock.mockReset());
+});
+
+afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    // @ts-expect-error jsdom has no matchMedia; some tests add one.
+    delete window.matchMedia;
+});
+
+describe('a completed run', () => {
+    it('shows the header: workflow, ID, status, times, attributes', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('customers.onboard');
+        expect(screen.getAllByText('01a234c7-65e3-7c96-8b40-f1ee6d1bd59e').length).toBeGreaterThan(0);
+        expect(document.querySelector('header [data-tone="success"]')?.textContent).toBe('completed');
+        expect(screen.getByText('2 m 8 s')).toBeTruthy();
+        expect(within(screen.getByRole('list', { name: 'Attributes' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+            'customer3',
+            'phaseonboarded',
+            'planteam',
+        ]);
+    });
+
+    it('shows retry and cancel as disabled, each naming the exact command', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        const actions = screen.getByRole('group', { name: 'Run actions, read-only' });
+        const retry = within(actions).getByRole('button', { name: /Retry/ });
+        const cancel = within(actions).getByRole('button', { name: /Cancel/ });
+
+        expect(retry.getAttribute('aria-disabled')).toBe('true');
+        expect(cancel.getAttribute('aria-disabled')).toBe('true');
+        expect(retry.getAttribute('data-cli')).toBe('workflow:retry 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
+        expect(document.body.textContent).toContain('Spinto is read-only. Run workflow:retry 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
+        expect(document.body.textContent).toContain('Spinto is read-only. Run workflow:cancel 01a234c7-65e3-7c96-8b40-f1ee6d1bd59e');
+    });
+
+    it('flags fixture data loudly', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        expect(document.querySelector('[data-fixture-banner]')?.textContent).toContain('Fixture data, not a workflow store');
+        expect(document.querySelector('[data-inspector] [data-fixture]')).toBeTruthy();
+    });
+
+    it('draws every node, stacks the parallel steps, and ends at the end node', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        const nodes = [...document.querySelectorAll('[data-graph] [data-node]')].map((element) => element.getAttribute('data-node'));
+
+        expect(nodes).toHaveLength(11);
+        expect(nodes).toContain('run:end');
+        expect(nodes).not.toContain('run:frontier');
+        expect(node('step:create billing profile')!.style.left).toBe(node('step:reserve subdomain')!.style.left);
+        expect(node('step:provision workspace')!.getAttribute('aria-label')).toBe('step, provision workspace, completed, 3 tries, 18.0 s');
+    });
+
+    it('lists the timeline with machine-readable times, the unrecorded gap, and duration captions', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        const timeline = screen.getByRole('list', { name: 'Timeline' });
+
+        expect(timeline.querySelector('time[datetime="2026-12-02T03:23:32.707Z"]')).toBeTruthy();
+        expect(timeline.querySelectorAll('[data-entry]')).toHaveLength(9);
+        expect(timeline.querySelector('[data-gap]')?.textContent).toContain('Nothing recorded for 1 m 2 s');
+        expect(timeline.textContent).toContain('18.0 s across 3 tries, including the backoff waits between them');
+        expect(timeline.textContent).toContain('Slept 12.0 s of a scheduled 10.0 s');
+        expect(timeline.textContent).toContain('+3.017 s');
+    });
+
+    it('does not poll a run that has ended', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        expect(inertia.start).not.toHaveBeenCalled();
+        expect(inertia.stop).toHaveBeenCalled();
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('final');
+    });
+
+    it('shows the run in the inspector when nothing is selected, with redacted input marked', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        const inspector = document.querySelector('[data-inspector="run"]')!;
+
+        expect(inspector.querySelector('[data-redacted="/billing_token"]')?.textContent).toContain('redacted');
+        expect(inspector.textContent).toContain("Hidden by Spinto's payload policy");
+        expect(inspector.textContent).toContain('1 value redacted');
+        expect(inspector.textContent).toContain('110 B stored');
+    });
+});
+
+describe('selecting an entry', () => {
+    it('inspects it, keeps the selection in the URL without reloading props, and clears on Escape', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        fireEvent.click(node('step:provision workspace')!);
+
+        const inspector = document.querySelector('[data-inspector="entry"]')!;
+
+        expect(inspector.querySelector('h2')?.textContent).toBe('provision workspace');
+        expect(inertia.replace).toHaveBeenCalledWith(
+            expect.objectContaining({ url: expect.stringContaining('?entry=step:provision%20workspace'), preserveState: true, preserveScroll: true }),
+        );
+        expect(inertia.reload).not.toHaveBeenCalled();
+        expect(node('step:provision workspace')!.getAttribute('aria-pressed')).toBe('true');
+        expect(document.querySelector('[data-timeline] [data-entry="step:provision workspace"]')?.getAttribute('data-selected')).toBe('true');
+
+        fireEvent.keyDown(document.body, { key: 'Escape' });
+
+        expect(document.querySelector('[data-inspector="run"]')).toBeTruthy();
+        expect(inertia.replace).toHaveBeenLastCalledWith(expect.objectContaining({ url: expect.not.stringContaining('entry=') }));
+    });
+
+    it('says which tries the runtime did not record, and why', () => {
+        render(<RunsShow {...props(completedRun(), { selected: 'step:provision workspace' })} />);
+
+        const attempts = document.querySelector('[data-attempts]')!;
+
+        expect(attempts.querySelectorAll('[data-attempt]')).toHaveLength(3);
+        expect(attempts.querySelectorAll('[data-known="unsupported"]').length).toBe(4);
+        expect(attempts.textContent).toContain("The runtime keeps only the last failed try's error.");
+        expect(document.body.textContent).toContain("A try interrupted by a crashed or stopped worker isn't counted");
+        expect(document.body.textContent).toContain('Spans all 3 tries, including the backoff waits between them.');
+    });
+
+    it('opens on the entry a link points at', () => {
+        render(<RunsShow {...props(completedRun(), { selected: 'step:build welcome pack' })} />);
+
+        expect(document.querySelector('[data-inspector="entry"] h2')?.textContent).toBe('build welcome pack');
+    });
+
+    it('tells a JSON null output apart from no output', () => {
+        const { unmount } = render(<RunsShow {...props(completedRun(), { selected: 'step:create billing profile' })} />);
+
+        expect(document.querySelector('[data-json-tree]')?.textContent).toBe('null');
+        expect(document.body.textContent).toContain('The stored value is JSON null');
+        unmount();
+
+        render(<RunsShow {...props(completedRun(), { selected: 'sleep:cooling-off period' })} />);
+
+        expect(document.querySelector('[data-payload="none"]')?.textContent).toContain('A sleep has no output.');
+    });
+
+    it('moves through the graph with the arrow keys and selects with Enter', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        const start = node('run:start')!;
+
+        start.focus();
+        fireEvent.keyDown(start, { key: 'ArrowRight' });
+
+        expect(document.activeElement).toBe(node('step:validate customer'));
+
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+        fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+
+        expect(document.activeElement).toBe(node('step:reserve subdomain'));
+
+        fireEvent.click(document.activeElement!);
+
+        expect(document.querySelector('[data-inspector="entry"] h2')?.textContent).toBe('reserve subdomain');
+    });
+
+    it('moves through the timeline with the arrow keys', () => {
+        render(<RunsShow {...props(completedRun(), { selected: 'step:create account' })} />);
+
+        const button = document.querySelector<HTMLButtonElement>('[data-timeline] [data-entry="step:create account"] button')!;
+
+        button.focus();
+        fireEvent.keyDown(button, { key: 'ArrowDown' });
+
+        expect(document.activeElement?.closest('[data-entry]')?.getAttribute('data-entry')).toBe('step:create billing profile');
+    });
+
+    it('offers the same graph as an ordered list', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'List' }));
+
+        const list = screen.getByRole('list', { name: 'Execution order' });
+
+        expect(list.tagName).toBe('OL');
+        expect(list.querySelectorAll('[data-node]')).toHaveLength(11);
+        expect(list.textContent).toContain('These 2 overlapped in time:');
+    });
+
+    it('warns when a link points at an entry the run does not have', () => {
+        render(<RunsShow {...props(completedRun(), { unknownEntry: 'step:charge card' })} />);
+
+        expect(document.querySelector('[data-unknown-entry]')?.textContent).toContain('step:charge card');
+    });
+});
+
+describe('a waiting run', () => {
+    it('ends the graph at the frontier, which never guesses the next step', () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        const frontier = node('run:frontier')!;
+
+        expect(frontier.textContent).toContain('next step unknown');
+        expect(document.querySelectorAll('[data-graph] [data-node]')).toHaveLength(7);
+        expect(document.body.textContent).toContain('awaiting resume');
+    });
+
+    it('explains the frontier when selected', () => {
+        render(<RunsShow {...props(waitingRun(), { selected: 'run:frontier' })} />);
+
+        expect(document.querySelector('[data-inspector="frontier"]')?.textContent).toContain('The next step is unknown.');
+    });
+
+    it('shows the wait: token, since, scheduled timeout, no resume yet', () => {
+        render(<RunsShow {...props(waitingRun(), { selected: 'wait:customers.1.approval' })} />);
+
+        const inspector = document.querySelector('[data-inspector="entry"]')!;
+
+        expect(inspector.textContent).toContain('customers.1.approval');
+        expect(inspector.textContent).toContain('scheduled');
+        expect(inspector.querySelector('time[datetime="2026-12-09T03:22:09.379Z"]')).toBeTruthy();
+        expect(inspector.textContent).toContain('Read from the journal entry');
+    });
+
+    it('polls while the run is unfinished, for the detail prop only, pausing in the background', () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        expect(inertia.start).toHaveBeenCalled();
+
+        const [interval, , options] = inertia.usePoll.mock.calls[0]!;
+
+        expect(interval).toBe(5000);
+        expect(options).toMatchObject({ autoStart: false, background: 'pause' });
+        expect(pollOptions()).toMatchObject({ only: ['detail'], preserveUrl: true });
+    });
+
+    it('marks the page stale on failure, backs off, and recovers', () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        act(() => {
+            pollOptions().onStart?.({} as never);
+            pollOptions().onNetworkError?.(new Error('offline') as never);
+            pollOptions().onFinish?.({} as never);
+        });
+
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('stale');
+        expect(document.body.textContent).toContain('The server could not be reached.');
+        expect(pollOptions().onBefore?.({} as never)).toBe(false);
+
+        act(() => {
+            screen.getByRole('button', { name: /Retry now/ }).click();
+        });
+
+        expect(inertia.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['detail'] }));
+
+        act(() => {
+            pollOptions().onSuccess?.({} as never);
+        });
+
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('live');
+    });
+
+    it('stops polling and says so when the run disappears from the store', () => {
+        render(<RunsShow {...props(waitingRun())} />);
+
+        act(() => {
+            pollOptions().onHttpException?.({ status: 404 } as never);
+        });
+
+        expect(document.querySelector('[data-connection]')?.getAttribute('data-connection')).toBe('gone');
+        expect(inertia.stop).toHaveBeenCalled();
+        expect(document.querySelector('[data-graph]')).toBeTruthy();
+    });
+});
+
+describe('live refresh', () => {
+    it('keeps the same nodes on an unchanged refresh and marks nothing as changed', () => {
+        const first = waitingRun();
+        const { rerender } = render(<RunsShow {...props(first)} />);
+        const before = node('wait:customers.1.approval');
+        const again = waitingRun();
+
+        again.run.durationMs += 5000;
+        again.run.provenance.readAt = '2026-12-02T03:32:55.402347Z';
+        rerender(<RunsShow {...props(again)} />);
+
+        expect(node('wait:customers.1.approval')).toBe(before);
+        expect(document.querySelectorAll('[data-changed]')).toHaveLength(0);
+    });
+
+    it('marks entries that appeared or changed, then lets the highlight go', () => {
+        vi.useFakeTimers();
+
+        const { rerender } = render(<RunsShow {...props(retryingRun())} />);
+
+        rerender(<RunsShow {...props(completedRun())} />);
+
+        const changed = [...document.querySelectorAll('[data-graph] [data-changed]')].map((element) => element.getAttribute('data-node'));
+
+        expect(changed).toEqual(expect.arrayContaining(['step:provision workspace', 'step:build welcome pack', 'run:end']));
+        expect(changed).not.toContain('step:validate customer');
+
+        act(() => {
+            vi.advanceTimersByTime(2000);
+        });
+
+        expect(document.querySelectorAll('[data-changed]')).toHaveLength(0);
+    });
+});
+
+describe('a step waiting out its backoff', () => {
+    it('shows the scheduled retry as scheduled and the last error escaped', () => {
+        const detail = retryingRun();
+        const provision = detail.entries[5]!;
+
+        provision.error = { state: 'value', value: { message: '<img src=x onerror=alert(1)> failed\nsecond line', firstLine: '<img src=x onerror=alert(1)> failed' } };
+
+        render(<RunsShow {...props(detail, { selected: provision.id })} />);
+
+        const error = document.querySelector('[data-error]')!;
+
+        expect(error.querySelector('img')).toBeNull();
+        expect(error.textContent).toContain('<img src=x onerror=alert(1)> failed');
+        expect(error.querySelector('pre')?.textContent).toBe('<img src=x onerror=alert(1)> failed\nsecond line');
+        expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('scheduled');
+        expect(document.body.textContent).toContain("The runtime keeps the last failed try's error only.");
+    });
+});
+
+describe('on a phone', () => {
+    beforeEach(() => {
+        window.matchMedia = ((query: string) => ({
+            matches: false,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+        })) as unknown as typeof window.matchMedia;
+    });
+
+    it('stacks the run details under the timeline and inspects entries in a sheet', () => {
+        render(<RunsShow {...props(completedRun())} />);
+
+        expect(screen.getByRole('heading', { name: 'Run details' })).toBeTruthy();
+        expect(screen.queryByRole('complementary', { name: 'Inspector' })).toBeNull();
+
+        fireEvent.click(node('step:provision workspace')!);
+
+        expect(screen.getByRole('dialog').textContent).toContain('provision workspace');
+    });
+});
+
+describe('a missing run', () => {
+    it('explains a malformed ID without asking the store', () => {
+        render(<RunsShow {...props(null, { runId: '42', missing: 'malformed' })} />);
+
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe("That isn't a run ID");
+        expect(inertia.start).not.toHaveBeenCalled();
+    });
+
+    it('explains an absent run', () => {
+        render(<RunsShow {...props(null, { runId: '01a234c7-65e3-7c96-8b40-f1ee6d1bd59f', missing: 'absent' })} />);
+
+        expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Run not found');
+        expect(document.body.textContent).toContain('01a234c7-65e3-7c96-8b40-f1ee6d1bd59f');
+    });
+});
