@@ -341,6 +341,7 @@ pub struct Entry {
     pub wake_at: Known<Timestamp>,
     /// A wait or inbox read that timed out instead of being resumed.
     pub timed_out: bool,
+    /// `NotYet` while the entry is pending, and `None` once it is abandoned.
     pub output: Payload,
     pub error: Known<ErrorRecord>,
     /// From reaching the entry to finishing it, or, for an abandoned entry, to the run's end.

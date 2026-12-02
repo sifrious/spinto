@@ -25,6 +25,11 @@ describe('workers', () => {
         expect(rows[1]!.textContent).toContain('Not seen');
         expect(within(rows[0]!).getByRole('list', { name: 'Queues, in the order the worker works them' }).textContent).toBe('default');
         expect(document.querySelector('[data-cloud-pointer]')).toBeNull();
+
+        // Worker rows link nowhere, so the area the table scrolls in is itself focusable and named for keyboards.
+        const scrollArea = screen.getByRole('region', { name: 'Workers table, scrollable' });
+        expect(scrollArea.getAttribute('tabindex')).toBe('0');
+        expect(scrollArea.contains(screen.getByRole('table', { name: 'Worker processes, most recently seen first' }))).toBe(true);
     });
 
     it('points to Cloud’s worker charts on Cloud, and says when no worker has checked in', () => {

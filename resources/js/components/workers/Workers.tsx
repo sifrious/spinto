@@ -1,6 +1,6 @@
 import { Badge } from '@fluxui-dev/react';
 import { EyeIcon } from '@fluxui-dev/react/icons';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Known, Table } from '../../contracts/spinto';
 import { ResourceTable, TableSection } from '../admin';
 import { CloudPointer } from '../platform/Cloud';
@@ -67,6 +67,17 @@ export function ObservedBySpinto() {
 export function WorkersTable({ table, workers, cloud }: { table: Table; workers: Workers; cloud: Known<CloudLink> }) {
     const interval = inWords(workers.checkInSeconds);
     const missedAfter = inWords(workers.checkInSeconds * 2);
+    const listed = workers.workers.length > 0;
+    const tableArea = useRef<HTMLDivElement>(null);
+
+    // A worker row links nowhere, so a table wider than the page has nothing for a keyboard to focus and scroll by.
+    // Flux's Table takes no props for the div it scrolls in, so this names that div and puts it in the tab order.
+    useEffect(() => {
+        const scrollArea = tableArea.current?.querySelector('[data-flux-table]')?.parentElement;
+        scrollArea?.setAttribute('tabindex', '0');
+        scrollArea?.setAttribute('role', 'region');
+        scrollArea?.setAttribute('aria-label', 'Workers table, scrollable');
+    }, [listed]);
 
     return (
         <div className="space-y-4">
@@ -81,8 +92,10 @@ export function WorkersTable({ table, workers, cloud }: { table: Table; workers:
             <CloudPointer cloud={cloud} heading="Laravel Cloud runs this application’s managed workers" body="Cloud’s own worker charts show its managed queue workers." />
 
             <TableSection label="Workers">
-                {workers.workers.length > 0 ? (
-                    <ResourceTable table={table} rows={workers.workers} caption="Worker processes, most recently seen first" cells={workerCells} />
+                {listed ? (
+                    <div ref={tableArea}>
+                        <ResourceTable table={table} rows={workers.workers} caption="Worker processes, most recently seen first" cells={workerCells} />
+                    </div>
                 ) : (
                     <EmptyState heading={table.emptyState.heading} body={table.emptyState.body} />
                 )}

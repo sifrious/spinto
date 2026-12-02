@@ -834,9 +834,13 @@ fn credential_names_are_replaced_and_numbered_per_run() {
 fn a_run_that_ended_while_waiting_waits_for_nothing() {
     let scope = scope("2026-12-02T03:23:36.243");
     for status in ["cancelled", "failed", "completed"] {
-        let (mut run, steps) = snapshot("01-waiting-for-approval.jsonl");
+        let (mut run, mut steps) = snapshot("01-waiting-for-approval.jsonl");
         run.status = status.into();
         run.finished_at = Some(at("2026-12-02T03:23:36.000"));
+        // As the Postgres reader reads them, outputs included.
+        for step in &mut steps {
+            step.output_read = true;
+        }
 
         let summary = derive::summary(
             &run,
@@ -861,6 +865,8 @@ fn a_run_that_ended_while_waiting_waits_for_nothing() {
         assert_eq!(wait.status_raw, "pending", "{status}");
         assert_eq!(wait.finished_at, Known::None, "{status}");
         assert_eq!(wait.wake_at, Known::None, "{status}");
+        // Its output will never come, so it is none rather than not yet.
+        assert_eq!(wait.output, Known::None, "{status}");
         assert_eq!(
             wait.duration_ms,
             Known::value(derive::duration_ms(
