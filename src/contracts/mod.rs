@@ -561,7 +561,8 @@ pub struct RunDetail {
     pub evidence: Vec<EvidenceCheck>,
 }
 
-/// One page of a list, newest first. Run IDs are time-ordered, so the cursor is the last ID shown.
+/// One page of a list, newest first. Pass `nextCursor` back as it is: it says where the next page
+/// starts, and the pages together hold every record exactly once, however many share a time.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Paginated<T> {

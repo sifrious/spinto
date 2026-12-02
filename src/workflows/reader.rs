@@ -545,7 +545,15 @@ impl Reader {
             .map(str::trim)
             .filter(|cursor| !cursor.is_empty())
         {
-            Some(cursor) => query.clone().filter(col("id").lt(cursor)),
+            Some(cursor) => {
+                let after = cursor.parse::<RunId>().map_err(|_| {
+                    ReaderError::InvalidFilter(
+                        "the cursor isn't a run's ID; start from the first page".into(),
+                    )
+                    .into_error()
+                })?;
+                query.clone().filter(col("id").lt(after.to_string()))
+            }
             None => query.clone(),
         };
         let mut rows = store

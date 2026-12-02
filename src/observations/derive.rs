@@ -323,14 +323,18 @@ fn error_record(line: Option<&str>, policy: &PayloadPolicy) -> Option<ErrorRecor
     line.map(|line| policy.error(line))
 }
 
-/// The job attempts the rows show, keyed by job and attempt: settled ones from `job-attempt` and
+/// The job attempts the rows show, by job and attempt number: settled ones from `job-attempt` and
 /// `job-failed`, and ones known only from the advances and step tries that ran inside them.
-fn attempts_by_key(
-    rows: &[ObservationRow],
+///
+/// One number can hold several attempts, in the order they ended, because `queue:retry` starts a
+/// job's count again. What ran inside an attempt belongs to the first of them that ended after it,
+/// or to the last.
+fn attempts_by_number<'a>(
+    rows: impl IntoIterator<Item = &'a ObservationRow>,
     template: Option<&str>,
     policy: &PayloadPolicy,
-) -> BTreeMap<(String, i64), JobAttempt> {
-    let mut attempts: BTreeMap<(String, i64), JobAttempt> = BTreeMap::new();
+) -> BTreeMap<(String, i64), Vec<JobAttempt>> {
+    let mut attempts: BTreeMap<(String, i64), Vec<JobAttempt>> = BTreeMap::new();
     let blank = |job: &str, attempt: i64| JobAttempt {
         job: job.to_owned(),
         attempt: number(attempt),
@@ -345,77 +349,79 @@ fn attempts_by_key(
         source: Source::Observation,
     };
 
-    let mut sorted: Vec<&ObservationRow> = rows.iter().collect();
-    sorted.sort_by_key(|row| row.at);
+    let mut sorted: Vec<&ObservationRow> = rows.into_iter().collect();
+    sorted.sort_by_key(|row| (row.kind != JOB_ATTEMPT, row.at));
     for row in sorted {
-        match row.kind.as_str() {
-            JOB_ATTEMPT => {
-                let attempt = attempts
-                    .entry((row.subject.clone(), row.attempt))
-                    .or_insert_with(|| blank(&row.subject, row.attempt));
+        if row.kind == JOB_ATTEMPT {
+            attempts
+                .entry((row.subject.clone(), row.attempt))
+                .or_default()
+                .push(JobAttempt {
+                    name: Known::value(policy.text(&row.name)),
+                    queue: Known::from_option(row.queue.clone(), Known::None),
+                    outcome: Known::from_option(row.outcome.clone(), Known::None),
+                    finished_at: Known::value(row.at),
+                    duration_ms: Known::from_option(row.duration_ms, Known::None),
+                    trace: trace_link(row.trace_id.as_deref(), template),
+                    ..blank(&row.subject, row.attempt)
+                });
+            continue;
+        }
+        let failed = row.kind == JOB_FAILED;
+        let (job, attempt) = match (&row.job, row.job_attempt) {
+            _ if failed => (&row.subject, row.attempt),
+            (Some(job), Some(attempt)) => (job, attempt),
+            _ => continue,
+        };
+        let same = attempts.entry((job.clone(), attempt)).or_default();
+        if same.is_empty() {
+            same.push(blank(job, attempt));
+        }
+        let index = same
+            .iter()
+            .position(|attempt| attempt.finished_at.as_value() >= Some(&row.at))
+            .unwrap_or(same.len() - 1);
+        let attempt = &mut same[index];
+        if failed {
+            if let Some(error) = error_record(row.error_line.as_deref(), policy) {
+                attempt.error = Known::value(error);
+            }
+            if matches!(attempt.name, Known::Unknown { .. }) {
                 attempt.name = Known::value(policy.text(&row.name));
-                attempt.queue = Known::from_option(row.queue.clone(), Known::None);
-                attempt.outcome = Known::from_option(row.outcome.clone(), Known::None);
-                attempt.finished_at = Known::value(row.at);
-                attempt.duration_ms = Known::from_option(row.duration_ms, Known::None);
-                if row.trace_id.is_some() {
-                    attempt.trace = trace_link(row.trace_id.as_deref(), template);
-                }
             }
-            JOB_FAILED => {
-                let attempt = attempts
-                    .entry((row.subject.clone(), row.attempt))
-                    .or_insert_with(|| blank(&row.subject, row.attempt));
-                if let Some(error) = error_record(row.error_line.as_deref(), policy) {
-                    attempt.error = Known::value(error);
-                }
-                if matches!(attempt.name, Known::Unknown { .. }) {
-                    attempt.name = Known::value(policy.text(&row.name));
-                }
-            }
-            _ => {
-                let (Some(job), Some(job_attempt)) = (&row.job, row.job_attempt) else {
-                    continue;
-                };
-                let attempt = attempts
-                    .entry((job.clone(), job_attempt))
-                    .or_insert_with(|| blank(job, job_attempt));
-                if !attempt.runs.contains(&row.subject) {
-                    attempt.runs.push(row.subject.clone());
-                }
-                if matches!(attempt.trace, Known::Unsupported { .. }) && row.trace_id.is_some() {
-                    attempt.trace = trace_link(row.trace_id.as_deref(), template);
-                }
-            }
+            continue;
+        }
+        if !attempt.runs.contains(&row.subject) {
+            attempt.runs.push(row.subject.clone());
+        }
+        if matches!(attempt.trace, Known::Unsupported { .. }) && row.trace_id.is_some() {
+            attempt.trace = trace_link(row.trace_id.as_deref(), template);
         }
     }
 
     attempts
 }
 
-/// Recent job attempts, newest first, as the job history lists them (R23). `rows` holds the
-/// attempts' `job-attempt` observations and the observations that ran inside them.
+/// Job attempts as the job history lists them (R23): one for each `job-attempt` observation in
+/// `settled`, in the same order. `inside` holds the observations that ran inside them.
 pub fn job_attempt_list(
-    rows: &[ObservationRow],
+    settled: &[ObservationRow],
+    inside: &[ObservationRow],
     template: Option<&str>,
     policy: &PayloadPolicy,
 ) -> Vec<JobAttempt> {
-    let settled: Vec<(String, i64)> = rows
-        .iter()
-        .filter(|row| row.kind == JOB_ATTEMPT)
-        .map(|row| (row.subject.clone(), row.attempt))
-        .collect();
-    let mut attempts = attempts_by_key(rows, template, policy);
-    let mut listed: Vec<JobAttempt> = settled
-        .iter()
-        .filter_map(|key| attempts.remove(key))
-        .collect();
-    listed.sort_by(|a, b| {
-        let at = |attempt: &JobAttempt| attempt.finished_at.as_value().copied();
-        at(b).cmp(&at(a)).then_with(|| b.job.cmp(&a.job))
-    });
+    let attempts = attempts_by_number(settled.iter().chain(inside), template, policy);
 
-    listed
+    settled
+        .iter()
+        .filter_map(|row| {
+            attempts
+                .get(&(row.subject.clone(), row.attempt))?
+                .iter()
+                .find(|attempt| attempt.finished_at.as_value() == Some(&row.at))
+                .cloned()
+        })
+        .collect()
 }
 
 /// The job attempts that advanced runs, from the rows' advances and step tries, joined to the
@@ -471,6 +477,24 @@ pub fn links(rows: &[ObservationRow]) -> Vec<RunJobLink> {
     ordered.into_iter().map(|(_, link)| link).collect()
 }
 
+/// The attempts of a job whose numbers repeat, in the order they ended. One that wasn't seen to end
+/// goes before the first later number.
+fn in_order_ended(attempts: Vec<JobAttempt>) -> Vec<JobAttempt> {
+    let (mut ordered, unsettled): (Vec<_>, Vec<_>) = attempts
+        .into_iter()
+        .partition(|attempt| attempt.finished_at.as_value().is_some());
+    ordered.sort_by_key(|attempt| attempt.finished_at.as_value().copied());
+    for attempt in unsettled {
+        let place = ordered
+            .iter()
+            .position(|other| other.attempt > attempt.attempt)
+            .unwrap_or(ordered.len());
+        ordered.insert(place, attempt);
+    }
+
+    ordered
+}
+
 /// Everything observed of one job: its attempts in order, with a row for each attempt number
 /// Spinto has no observation of, the error it failed for good with, and the runs it advanced
 /// (R23, R25). `None` when nothing was observed.
@@ -481,10 +505,10 @@ pub fn job_history(
     policy: &PayloadPolicy,
     provenance: Provenance,
 ) -> Option<JobHistory> {
-    let mut attempts: Vec<JobAttempt> = attempts_by_key(rows, template, policy)
+    let mut attempts: Vec<JobAttempt> = attempts_by_number(rows, template, policy)
         .into_iter()
         .filter(|((key, _), _)| key == job)
-        .map(|(_, attempt)| attempt)
+        .flat_map(|(_, attempts)| attempts)
         .collect();
     let highest = attempts.iter().map(|attempt| attempt.attempt).max()?;
     for missing in 1..highest {
@@ -505,6 +529,12 @@ pub fn job_history(
         }
     }
     attempts.sort_by_key(|attempt| attempt.attempt);
+    if attempts
+        .windows(2)
+        .any(|two| two[0].attempt == two[1].attempt)
+    {
+        attempts = in_order_ended(attempts);
+    }
 
     let failed = rows
         .iter()
@@ -705,7 +735,7 @@ pub fn attempt_tree(
     }
     groups.sort_by_key(|(_, first)| *first);
 
-    let mut by_key = attempts_by_key(rows, template, policy);
+    let mut by_key = attempts_by_number(rows, template, policy);
     let job_attempts = groups
         .into_iter()
         .map(|(key, _)| {
@@ -782,6 +812,7 @@ pub fn attempt_tree(
                 attempt: match &key {
                     Some(key) => by_key
                         .remove(key)
+                        .and_then(|mut attempts| attempts.pop())
                         .map_or_else(|| Known::unknown(NO_OUTCOME), Known::value),
                     None => Known::unsupported("These step tries ran outside a queued job."),
                 },

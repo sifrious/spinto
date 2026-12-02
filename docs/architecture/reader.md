@@ -77,7 +77,7 @@ match reader.runs(&filters).await {
 | `ListingUnsupported` | 501 | The default store isn't a database store. |
 | `StoreMissing` | 503 | `config.workflow.default` names a store that isn't defined. |
 | `Schema` | 503 | A query failed and the schema check found missing tables or columns. |
-| `InvalidFilter` | 422 | A range other than `1h`, `24h`, `7d`, `30d`, `all`, or an attribute filter without `=`. |
+| `InvalidFilter` | 422 | A range other than `1h`, `24h`, `7d`, `30d`, `all`, an attribute filter without `=`, or a cursor that isn't from a previous page. The message never repeats the cursor. |
 
 A missing table never panics. `capabilities()` always answers, with the missing columns in `schema.missing`.
 
@@ -185,7 +185,7 @@ Every payload, error and attribute value passes through `PayloadPolicy` (`src/wo
 <a name="lists"></a>
 ### Lists
 
-`runs`, `failures` and `waiting` page by run ID, newest first: a page selects `id < cursor ORDER BY id DESC LIMIT per_page + 1`, and `nextCursor` is the last ID shown when there's another page. Run IDs are UUIDv7, so ID order is creation order. `per_page` defaults to 25 and is at most 100.
+`runs`, `failures` and `waiting` page by run ID, newest first: a page selects `id < cursor ORDER BY id DESC LIMIT per_page + 1`, and `nextCursor` is the last ID shown when there's another page. Run IDs are UUIDv7, so ID order is creation order, and the ID is the table's key, so no run is on two pages or none. A cursor that isn't a run ID is refused. `per_page` defaults to 25 and is at most 100.
 
 | Filter | Query |
 | --- | --- |

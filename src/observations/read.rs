@@ -7,16 +7,17 @@ use laravel::time::Timestamp;
 use super::CHECK_IN_EVERY;
 use super::derive::{self, retained_since};
 use super::rows::{OBSERVATIONS, SIGHTINGS};
-use super::store::{self, AttemptQuery};
+use super::store::{self, AttemptKey, AttemptQuery};
 use crate::config::SpintoConfig;
 use crate::contracts::observations::{AttemptTree, JobAttempt, JobHistory, JobThroughput, Workers};
 use crate::contracts::{
     Activity, AttemptOutcome, CheckOutcome, EntryKind, EvidenceCheck, Known, Paginated, Provenance,
     RunDetail, Source,
 };
+use crate::cursor;
+use crate::workflows::Reader;
 use crate::workflows::reader::{DEFAULT_PER_PAGE, DURATION_SAMPLE, MAX_PER_PAGE, since};
 use crate::workflows::redaction::{Names, redact_text};
-use crate::workflows::{Reader, ReaderError};
 
 /// The filters of the job history, as an agent or a page passes them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -95,7 +96,10 @@ impl Reader {
         ))
     }
 
-    /// Job attempts that ended, newest first.
+    /// Job attempts that ended, newest first. Every attempt in the table when the first page was
+    /// read is on exactly one page, as long as it is still there when its page is read and the
+    /// range still reaches it. An attempt the observer writes later is on the page its time
+    /// belongs to, if that page is still to come.
     pub async fn job_attempts(
         &self,
         filters: &JobFilters,
@@ -110,26 +114,20 @@ impl Reader {
             Some(range) => since(range, now)?,
             None => None,
         };
-        let before = match given(filters.cursor.as_ref()) {
-            Some(cursor) => Some(cursor.parse::<Timestamp>().map_err(|_| {
-                ReaderError::InvalidFilter(format!(
-                    "`{cursor}` isn't a cursor from the previous page"
-                ))
-                .into_error()
-            })?),
-            None => None,
-        };
+        let after = given(filters.cursor.as_ref())
+            .map(|cursor| cursor::decode::<AttemptKey>(&cursor))
+            .transpose()?;
         let query = AttemptQuery {
             name: given(filters.name.as_ref()),
             queue: given(filters.queue.as_ref()),
             outcome: given(filters.outcome.as_ref()),
             since,
-            before,
+            after,
             limit: u64::from(per_page) + 1,
         };
         // Job names show through the value patterns, so a name they'd change matches nothing:
         // otherwise the filter would confirm a guess at a credential the list hides.
-        let rows = if query
+        let mut attempts = if query
             .name
             .as_deref()
             .is_some_and(|name| redact_text(name) != name)
@@ -138,21 +136,25 @@ impl Reader {
         } else {
             store::job_attempts(&query).await.map_err(unreadable)?
         };
-        let (template, _) = settings();
-
-        let mut items = derive::job_attempt_list(&rows, template.as_deref(), &Self::policy());
-        let next_cursor = if items.len() > per_page as usize {
-            items.truncate(per_page as usize);
-            items
+        // The rows say where the next page starts, never the records made from them.
+        let next_cursor = if attempts.len() > per_page as usize {
+            attempts.truncate(per_page as usize);
+            attempts
                 .last()
-                .and_then(|attempt| attempt.finished_at.as_value())
-                .map(ToString::to_string)
+                .map(|last| cursor::encode(&(last.at, &last.subject, last.attempt)))
         } else {
             None
         };
+        let advances = store::advances_in(&attempts).await.map_err(unreadable)?;
+        let (template, _) = settings();
 
         Ok(Paginated {
-            items,
+            items: derive::job_attempt_list(
+                &attempts,
+                &advances,
+                template.as_deref(),
+                &Self::policy(),
+            ),
             per_page,
             next_cursor,
             total: Known::unsupported(

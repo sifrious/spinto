@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import JobShow from '../../pages/Jobs/Show';
 import { renderPage } from '../../test/render';
-import { observed } from '../traces/testing';
+import { attempt, observed } from '../traces/testing';
 import { jobHref } from './links';
 
 describe('a job’s history', () => {
@@ -27,6 +27,15 @@ describe('a job’s history', () => {
 
         expect(within(runs).getAllByRole('link')[0]!.getAttribute('href')).toBe(`/spinto/runs/${history.runs[0]!.runId}`);
         expect(within(document.querySelector<HTMLElement>('[data-job]')!).getByRole('link', { name: 'Traces' }).getAttribute('href')).toBe('/spinto/traces');
+    });
+
+    it('shows both attempts of a retried job that share a number, and says why they do', () => {
+        const history = { ...observed.job(), attempts: [attempt(1, { outcome: { state: 'value', value: 'failed' } }), attempt(1)] };
+
+        renderPage('Jobs/Show', JobShow, { job: history.job, pollSeconds: 0, history: { state: 'ok', value: history } }, `/spinto/jobs/${encodeURIComponent(history.job)}`);
+
+        expect(document.querySelectorAll('[data-attempt="1"]')).toHaveLength(2);
+        expect(document.body.textContent).toContain('The numbers repeat because the job was put back on its queue');
     });
 
     it('says when Spinto observed nothing of the job, and why that can be', () => {
