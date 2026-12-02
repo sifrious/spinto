@@ -990,7 +990,7 @@ fn observed_events(
         let outcome = row.outcome.as_deref().unwrap_or("ended");
         let took = row
             .duration_ms
-            .map(|ms| format!(" after {ms} ms"))
+            .map(|ms| format!(" after {}", duration_words(ms)))
             .unwrap_or_default();
         events.push(event(
             row.at,
@@ -1188,5 +1188,39 @@ pub fn observe(
         outcome,
         detail: text,
         source: Source::Observation,
+    }
+}
+
+/// A duration as the dashboard writes it, so a sentence the server words reads like the
+/// figures beside it (`formatDuration` in resources/js/components/ui/format.ts): `17ms`,
+/// `20.0s`, `1m 05s`, `2h 03m`, `1d 4h`.
+fn duration_words(ms: i64) -> String {
+    let ms = ms.max(0);
+    let seconds = ms / 1000;
+    let minutes = ms / 60_000;
+    let hours = ms / 3_600_000;
+
+    match ms {
+        ..1000 => format!("{ms}ms"),
+        ..60_000 => format!("{}.{}s", ms / 1000, ms % 1000 / 100),
+        _ if seconds < 3600 => format!("{}m {:02}s", seconds / 60, seconds % 60),
+        _ if minutes < 1440 => format!("{}h {:02}m", minutes / 60, minutes % 60),
+        _ => format!("{}d {}h", hours / 24, hours % 24),
+    }
+}
+
+#[cfg(test)]
+mod duration_words_tests {
+    use super::duration_words;
+
+    #[test]
+    fn durations_read_as_the_dashboard_writes_them() {
+        assert_eq!(duration_words(17), "17ms");
+        assert_eq!(duration_words(20_012), "20.0s");
+        assert_eq!(duration_words(9_999), "9.9s");
+        assert_eq!(duration_words(65_000), "1m 05s");
+        assert_eq!(duration_words(7_380_000), "2h 03m");
+        assert_eq!(duration_words(100_800_000), "1d 4h");
+        assert_eq!(duration_words(-5), "0ms");
     }
 }
