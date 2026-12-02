@@ -145,6 +145,15 @@ impl<T> Outcome<T> {
 impl ReadError {
     /// Why a read of Spinto's observation tables failed. The reader logged the cause.
     pub fn observations(what: &str, error: &laravel::Error) -> Self {
+        if let Some(ReaderError::InvalidFilter(_)) = error.downcast_ref() {
+            return Self {
+                hint: "Change the filter or clear it. Time ranges are 1h, 24h, 7d, 30d and all. A \
+                       link to a later page of this list from before Spinto was upgraded doesn't \
+                       work any more: open the list again from its first page."
+                    .to_owned(),
+                ..Self::new(what, error)
+            };
+        }
         if error
             .downcast_ref::<crate::observations::Unreadable>()
             .is_none()
@@ -516,6 +525,18 @@ mod tests {
         assert!(json.contains("page cursor"));
         assert!(!json.contains("Time ranges"));
         assert!(!json.contains("<b>"), "{json}");
+    }
+
+    #[test]
+    fn a_refused_job_history_cursor_says_to_start_from_the_first_page() {
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::UNPROCESSABLE_ENTITY,
+            ReaderError::InvalidFilter("the cursor isn't from this version of Spinto".into()),
+        );
+        let read = ReadError::observations("job attempts", &error);
+
+        assert_eq!(read.kind, "invalidFilter");
+        assert!(read.hint.contains("from its first page"), "{}", read.hint);
     }
 
     #[test]

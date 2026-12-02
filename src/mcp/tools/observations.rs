@@ -24,6 +24,8 @@ nothing before installation or past retention, nothing from processes without Sp
 
 const LIST_JOBS: &str = "Lists queued job attempts newest first, as Spinto's observer recorded them when a worker settled each one: \
 job (`connection:id`), attempt number, name, queue, outcome as the queue reported it, duration, the workflow runs it advanced, and a trace link when the host exports traces. \
+Pass `nextCursor` back as `cursor` for the next page: the pages together hold every attempt once, even when many ended at the same time. \
+A job put back on its queue after it failed counts from 1 again, so one job can have two attempts with the same number. \
 Also returns throughput for the range: attempts by name and outcome, attempts per minute and duration percentiles, with `aggregation` saying exactly what was counted. \
 A worker that was killed never settles its attempt, so such an attempt appears only in inspect_job and inspect_run_attempts.";
 
@@ -59,7 +61,7 @@ pub struct ListJobsParams {
     #[serde(default)]
     #[schemars(with = "Range", transform = optional)]
     pub range: Option<Range>,
-    /// The `nextCursor` of the previous page.
+    /// The `nextCursor` of the previous page, as it is. Any other text is refused.
     #[serde(default)]
     #[schemars(with = "String", transform = optional)]
     pub cursor: Option<String>,

@@ -66,6 +66,7 @@ function AdvancedRun({ link, base }: { link: RunJobLink; base: string }) {
  */
 export function JobHistoryView({ history, base }: { history: JobHistory; base: string }) {
     const last = history.attempts.at(-1);
+    const repeats = new Set(history.attempts.map((attempt) => attempt.attempt)).size < history.attempts.length;
 
     return (
         <div className="space-y-8" data-job={history.job}>
@@ -103,9 +104,16 @@ export function JobHistoryView({ history, base }: { history: JobHistory; base: s
                     <div className="min-w-0 space-y-8">
                         <ErrorInspector title="Failed for good with" error={history.failed} />
                         <Section title="Attempts">
+                            {repeats && (
+                                <p className={`text-sm ${subtle}`}>
+                                    The numbers repeat because the job was put back on its queue after it failed, as <Mono>queue:retry</Mono> does. The attempts
+                                    are in the order they ended.
+                                </p>
+                            )}
                             <ol aria-label="Attempts, first to last" className="divide-y divide-zinc-100 dark:divide-white/5">
-                                {history.attempts.map((attempt) => (
-                                    <Attempt key={attempt.attempt} attempt={attempt} />
+                                {/* A retried job counts from 1 again, so a number alone isn't a key. */}
+                                {history.attempts.map((attempt, index) => (
+                                    <Attempt key={index} attempt={attempt} />
                                 ))}
                             </ol>
                         </Section>

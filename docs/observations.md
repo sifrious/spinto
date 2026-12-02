@@ -9,6 +9,7 @@
 - [Retention](#retention)
 - [How runs use observations](#how-runs-use-observations)
 - [Reading observations](#reading-observations)
+    - [Paging through job attempts](#paging-through-job-attempts)
 - [Traces](#traces)
 - [What the observer can't see](#what-the-observer-cant-see)
 - [Testing](#testing)
@@ -121,6 +122,27 @@ Job names, workers' hosts and queues, and error lines go through the payload pol
 
 The MCP server offers the same records through `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`. `inspect_workflow_run` and `inspect_workflow_step` include observed tries because the reader merges them.
 
+A job that `queue:retry` puts back on its queue counts its attempts from 1 again, so one job can have two attempts with the same number. Spinto lists both, and `job(job)` then puts the attempts in the order they ended.
+
+<a name="paging-through-job-attempts"></a>
+### Paging through job attempts
+
+Pass a page's `nextCursor` as `cursor` to get the next one. The pages together hold every attempt exactly once, however many ended at the same time, with any filters and any page size from 1 to 100:
+
+- The list is ordered by when the attempt ended, then by job, then by attempt number, all descending. No two attempts have the same three, and the next page starts at the first attempt after the last one shown, in that same order.
+- `nextCursor` is opaque text that starts with `v1.`. Anything else is refused, with the status `422` and a message that says to start from the first page. That includes the cursors of Spinto 0.1.0, which were a time alone and lost attempts that ended at the same time.
+
+The list keeps changing while you page through it:
+
+| While you page | What you see |
+| --- | --- |
+| A worker settles another job | It's newer than the pages you've read, so it isn't on the pages to come. Start again from the first page to see it. |
+| The observer writes an attempt late, as it does up to two seconds after the attempt ended | It's on the page its time belongs to, if that page is still to come. |
+| `spinto:prune` deletes attempts | They're missing from the pages to come. |
+| You filter by `range` | The range counts back from the moment each page is read, so attempts at its old end can leave it. |
+
+The Traces page and `list_job_history` read the same pages. No report exports job attempts. Runs, failed jobs and batches page by their tables' primary keys, which are unique on their own.
+
 <a name="traces"></a>
 ## Traces
 
@@ -139,7 +161,7 @@ When the application exports traces, each observation keeps the trace ID of the 
 <a name="testing"></a>
 ## Testing
 
-`tests/observations_derive.rs` covers the rules, and `tests/observations_sqlite.rs` the tables, the prune command and the missing-table path. `tests/observations_postgres.rs` kills a real worker with SIGKILL in the middle of a step, starts another, and checks the reader and the MCP tools against the result. It needs PostgreSQL and the example binary:
+`tests/pagination.rs` reads every page size from 1 to 100 over tied times and compares the pages with the table, on SQLite and, with `SPINTO_PAGINATION_DATABASE_URL`, on PostgreSQL. `tests/observations_derive.rs` covers the rules, and `tests/observations_sqlite.rs` the tables, the prune command and the missing-table path. `tests/observations_postgres.rs` kills a real worker with SIGKILL in the middle of a step, starts another, and checks the reader and the MCP tools against the result. It needs PostgreSQL and the example binary:
 
 ```shell
 cargo build

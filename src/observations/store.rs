@@ -96,14 +96,20 @@ pub struct AttemptQuery {
     pub queue: Option<String>,
     pub outcome: Option<String>,
     pub since: Option<Timestamp>,
-    /// Only attempts that ended before this time: the previous page's last.
-    pub before: Option<Timestamp>,
+    /// Only attempts after this one in the list's order: the previous page's last.
+    pub after: Option<AttemptKey>,
     pub limit: u64,
 }
 
-/// Job attempts newest first, with the advances that ran inside them.
+/// Where a job attempt stands in the job history: when it ended, its job, then its number. The
+/// table's key is (`kind`, `subject`, `part`, `attempt`, `at`) and `part` is empty for every
+/// `job-attempt`, so no two attempts have the same one.
+pub type AttemptKey = (Timestamp, String, i64);
+
+/// Job attempts newest first. Attempts that ended at the same time are ordered by job, then by
+/// attempt number, both descending, as the database compares them.
 pub async fn job_attempts(query: &AttemptQuery) -> laravel::Result<Vec<ObservationRow>> {
-    let mut found = rows(
+    rows(
         observations()
             .filter(col("kind").eq(JOB_ATTEMPT))
             .when_some(query.name.clone(), |q, name| q.filter(col("name").eq(name)))
@@ -114,17 +120,29 @@ pub async fn job_attempts(query: &AttemptQuery) -> laravel::Result<Vec<Observati
                 q.filter(col("outcome").eq(outcome))
             })
             .when_some(query.since, |q, since| q.filter(col("at").ge(since)))
-            .when_some(query.before, |q, before| q.filter(col("at").lt(before)))
+            // The order's own predicate. `at <= ?` outside the `or` lets the index on `at` bound it.
+            .when_some(query.after.clone(), |q, (at, job, attempt)| {
+                let tied = col("subject").lt(job.as_str())
+                    | (col("subject").eq(job.as_str()) & col("attempt").lt(attempt));
+                q.filter(col("at").le(at) & (col("at").lt(at) | tied))
+            })
             .order_by(col("at").desc())
+            .order_by(col("subject").desc())
+            .order_by(col("attempt").desc())
             .limit(query.limit.min(MAX_ROWS)),
     )
-    .await?;
-    let jobs: Vec<String> = found
+    .await
+}
+
+/// The advances that ran inside the given job attempts.
+pub async fn advances_in(attempts: &[ObservationRow]) -> laravel::Result<Vec<ObservationRow>> {
+    let jobs: Vec<&String> = attempts
         .iter()
-        .map(|row| row.subject.clone())
+        .map(|row| &row.subject)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
+    let mut found = Vec::new();
     for chunk in jobs.chunks(CHUNK) {
         found.extend(
             rows(

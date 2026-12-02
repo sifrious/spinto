@@ -333,6 +333,68 @@ fn job_history_lists_every_attempt_number_and_the_runs_it_advanced() {
     assert_eq!(unseen.attempts[0].source, Source::Derived);
 }
 
+/// `queue:retry` starts a job's count again, so one job can settle attempt 1 twice. Both are
+/// attempts: neither the list nor the job's history may keep only one of them.
+#[test]
+fn a_retried_jobs_repeated_attempt_numbers_are_separate_attempts() {
+    let job = "database:7";
+    let mut failed = job_attempt(job, 1, "failed", "2026-12-02T09:00:09.9");
+    failed.kind = "job-failed".into();
+    failed.error_line = Some("the mail server refused the message".into());
+    let mut rows = vec![
+        failed,
+        job_attempt(job, 1, "failed", "2026-12-02T09:00:10"),
+        in_job(
+            ended(
+                row("advance", "", 0, "2026-12-02T09:30:09"),
+                "succeeded",
+                900,
+            ),
+            job,
+            1,
+        ),
+        job_attempt(job, 1, "succeeded", "2026-12-02T09:30:10"),
+    ];
+    let settled = |rows: &[ObservationRow]| -> Vec<ObservationRow> {
+        rows.iter()
+            .filter(|row| row.kind == "job-attempt")
+            .cloned()
+            .collect()
+    };
+    let outcomes = |attempts: &[spinto::contracts::observations::JobAttempt]| -> Vec<String> {
+        attempts
+            .iter()
+            .map(|attempt| attempt.outcome.as_value().unwrap().clone())
+            .collect()
+    };
+
+    let history =
+        derive::job_history(job, &rows, None, &PayloadPolicy::default(), provenance()).unwrap();
+    assert_eq!(outcomes(&history.attempts), ["failed", "succeeded"]);
+    // What ran inside an attempt belongs to the one that ended after it.
+    assert!(history.attempts[0].error.as_value().is_some());
+    assert_eq!(history.attempts[1].error, Known::None);
+    assert!(history.attempts[0].runs.is_empty());
+    assert_eq!(history.attempts[1].runs, [RUN]);
+
+    // Two attempts, then the job put back and settled on its first: the order they ended in.
+    let mut twice = rows.clone();
+    twice.insert(2, job_attempt(job, 2, "failed", "2026-12-02T09:10:00"));
+    let history =
+        derive::job_history(job, &twice, None, &PayloadPolicy::default(), provenance()).unwrap();
+    let numbers: Vec<u32> = history
+        .attempts
+        .iter()
+        .map(|attempt| attempt.attempt)
+        .collect();
+    assert_eq!(numbers, [1, 2, 1]);
+
+    // The list keeps the order the rows came in, which is the order the next page goes on from.
+    rows.reverse();
+    let listed = derive::job_attempt_list(&settled(&rows), &[], None, &PayloadPolicy::default());
+    assert_eq!(outcomes(&listed), ["succeeded", "failed"]);
+}
+
 #[test]
 fn the_attempt_tree_nests_tries_in_advances_in_job_attempts() {
     let rows = killed_worker();

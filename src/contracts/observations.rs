@@ -78,7 +78,9 @@ pub struct JobHistory {
     pub name: Known<String>,
     pub queue: Known<String>,
     /// In attempt order. An attempt number below the highest that Spinto has no observation of is
-    /// listed with `source: derived` and unknown values, never skipped.
+    /// listed with `source: derived` and unknown values, never skipped. A job put back on its queue
+    /// after it failed, as `queue:retry` does, counts from 1 again: its numbers then repeat, and
+    /// the attempts are in the order they ended.
     pub attempts: Vec<JobAttempt>,
     /// The error the job failed for good with.
     pub failed: Known<ErrorRecord>,
