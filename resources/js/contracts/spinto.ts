@@ -6,6 +6,7 @@
 
 import type { QueueCapabilities } from './queues';
 
+export * from './evidence';
 export * from './queues';
 
 export const CONTRACT_VERSION = 'spinto.v1';

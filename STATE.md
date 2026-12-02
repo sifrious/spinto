@@ -116,3 +116,4 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C11: Spinto never replaces the host's trace exporter and never reads the runtime's private cache keys.
 - C12: Recording an observation never fails or noticeably slows the job that produced it.
 - C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.
+- C14: Spinto never shows more certainty than its records support. The facts about a run (R100) are separate; a successful merge isn't completeness, agreement with the runtime isn't completeness, and a loss that can't be counted is unknown, never zero.

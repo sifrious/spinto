@@ -79,6 +79,11 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | R90 | E | When a developer replays a run on its page, the system shows the run's graph and its entries' times as they stood at a chosen moment, holding only what was known then, and moves only between the run's creation, the times on its timeline (from the store and from Spinto's observer) and the time the store was read, with the playback speed on screen. |
 | R91 | A | Views are SVG and HTML drawn by Spinto's own components, with no charting or animation library, and motion follows the reader's reduced-motion setting (owner, 2 Dec: "use as few dependencies as possible for this and keep them consistent and beautiful"). |
 
+### Evidence
+| ID | E/A | Requirement |
+|----|-----|-------------|
+| R100 | E | When a developer or an agent reads a run, the system shows these as separate facts, none derived from another: what the runtime says about the run, whether Spinto holds everything it was asked to show, what Spinto's observer covered, whether the records agree with the runtime, whether they were read at one moment, and whether the declared behaviors held. |
+
 ### Technology the owner chose
 | ID | E/A | Requirement |
 |----|-----|-------------|
@@ -123,3 +128,6 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 - scheduled: a future time the runtime has set, which has not happened yet.
 - view: a drawing of records Spinto has already read, such as a run's graph, its timeline or its attempt tree. A view stores nothing.
 - replay: a run shown as it stood at a chosen recorded moment.
+- completeness: whether something holds everything it was asked for: complete, partial (something is known to be missing) or unknown.
+- bound: a limit, sample or budget on one read, with what it left out.
+- observer: Spinto's recorder in one process, for one lifetime of that process.
