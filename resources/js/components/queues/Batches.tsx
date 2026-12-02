@@ -4,6 +4,7 @@ import { ActionCommands, TableSection } from '../admin';
 import { Identifier, KnownValue, Meta, StatCard, StatusBadge, StatusCounts, Time } from '../ui';
 import { EvidencePanel } from '../workflows/inspector/EvidencePanel';
 import { Section, SectionLevel } from '../workflows/inspector/Section';
+import { jobHref } from '../jobs/links';
 import type { BatchDetail, BatchSummary } from './types';
 
 const number = new Intl.NumberFormat('en');
@@ -122,7 +123,7 @@ export function BatchDetailView({ detail, base, connection }: { detail: BatchDet
                                         {members.map((member) => (
                                             <Table.Row key={member.jobId}>
                                                 <Table.Cell className="py-2">
-                                                    <Identifier value={member.jobId} label="job ID" />
+                                                    <Identifier value={member.jobId} label="job ID" href={jobHref(base, member.jobId)} />
                                                 </Table.Cell>
                                                 <Table.Cell className="py-2">
                                                     <StatusBadge status={member.status} raw={member.statusRaw} />

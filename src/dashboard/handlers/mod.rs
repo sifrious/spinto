@@ -3,10 +3,12 @@
 mod environment;
 mod failures;
 mod list;
+mod observed;
 mod overview;
 mod queues;
 mod run;
 mod runs;
+mod verification;
 mod waiting;
 mod workflows;
 
@@ -28,6 +30,10 @@ pub fn routes(route: &mut Router) {
     route.get("/failed-jobs/{job}", queues::failed_job);
     route.get("/batches", queues::batches);
     route.get("/batches/{batch}", queues::batch);
+    route.get("/workers", observed::workers);
+    route.get("/traces", observed::traces);
+    route.get("/jobs/{job}", observed::job);
+    route.get("/verification", verification::index);
     route.get("/environment", environment::show);
 }
 
@@ -77,9 +83,9 @@ const SECTIONS: [Section; 12] = [
     section("queues", "Queues", "/queues", "inbox-stack", QUEUES, true),
     section("failed-jobs", "Failed jobs", "/failed-jobs", "exclamation-circle", QUEUES, true),
     section("batches", "Batches", "/batches", "rectangle-group", QUEUES, true),
-    section("workers", "Workers", "/workers", "cpu-chip", None, false),
-    section("traces", "Traces", "/traces", "bars-3-bottom-left", None, false),
-    section("verification", "Verification", "/verification", "check-badge", None, false),
+    section("workers", "Workers", "/workers", "cpu-chip", QUEUES, true),
+    section("traces", "Traces", "/traces", "bars-3-bottom-left", None, true),
+    section("verification", "Verification", "/verification", "check-badge", None, true),
     section("environment", "Environment", "/environment", "server-stack", None, true),
 ];
 
@@ -135,6 +141,9 @@ mod tests {
                 "queues",
                 "failed-jobs",
                 "batches",
+                "workers",
+                "traces",
+                "verification",
                 "environment"
             ]
         );
@@ -143,8 +152,11 @@ mod tests {
         assert_eq!(items[4].group.as_deref(), Some("Workflows"));
         assert_eq!(items[6].href, "/spinto/failed-jobs");
         assert_eq!(items[6].group.as_deref(), Some("Queues"));
-        assert_eq!(items[8].href, "/spinto/environment");
-        assert_eq!(items[8].group, None);
+        assert_eq!(items[8].href, "/spinto/workers");
+        assert_eq!(items[8].group.as_deref(), Some("Queues"));
+        assert_eq!(items[10].href, "/spinto/verification");
+        assert_eq!(items[11].href, "/spinto/environment");
+        assert_eq!(items[11].group, None);
     }
 
     #[test]

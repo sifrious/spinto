@@ -2,7 +2,7 @@
 //!
 //! `GET {path}/runs/{run}?entry=step:charge%20card` renders `Runs/Show`. The `entry` parameter
 //! selects a journal entry so a link can point at one step; the page keeps it in the URL as the
-//! selection changes. Open pages refresh with partial reloads of `detail` only.
+//! selection changes. Open pages refresh with partial reloads of `detail` and `attempts`.
 
 use laravel::http::{Query, StatusCode};
 use laravel::inertia::{self, Page, props};
@@ -10,7 +10,7 @@ use laravel::routing::Params;
 use laravel::workflow::RunId;
 use serde::Serialize;
 
-use super::list::ReadError;
+use super::list::{Outcome, ReadError};
 use crate::config::SpintoConfig;
 use crate::contracts::RunDetail;
 use crate::workflows::Reader;
@@ -64,11 +64,22 @@ pub async fn show(
         _ => None,
     };
 
+    // The run's job attempts, advances and step tries as Spinto observed them (SPEC R25, R32).
+    // Open pages re-read them with `detail`.
+    let tree_id = id.clone();
+    let attempts = inertia::lazy(move || async move {
+        Outcome::of_observations(
+            "the run's job attempts",
+            Reader::new().attempt_tree(&tree_id).await,
+        )
+    });
+
     Ok(inertia::render(
         "Runs/Show",
         props! {
             runId => id,
             detail,
+            attempts => attempts,
             selected,
             unknownEntry => unknown_entry,
             missing => None::<Missing>,

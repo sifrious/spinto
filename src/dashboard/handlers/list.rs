@@ -129,7 +129,41 @@ impl<T> Outcome<T> {
     }
 }
 
+impl<T> Outcome<T> {
+    /// A read of Spinto's own observation tables: its value, or why it failed, in words about
+    /// those tables. A refused filter reads as it does for runs.
+    pub fn of_observations(what: &str, result: laravel::Result<T>) -> Self {
+        match result {
+            Ok(value) => Self::Ok { value },
+            Err(error) => Self::Error {
+                error: ReadError::observations(what, &error),
+            },
+        }
+    }
+}
+
 impl ReadError {
+    /// Why a read of Spinto's observation tables failed. The reader logged the cause.
+    pub fn observations(what: &str, error: &laravel::Error) -> Self {
+        if error
+            .downcast_ref::<crate::observations::Unreadable>()
+            .is_none()
+        {
+            return Self::new(what, error);
+        }
+
+        Self {
+            kind: "storeError",
+            title: format!("Spinto couldn't read {what}"),
+            hint: "Spinto records job attempts, workers and step tries in its own tables, \
+                   spinto_observations and spinto_worker_sightings, which the application's \
+                   `migrate` creates. Run it if they are missing; the application's log has the \
+                   error. This page tries again on its own."
+                .to_owned(),
+            missing: Vec::new(),
+        }
+    }
+
     /// Why a read of the queue's tables failed. A filter Spinto refused reads as it does for runs;
     /// any other failure is the database's, whose text goes to the log only.
     pub fn queue(what: &str, error: &laravel::Error) -> Self {
@@ -455,6 +489,19 @@ mod tests {
 
         assert!(json.contains("\"invalidFilter\""));
         assert!(!json.contains("<script>"), "{json}");
+    }
+
+    #[test]
+    fn an_unreadable_observation_table_says_to_migrate() {
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::SERVICE_UNAVAILABLE,
+            crate::observations::Unreadable,
+        );
+        let json = serde_json::to_value(Outcome::<u32>::of_observations("the workers", Err(error)))
+            .unwrap();
+
+        assert_eq!(json["error"]["title"], "Spinto couldn't read the workers");
+        assert!(json["error"]["hint"].as_str().unwrap().contains("migrate"));
     }
 
     #[test]

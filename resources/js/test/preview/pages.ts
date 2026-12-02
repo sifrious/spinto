@@ -17,7 +17,13 @@ import recordedCapabilities from '../../../../tests/fixtures/capabilities.json';
 import type { Capabilities } from '../../contracts/spinto';
 import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from '../../components/queues/testing';
 import { checkedRun } from '../../components/workflows/testing/fixtures';
-import { AttemptTreeDesign, WorkersDesign } from './designs';
+import JobShow, { type JobPageProps } from '../../pages/Jobs/Show';
+import TracesIndex, { type TracesPageProps } from '../../pages/Traces/Index';
+import VerificationIndex, { type VerificationPageProps } from '../../pages/Verification/Index';
+import WorkersIndex, { type WorkersPageProps } from '../../pages/Workers/Index';
+import { attemptsTable, observed } from '../../components/traces/testing';
+import { results } from '../../components/verification/testing';
+import { actions as workerActions, table as workersTable, workers } from '../../components/workers/testing';
 import { awaitingRun, failedRun, noFilters, now, overview, overviewData, retryRun, run, runsTable, sleepingRun, waitingTable, workflow, workflowsTable } from '../fixtures';
 
 type Preview = { component: string; page: ComponentType<never>; url: string; props: object };
@@ -207,8 +213,59 @@ export const previews: Record<string, Preview> = {
         url: `/spinto/runs/${checkedRun().run.id}`,
         props: { runId: checkedRun().run.id, detail: checkedRun(), selected: null, unknownEntry: null, missing: null, unreadable: null, pollMs: 0 } satisfies RunsShowProps,
     },
-    'Design/Workers': { component: 'Design/Workers', page: WorkersDesign as ComponentType<never>, url: '/spinto/workers', props: {} },
-    'Design/AttemptTree': { component: 'Design/AttemptTree', page: AttemptTreeDesign as ComponentType<never>, url: '/spinto/traces', props: {} },
+    'Runs/Show:attempts': {
+        component: 'Runs/Show',
+        page: RunsShow as ComponentType<never>,
+        url: `/spinto/runs/${observed.run().run.id}`,
+        props: {
+            runId: observed.run().run.id,
+            detail: observed.run(),
+            attempts: { state: 'ok', value: observed.tree() },
+            selected: null,
+            unknownEntry: null,
+            missing: null,
+            unreadable: null,
+            pollMs: 0,
+        } satisfies RunsShowProps,
+    },
+    'Workers/Index': {
+        component: 'Workers/Index',
+        page: WorkersIndex as ComponentType<never>,
+        url: '/spinto/workers',
+        props: {
+            table: workersTable,
+            pollSeconds: 0,
+            workers: { state: 'ok', value: workers() },
+            actions: workerActions,
+            cloud: { state: 'unsupported', reason: 'the application isn’t on Laravel Cloud' },
+        } satisfies WorkersPageProps,
+    },
+    'Traces/Index': {
+        component: 'Traces/Index',
+        page: TracesIndex as ComponentType<never>,
+        url: '/spinto/traces',
+        props: {
+            table: attemptsTable(),
+            pollSeconds: 0,
+            tracing: {
+                exporter: { state: 'unsupported', reason: 'tracing isn’t configured: neither OTEL_EXPORTER_OTLP_TRACES_ENDPOINT nor OTEL_EXPORTER_OTLP_ENDPOINT is set' },
+                viewer: { state: 'unsupported', reason: 'SPINTO_TRACE_URL isn’t set, so trace IDs show without a link to a trace viewer' },
+            },
+            rows: { state: 'ok', value: observed.attempts() },
+        } satisfies TracesPageProps,
+    },
+    'Jobs/Show': {
+        component: 'Jobs/Show',
+        page: JobShow as ComponentType<never>,
+        url: `/spinto/jobs/${encodeURIComponent(observed.job().job)}`,
+        props: { job: observed.job().job, pollSeconds: 0, history: { state: 'ok', value: observed.job() } } satisfies JobPageProps,
+    },
+    'Verification/Index': {
+        component: 'Verification/Index',
+        page: VerificationIndex as ComponentType<never>,
+        url: '/spinto/verification',
+        props: { window: 25, workflows: { state: 'ok', value: results() } } satisfies VerificationPageProps,
+    },
 };
 
 function capabilities(): Capabilities {

@@ -12,8 +12,8 @@ use super::rows::{
 };
 use crate::config::SpintoConfig;
 use crate::contracts::queues::{
-    BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJobFilters, FailedJobs,
-    QueueCapabilities, QueueDepth, SizeSupport, TableSource,
+    BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJob, FailedJobFilters, FailedJobs,
+    Platform, QueueCapabilities, QueueDepth, SizeSupport, TableSource,
 };
 use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, SchemaCheck, Source};
 use crate::workflows::{PayloadPolicy, ReaderError};
@@ -234,6 +234,33 @@ impl Queues {
         })
     }
 
+    /// One failed job by its row's `id`. `None` when the application keeps no failed jobs, or the
+    /// table has no such row: `queue:retry`, `queue:forget` and `queue:prune-failed` remove rows.
+    pub async fn failed_job(&self, id: i64) -> laravel::Result<Option<FailedJob>> {
+        let config = laravel::config();
+        let FailedJobStore::Database(store) = &config.queue.failed else {
+            return Ok(None);
+        };
+        let row: Option<FailedRow> =
+            on(db::table(store.table.as_str()), store.connection.as_deref())
+                .filter(col("id").eq(id))
+                .select(FAILED_COLUMNS)
+                .first()
+                .await?;
+
+        Ok(row.map(|row| {
+            let provenance = derive::provenance(
+                Source::QueueStore,
+                "queue.failed".into(),
+                store.connection.clone(),
+                Some(store.table.clone()),
+                Some(format!("id={}", row.id)),
+                self.now(),
+            );
+            derive::failed_job(&row, &Self::policy(), provenance)
+        }))
+    }
+
     /// Batches newest first. Batch IDs are time-ordered, so the cursor is the last ID shown.
     pub async fn batches(
         &self,
@@ -451,15 +478,38 @@ impl Queues {
             },
             batches,
             job_history,
-            tracing: derive::tracing(
-                settings.and_then(|settings| settings.trace_exporter.as_deref()),
-            ),
-            platform: derive::platform(
-                config.app.laravel_cloud,
-                cloud_connection,
-                derive::cloud_link(cloud_url, "The environment's queues, logs and workers"),
-            ),
+            tracing: self.tracing(),
+            platform: self.platform("The environment's queues, logs and workers"),
         }
+    }
+
+    /// Where the application runs, from its configuration alone. On Laravel Cloud, `cloud` links to
+    /// `SPINTO_CLOUD_URL`, or Cloud's front page, with `label` saying where to go from there.
+    pub fn platform(&self, label: &str) -> Platform {
+        let config = laravel::config();
+        let cloud_url = config
+            .get::<SpintoConfig>()
+            .and_then(|settings| settings.cloud_url.as_deref());
+        let cloud_connection = config
+            .queue
+            .connections
+            .values()
+            .any(|connection| connection.driver() == CLOUD_DRIVER);
+
+        derive::platform(
+            config.app.laravel_cloud,
+            cloud_connection,
+            derive::cloud_link(cloud_url, label),
+        )
+    }
+
+    /// Whether the application exports traces, from the variable that configures its exporter.
+    pub fn tracing(&self) -> Known<String> {
+        derive::tracing(
+            laravel::config()
+                .get::<SpintoConfig>()
+                .and_then(|settings| settings.trace_exporter.as_deref()),
+        )
     }
 }
 

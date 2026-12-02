@@ -14,9 +14,15 @@ export type AttemptWaterfallProps = {
     tree: AttemptTree;
     /** When the tree was read: an unfinished advance or try runs to here. */
     readAt: string;
-    /** The run page's link to an entry, for a step try's name. */
-    entryHref?: (entryId: string) => string;
+    /** The entry the run page has selected, shared with its graph, timeline and inspector. */
+    selected?: string | null;
+    /** Select a step try's entry, as a click on its graph node does. */
+    onSelect?: (entryId: string) => void;
+    /** A job's history page, for a job attempt's name (SPEC R25). */
+    jobHref?: (job: string) => string;
 };
+
+type RowLinks = Pick<AttemptWaterfallProps, 'selected' | 'onSelect' | 'jobHref'>;
 
 // Static, so Tailwind sees every class.
 const indent = ['ps-0', 'ps-5', 'ps-10'] as const;
@@ -27,12 +33,13 @@ const indent = ['ps-0', 'ps-5', 'ps-10'] as const;
  * where the time went; every number is written beside them. The nesting is real list nesting, so it reads in order
  * without the bars.
  */
-export function AttemptWaterfall({ tree, readAt, entryHref }: AttemptWaterfallProps) {
+export function AttemptWaterfall({ tree, readAt, selected = null, onSelect, jobHref }: AttemptWaterfallProps) {
+    const links: RowLinks = { selected, onSelect, jobHref };
     const { span, rows } = useMemo(() => waterfall(tree, readAt), [tree, readAt]);
     const groups = useMemo(() => nest(rows), [rows]);
 
     return (
-        <div className="space-y-4" data-waterfall="">
+        <div className="@container space-y-4" data-waterfall="">
             {!hasTraces(tree) && <TracingNotConfigured />}
 
             {tree.gaps.length > 0 && (
@@ -57,17 +64,17 @@ export function AttemptWaterfall({ tree, readAt, entryHref }: AttemptWaterfallPr
                         <ol aria-label="Job attempts, with the advances and step tries inside them" className="divide-y divide-zinc-100 dark:divide-white/5">
                             {groups.map((job) => (
                                 <li key={job.row.key}>
-                                    <Row row={job.row} span={span} entryHref={entryHref} />
+                                    <Row row={job.row} span={span} {...links} />
                                     {job.advances.length > 0 && (
                                         <ol aria-label={`Advances in ${job.row.subtitle}`}>
                                             {job.advances.map((advance) => (
                                                 <li key={advance.row.key}>
-                                                    <Row row={advance.row} span={span} entryHref={entryHref} />
+                                                    <Row row={advance.row} span={span} {...links} />
                                                     {advance.tries.length > 0 && (
                                                         <ol aria-label="Step tries in this advance">
                                                             {advance.tries.map((attempt) => (
                                                                 <li key={attempt.key}>
-                                                                    <Row row={attempt} span={span} entryHref={entryHref} />
+                                                                    <Row row={attempt} span={span} {...links} />
                                                                 </li>
                                                             ))}
                                                         </ol>
@@ -101,12 +108,13 @@ function nest(rows: WaterfallRow[]): Nested[] {
     return jobs;
 }
 
-const grid = 'grid grid-cols-[minmax(0,1fr)_5rem] gap-x-4 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_5rem] lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_5rem]';
+// By the waterfall's own width, not the window's: beside the run page's inspector it gets far less than the window.
+const grid = 'grid grid-cols-[minmax(0,1fr)_5rem] gap-x-4 @2xl:grid-cols-[minmax(0,15rem)_minmax(0,1fr)_5rem] @4xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_5rem]';
 
 /** Where the time axis starts, and how long it spans. */
 function Axis({ span }: { span: Span }) {
     return (
-        <div className={cn(grid, 'pb-2 text-xs text-zinc-500 max-sm:hidden dark:text-zinc-400')} aria-hidden="true">
+        <div className={cn(grid, 'pb-2 text-xs text-zinc-500 @max-2xl:hidden dark:text-zinc-400')} aria-hidden="true">
             <span>Job attempt › advance › step try</span>
             <span className="flex justify-between font-mono tabular-nums">
                 <span>{formatClock(Date.parse(span.start))}</span>
@@ -117,13 +125,19 @@ function Axis({ span }: { span: Span }) {
     );
 }
 
-function Row({ row, span, entryHref }: { row: WaterfallRow; span: Span | null; entryHref?: ((entryId: string) => string) | undefined }) {
-    const href = row.entryId && entryHref ? entryHref(row.entryId) : null;
+function Row({ row, span, selected, onSelect, jobHref }: { row: WaterfallRow; span: Span | null } & RowLinks) {
+    const href = row.job && jobHref ? jobHref(row.job) : null;
+    const isSelected = row.entryId !== null && row.entryId === selected;
     const title = <span className={cn('truncate font-mono text-[0.8125rem]', row.depth === 0 ? 'font-medium text-zinc-900 dark:text-white' : 'text-zinc-800 dark:text-zinc-100')}>{row.title}</span>;
 
     return (
-        <div className={cn(grid, 'items-center gap-y-1.5 py-2')} data-row={row.kind} data-status={row.status}>
-            <div className={cn('col-span-2 min-w-0 sm:col-span-1', indent[row.depth])}>
+        <div
+            className={cn(grid, 'items-center gap-y-1.5 py-2', isSelected && '-mx-2 rounded-md bg-zinc-100 px-2 dark:bg-white/10')}
+            data-row={row.kind}
+            data-status={row.status}
+            data-selected={isSelected || undefined}
+        >
+            <div className={cn('col-span-2 min-w-0 @2xl:col-span-1', indent[row.depth])}>
                 <div className="flex min-w-0 items-baseline gap-1.5">
                     {row.depth > 0 && (
                         <span aria-hidden="true" className="text-zinc-400 dark:text-zinc-500">
@@ -134,6 +148,16 @@ function Row({ row, span, entryHref }: { row: WaterfallRow; span: Span | null; e
                         <Link href={href} className="min-w-0 truncate underline-offset-4 hover:underline">
                             {title}
                         </Link>
+                    ) : row.entryId && onSelect ? (
+                        <button
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => onSelect(row.entryId!)}
+                            className="min-w-0 truncate rounded-sm text-start underline-offset-4 hover:underline"
+                        >
+                            {title}
+                            <span className="sr-only">, {row.subtitle}</span>
+                        </button>
                     ) : (
                         title
                     )}
@@ -166,8 +190,14 @@ function Row({ row, span, entryHref }: { row: WaterfallRow; span: Span | null; e
                 )}
             </div>
 
-            {(row.error || row.trace) && (
-                <div className={cn('col-span-full flex min-w-0 flex-col gap-1 text-sm', indent[row.depth], row.depth > 0 && 'sm:ps-4')}>
+            {(row.error || row.trace || row.status === 'interrupted') && (
+                <div className={cn('col-span-full flex min-w-0 flex-col gap-1 text-sm', indent[row.depth], row.depth > 0 && '@2xl:ps-4')}>
+                    {row.status === 'interrupted' && (
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300" data-interrupted="">
+                            Spinto saw this try start, and its worker’s job ended before the try did. The runtime doesn’t count such a try, so the step ran
+                            more often than its count of tries says.
+                        </p>
+                    )}
                     {row.error && <ErrorLine error={row.error} />}
                     {row.trace && (
                         <span className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-500 dark:text-zinc-400">

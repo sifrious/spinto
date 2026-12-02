@@ -133,24 +133,11 @@ pub async fn failed_jobs(Query(query): Query<FailedJobsQuery>) -> Page {
     )
 }
 
-/// One failed job, found by its row's `id`. The list's own read finds it: the page that starts
-/// just after the ID, one row long.
+/// One failed job, found by its row's `id`.
 pub async fn failed_job(Params(id): Params<String>) -> Page {
     let job = match id.trim().parse::<i64>() {
         Ok(row) if row > 0 => {
-            let filters = FailedJobFilters {
-                connection: None,
-                queue: None,
-                cursor: Some((row + 1).to_string()),
-                per_page: Some(1),
-            };
-            let read = Queues::new().failed_jobs(&filters).await.map(|jobs| {
-                jobs.page
-                    .as_value()
-                    .and_then(|page| page.items.iter().find(|job| job.id == row).cloned())
-            });
-
-            Outcome::of_queue("the failed job", read)
+            Outcome::of_queue("the failed job", Queues::new().failed_job(row).await)
         }
         _ => Outcome::Ok { value: None },
     };
