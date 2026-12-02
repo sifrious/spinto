@@ -1,5 +1,6 @@
 import { ResourceList, type ListPageProps } from '../../components/admin';
 import { knownValue, Mono, ScheduledTime } from '../../components/ui';
+import { formatTries } from '../../components/workflows/status';
 import type { ReactNode } from 'react';
 import type { RunSummary } from '../../contracts/spinto';
 
@@ -64,7 +65,7 @@ function WaitingFor({ run }: { run: RunSummary }) {
                     what={
                         <>
                             Another try of{entry ? <> <Mono className="text-zinc-900 dark:text-white">{entry.name}</Mono></> : ' a failed step'}
-                            {tries !== null && <span className="text-zinc-500 dark:text-zinc-400"> after {tries === 1 ? '1 try' : `${tries} tries`}</span>}
+                            {tries !== null && <span className="text-zinc-500 dark:text-zinc-400"> after {formatTries(tries)}</span>}
                         </>
                     }
                     when={wake ? <ScheduledTime value={wake} future="next try" past="next try was due" /> : 'the store has no retry time'}

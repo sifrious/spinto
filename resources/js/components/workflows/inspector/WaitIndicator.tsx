@@ -1,26 +1,14 @@
-import type { Tone, WaitState } from '../../../contracts/spinto';
 import { CopyButton } from '../CopyButton';
 import { KnownValue } from '../KnownValue';
-import { StatusWord } from '../StatusBadge';
-import { Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
-import { toneText } from '../status';
+import { StatusWord, Time, between, formatDuration, formatRelative, scheduledPhrase } from '../../ui';
 import { Fact, Facts, Section } from './Section';
-import { type ResolvedWait, waitStateWords } from './waits';
-
-const stateTones: Record<WaitState | 'unknown', Tone> = {
-    waiting: 'info',
-    resumed: 'success',
-    timedOut: 'warning',
-    claimed: 'neutral',
-    unknown: 'neutral',
-};
+import type { ResolvedWait } from './waits';
 
 /**
  * A wait's token and what happened to it: since when, its scheduled timeout, and the actual resume.
  * The timeout is a plan; only the resume time is something that happened.
  */
 export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWait; now: number; title?: string }) {
-    const tone = stateTones[wait.state];
     const comparison =
         wait.since.state === 'value' && wait.resumedAt.state === 'value'
             ? `Resumed ${formatDuration(between(wait.since.value, wait.resumedAt.value))} after it began${
@@ -38,7 +26,8 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     </span>
                 </Fact>
                 <Fact label="State">
-                    <StatusWord tone={tone} label={waitStateWords[wait.state]} className={toneText[tone]} />
+                    {/* A purged run's wait has ended, and the store no longer says whether a resume or its timeout ended it. */}
+                    <StatusWord status={wait.state} label={wait.state === 'unknown' ? 'Ended, how is unknown' : undefined} />
                 </Fact>
                 <Fact label="Since">
                     <KnownValue known={wait.since}>

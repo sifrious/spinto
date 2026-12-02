@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { KnownValue, labelFor, shorten, StatusBadge, toneFor } from '.';
+import { describeStatus, KnownValue, labelFor, shorten, StatusBadge, StatusWord, toneFor } from '.';
 
 describe('shorten', () => {
     it('keeps the start and the end of a UUID, which differ between runs started together', () => {
@@ -19,6 +19,33 @@ describe('toneFor', () => {
         expect(toneFor('something new')).toBe('neutral');
         expect(labelFor('awaitingResume')).toBe('Awaiting resume');
     });
+
+    it('gives every run and entry status one tone', () => {
+        expect(toneFor('running')).toBe('info');
+        expect(toneFor('waiting')).toBe('info');
+        expect(toneFor('pending')).toBe('neutral');
+        expect(toneFor('cancelled')).toBe('neutral');
+        expect(toneFor('unrecognized')).toBe('neutral');
+        expect(toneFor(null)).toBe('neutral');
+    });
+
+    it('warns while a step waits out its backoff, and not while a run awaits a resume', () => {
+        expect(toneFor('retryScheduled')).toBe('warning');
+        expect(toneFor('awaitingResume')).toBe('info');
+        expect(labelFor('retryScheduled')).toBe('Retry scheduled');
+    });
+});
+
+describe('describeStatus', () => {
+    it('shows an unfinished run by its activity, in the activity\'s tone', () => {
+        expect(describeStatus({ status: 'waiting', activity: 'retryScheduled' })).toEqual({ shown: 'retryScheduled', tone: 'warning', label: 'Retry scheduled' });
+        expect(describeStatus({ status: 'completed', activity: 'finished' })).toEqual({ shown: 'completed', tone: 'success', label: 'Completed' });
+    });
+
+    it('shows the raw value of a status it does not recognize', () => {
+        expect(describeStatus({ status: 'unrecognized', raw: 'paused' }).label).toBe('paused');
+        expect(describeStatus({ status: 'completed', raw: 'completed' }).label).toBe('Completed');
+    });
 });
 
 describe('StatusBadge', () => {
@@ -26,6 +53,22 @@ describe('StatusBadge', () => {
         render(<StatusBadge status="waiting" activity="sleeping" />);
 
         expect(screen.getByText('Sleeping')).toBeTruthy();
+        expect(document.querySelector('[data-spinto-tone="info"]')?.textContent).toBe('Sleeping (status waiting)');
+    });
+});
+
+describe('StatusWord', () => {
+    it('puts the word beside a dot in its tone, and lets a caller word it for its place', () => {
+        render(
+            <>
+                <StatusWord status="retryScheduled" />
+                <StatusWord status="failed" label="Failed, then tried again" />
+            </>,
+        );
+
+        expect(document.querySelector('[data-status="retryScheduled"]')?.textContent).toBe('Retry scheduled');
+        expect(document.querySelector('[data-status="retryScheduled"]')?.className).toContain('text-tone-warning');
+        expect(document.querySelector('[data-status="failed"]')?.textContent).toBe('Failed, then tried again');
     });
 });
 

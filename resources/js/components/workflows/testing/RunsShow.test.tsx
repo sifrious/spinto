@@ -62,7 +62,7 @@ describe('a completed run', () => {
 
         expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('customers.onboard');
         expect(screen.getAllByText('01a234e7-54c4-7cff-a642-8db30aea053d').length).toBeGreaterThan(0);
-        expect(document.querySelector('header [data-tone="success"]')?.textContent).toBe('completed');
+        expect(document.querySelector('header [data-spinto-tone="success"]')?.textContent).toBe('Completed');
         expect(screen.getByText('29.4s')).toBeTruthy();
         expect(within(screen.getByRole('list', { name: 'Attributes' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
             'customer1',
@@ -110,8 +110,8 @@ describe('a completed run', () => {
 
         const checks = document.querySelector('[data-inspector] [data-checks]')!;
 
-        expect(checks.textContent).toContain('passAgrees with the runtime');
-        expect(checks.textContent).toContain('passStore schema');
+        expect(checks.textContent).toContain('PassedAgrees with the runtime');
+        expect(checks.textContent).toContain('PassedStore schema');
         expect(document.querySelector('[data-provenance]')?.textContent).toContain('workflow_runs');
         expect(document.querySelector('[data-provenance]')?.textContent).toContain('workflow store');
     });
@@ -273,7 +273,7 @@ describe('a waiting run', () => {
 
         expect(frontier.textContent).toMatch(/next step unknown/i);
         expect(document.querySelectorAll('[data-graph] [data-node]')).toHaveLength(7);
-        expect(document.body.textContent).toContain('awaiting resume');
+        expect(document.querySelector('header [data-status="awaitingResume"]')?.textContent).toBe('Awaiting resume (status waiting)');
     });
 
     it("doesn't announce a run error for a run that simply hasn't finished", () => {
@@ -424,9 +424,9 @@ describe('a step waiting out its backoff', () => {
         vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-02T03:58:30Z') });
         render(<RunsShow {...props(detail, { selected: 'step:provision workspace' })} />);
 
-        expect(document.querySelector('header')?.textContent).toContain('retry scheduled');
+        expect(document.querySelector('header [data-spinto-tone="warning"]')?.textContent).toContain('Retry scheduled');
         expect(document.querySelector('[data-error]')?.textContent).toContain('the provisioning API answered 503 (controlled failure 1 of 2)');
-        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('failed, retry scheduled');
+        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('Failed, will retry');
         expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain("the runtime doesn't record when a failed try ended");
         expect(document.querySelector('[data-timeline] [data-scheduled]')?.textContent).toContain('scheduled');
         expect(document.querySelector('header [data-scheduled]')?.getAttribute('data-scheduled')).toBe('scheduled');
@@ -463,7 +463,7 @@ describe('a failed run', () => {
     it('leads with the failure, links to the failing step, and offers the retry command', () => {
         render(<RunsShow {...props(failedRun())} />);
 
-        expect(document.querySelector('header [data-tone="danger"]')?.textContent).toBe('failed');
+        expect(document.querySelector('header [data-spinto-tone="danger"]')?.textContent).toBe('Failed');
         expect(document.querySelector('header')?.textContent).toContain('No query results for model `Customer` with the key `2`.');
         expect(document.querySelector('[data-cli^="workflow:retry"]')?.getAttribute('data-applies')).toBe('true');
         expect(document.querySelector('[data-cli^="workflow:cancel"]')?.getAttribute('data-applies')).toBe('false');

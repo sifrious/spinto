@@ -1,18 +1,10 @@
 import { Callout } from '@fluxui-dev/react';
 import { InformationCircleIcon } from '@fluxui-dev/react/icons';
-import type { Attempt, AttemptOutcome, Entry, Tone } from '../../../contracts/spinto';
+import type { Attempt, Entry } from '../../../contracts/spinto';
 import { KnownValue } from '../KnownValue';
-import { StatusWord } from '../StatusBadge';
-import { Time, scheduledPhrase } from '../../ui';
-import { formatTries, toneText } from '../status';
+import { StatusWord, Time, scheduledPhrase } from '../../ui';
+import { formatTries } from '../status';
 import { Section } from './Section';
-
-const outcomes: Record<AttemptOutcome, { label: string; tone: Tone }> = {
-    succeeded: { label: 'succeeded', tone: 'success' },
-    failed: { label: 'failed, then tried again', tone: 'danger' },
-    failedWillRetry: { label: 'failed, retry scheduled', tone: 'warning' },
-    failedFinal: { label: 'failed for good', tone: 'danger' },
-};
 
 /**
  * A step's tries, oldest first. The runtime keeps a try count and the last failed try's error, so
@@ -41,13 +33,12 @@ export function AttemptStack({ entry, now }: { entry: Entry; now: number }) {
 }
 
 function AttemptRow({ attempt, now }: { attempt: Attempt; now: number }) {
-    const outcome = outcomes[attempt.outcome];
-
     return (
         <li className="grid grid-cols-[3.5rem_minmax(0,1fr)] gap-x-3 text-sm" data-attempt={attempt.number}>
             <span className="font-medium text-zinc-900 tabular-nums dark:text-white">Try {attempt.number}</span>
             <div className="min-w-0 space-y-1">
-                <StatusWord tone={outcome.tone} label={outcome.label} className={toneText[outcome.tone]} />
+                {/* A try that failed before a later one is just `failed` to the runtime; on its own it reads as the step's end. */}
+                <StatusWord status={attempt.outcome} label={attempt.outcome === 'failed' ? 'Failed, then tried again' : undefined} />
                 <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1 text-xs">
                     <dt className="text-zinc-500 dark:text-zinc-400">Ended</dt>
                     <dd>

@@ -1,15 +1,8 @@
 import { Badge, Callout, Table } from '@fluxui-dev/react';
 import { BeakerIcon } from '@fluxui-dev/react/icons';
-import type { CheckOutcome, EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
-import { Time } from '../../ui';
+import type { EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
+import { StatusBadge, Time } from '../../ui';
 import { Section } from './Section';
-
-const outcomes: Record<CheckOutcome, { label: string; color: 'green' | 'red' | 'amber' | 'zinc' }> = {
-    pass: { label: 'pass', color: 'green' },
-    fail: { label: 'fail', color: 'red' },
-    blocked: { label: 'blocked', color: 'amber' },
-    notRun: { label: 'not run', color: 'zinc' },
-};
 
 const sources: Record<Source, string> = {
     workflowStore: 'workflow store',
@@ -43,9 +36,7 @@ export function EvidencePanel({ checks, rows }: { checks: EvidenceCheck[]; rows:
                 <ul className="space-y-2" data-checks>
                     {checks.map((check) => (
                         <li key={check.id} className="flex items-start gap-2 text-sm">
-                            <Badge size="sm" color={outcomes[check.outcome].color} className="shrink-0">
-                                {outcomes[check.outcome].label}
-                            </Badge>
+                            <StatusBadge status={check.outcome} className="shrink-0" />
                             <div className="min-w-0">
                                 <p className="font-medium text-zinc-900 dark:text-white">{check.label}</p>
                                 <p className="text-xs text-zinc-500 dark:text-zinc-400">{check.detail}</p>

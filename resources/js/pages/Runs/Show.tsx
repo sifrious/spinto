@@ -4,14 +4,14 @@ import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type ReadError } from '../../components/admin';
-import { ClockInterval, shorten, useNow } from '../../components/ui';
+import { ClockInterval, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
-import { hasEnded, toneFor } from '../../components/workflows/status';
+import { hasEnded } from '../../components/workflows/status';
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
 import { useLiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
@@ -76,7 +76,7 @@ function RunPage({
     const unfinished = !hasEnded(fresh.run.status);
     const now = useNow();
     const [view, setView] = useState<'graph' | 'list'>('graph');
-    const runTone = toneFor(detail.run.status, detail.run.activity);
+    const runTone = toneFor(detail.run.status);
 
     // Escape clears the selection from anywhere on the page, as it does inside the graph and timeline.
     useEffect(() => {
@@ -148,7 +148,7 @@ function RunPage({
                                 reducedMotion={reducedMotion}
                             />
                         ) : (
-                            <GraphList graph={detail.graph} entries={detail.entries} runTone={runTone} selected={selected} onSelect={select} />
+                            <GraphList graph={detail.graph} entries={detail.entries} selected={selected} onSelect={select} />
                         )}
                     </section>
 

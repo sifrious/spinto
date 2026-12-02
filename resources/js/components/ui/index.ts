@@ -6,7 +6,7 @@ export { CopyButton, Identifier, Mono, shorten, type IdentifierProps } from './I
 export { isKnown, KnownValue, knownValue, type KnownValueProps } from './KnownValue';
 export { PageHeader, type PageHeaderProps } from './PageHeader';
 export { StatCard, StatCardSkeleton, type StatCardProps } from './StatCard';
-export { StatusBadge, type StatusBadgeProps } from './StatusBadge';
+export { describeStatus, StatusBadge, StatusWord, type StatusBadgeProps, type StatusProps } from './StatusBadge';
 export { StatusCounts } from './StatusCounts';
 export { between, formatBytes, formatClock, formatDateTime, formatDuration, formatLocal, formatOffset, formatRelative, formatUtc, isOverdue, isoDuration, scheduledPhrase } from './format';
 export { ScheduledTime, Time, type ScheduledTimeProps, type TimeProps } from './Time';

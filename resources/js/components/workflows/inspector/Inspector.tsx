@@ -3,8 +3,8 @@ import { XMarkIcon } from '@fluxui-dev/react/icons';
 import { memo } from 'react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KindIcon } from '../KindIcon';
-import { StatusWord } from '../StatusBadge';
-import { entryStateLabel, entryTone, kindLabel, statusLabel, toneFor, toneText } from '../status';
+import { StatusWord } from '../../ui';
+import { entryState, kindLabel } from '../status';
 import { FrontierInspector, RunInspector } from './RunInspector';
 import { StepInspector } from './StepInspector';
 
@@ -47,7 +47,6 @@ export function InspectorHeading({ detail, selected, onClose }: { detail: RunDet
 
     if (subject.type === 'entry') {
         const { entry } = subject;
-        const tone = entryTone(entry);
 
         return (
             <div className="flex items-start justify-between gap-3">
@@ -59,7 +58,7 @@ export function InspectorHeading({ detail, selected, onClose }: { detail: RunDet
                     <Heading size="lg" level={2} className="break-words">
                         {entry.name}
                     </Heading>
-                    <StatusWord tone={tone} label={entryStateLabel(entry)} className={`text-sm ${toneText[tone]}`} />
+                    <StatusWord status={entryState(entry)} raw={entry.statusRaw} className="text-sm" />
                 </div>
                 {close}
             </div>
@@ -67,7 +66,6 @@ export function InspectorHeading({ detail, selected, onClose }: { detail: RunDet
     }
 
     const title = subject.type === 'frontier' ? 'Next step' : 'Run';
-    const tone = toneFor(detail.run.status, detail.run.activity);
 
     return (
         <div className="flex items-start justify-between gap-3">
@@ -76,7 +74,7 @@ export function InspectorHeading({ detail, selected, onClose }: { detail: RunDet
                 <Heading size="lg" level={2}>
                     {title}
                 </Heading>
-                {subject.type === 'run' && <StatusWord tone={tone} label={statusLabel(detail.run.status, detail.run.statusRaw)} className={`text-sm ${toneText[tone]}`} />}
+                {subject.type === 'run' && <StatusWord status={detail.run.status} activity={detail.run.activity} raw={detail.run.statusRaw} className="text-sm" />}
             </div>
             {close}
         </div>

@@ -1,8 +1,8 @@
 import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KnownValue } from '../KnownValue';
-import { Time, scheduledPhrase } from '../../ui';
-import { activityLabel, entryStateLabel, upcomingWake } from '../status';
+import { Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
+import { entryState, upcomingWake } from '../status';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
 import { PayloadInspector } from './PayloadInspector';
@@ -93,8 +93,8 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
         <div className="space-y-6">
             <Section title="Where the run stands">
                 <Facts>
-                    <Fact label="Activity">{activityLabel(run.activity)}</Fact>
-                    <Fact label="Last entry">{current ? `${current.name} (${entryStateLabel(current)})` : <span className="text-zinc-500">none yet</span>}</Fact>
+                    <Fact label="Activity">{labelFor(run.activity)}</Fact>
+                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">none yet</span>}</Fact>
                     <Fact label="Next wake">
                         {wake ? (
                             <>

@@ -7,9 +7,8 @@ import { ConnectionStatus } from './ConnectionStatus';
 import { Identifier } from './Identifier';
 import { KnownValue } from './KnownValue';
 import { ReadOnlyActions } from './ReadOnlyActions';
-import { StatusBadge } from './StatusBadge';
-import { Duration, ScheduledTime, Time } from '../ui';
-import { activityLabel, statusLabel, toneFor, toneForActivity, toneText, upcomingWake } from './status';
+import { Duration, ScheduledTime, StatusBadge, Time } from '../ui';
+import { upcomingWake } from './status';
 
 export interface RunHeaderProps {
     detail: RunDetail;
@@ -24,7 +23,6 @@ export interface RunHeaderProps {
 /** The run at a glance: workflow, ID, status, when, how long, its attributes, and the read-only actions. */
 export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh, onInspect }: RunHeaderProps) {
     const { run } = detail;
-    const tone = toneFor(run.status, run.activity);
     const attributes = Object.entries(run.attributes);
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
     const fixture = run.provenance.source === 'fixture';
@@ -43,8 +41,7 @@ export function RunHeader({ detail, runsHref, connection, paused, now, onRefresh
                         <Heading size="xl" level={1} className="break-all">
                             {run.workflow}
                         </Heading>
-                        <StatusBadge tone={tone} label={statusLabel(run.status, run.statusRaw)} size="base" />
-                        {run.activity !== 'finished' && <span className={`text-sm ${toneText[toneForActivity(run.activity)]}`}>{activityLabel(run.activity)}</span>}
+                        <StatusBadge status={run.status} activity={run.activity} raw={run.statusRaw} size="base" />
                     </div>
                     <Identifier value={run.id} label="Copy run ID" />
                 </div>

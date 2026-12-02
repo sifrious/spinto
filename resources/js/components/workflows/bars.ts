@@ -1,7 +1,7 @@
 import type { BarSegment } from '../visualization/DurationBar';
 import type { Entry } from '../../contracts/spinto';
-import { between, formatDuration, isOverdue, scheduledPhrase as schedule } from '../ui';
-import { entryTone } from './status';
+import { between, formatDuration, isOverdue, scheduledPhrase as schedule, toneFor } from '../ui';
+import { entryState } from './status';
 
 /**
  * What each entry's duration bar draws, and the sentence beside it. Every number comes from a
@@ -14,7 +14,7 @@ export interface EntryBar {
 }
 
 export function entryBar(entry: Entry, readAt: string, now: number): EntryBar {
-    const tone = entryTone(entry);
+    const tone = toneFor(entryState(entry));
     const finished = entry.finishedAt.state === 'value' ? entry.finishedAt.value : null;
     const wake = entry.wakeAt.state === 'value' ? entry.wakeAt.value : null;
     const end = finished ?? readAt;

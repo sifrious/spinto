@@ -1,36 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { activityLabel, entryStateLabel, entryTone, formatTries, hasEnded, kindLabel, statusLabel, toneFor, toneForActivity, upcomingWake } from './status';
+import { describeStatus, toneFor } from '../ui';
+import { entryState, formatTries, hasEnded, kindLabel, upcomingWake } from './status';
 import { retryingRun, waitingRun } from './testing/fixtures';
 
-describe('toneFor', () => {
-    it('gives every status one tone', () => {
-        expect(toneFor('completed')).toBe('success');
-        expect(toneFor('failed')).toBe('danger');
-        expect(toneFor('running')).toBe('info');
-        expect(toneFor('waiting')).toBe('info');
-        expect(toneFor('pending')).toBe('info');
-        expect(toneFor('cancelled')).toBe('neutral');
-        expect(toneFor('unrecognized')).toBe('neutral');
-        expect(toneFor(null)).toBe('neutral');
-    });
-
-    it('warns while a step waits out its backoff', () => {
-        expect(toneFor('waiting', 'retryScheduled')).toBe('warning');
-        expect(toneForActivity('retryScheduled')).toBe('warning');
-        expect(toneForActivity('awaitingResume')).toBe('info');
-    });
-});
-
 describe('labels', () => {
-    it('shows the raw value of a status it does not recognize', () => {
-        expect(statusLabel('unrecognized', 'paused')).toBe('paused');
-        expect(statusLabel('completed', 'completed')).toBe('completed');
+    it('shows the raw value of a kind it does not recognize', () => {
         expect(kindLabel('unrecognized', 'signal')).toBe('signal');
-    });
-
-    it('says what a run is doing', () => {
-        expect(activityLabel('awaitingResume')).toBe('awaiting resume');
-        expect(activityLabel('retryScheduled')).toBe('retry scheduled');
+        expect(kindLabel('unrecognized')).toBe('entry');
+        expect(kindLabel('frontier')).toBe('next');
     });
 
     it('counts tries', () => {
@@ -51,22 +28,40 @@ describe('entry state', () => {
     it('reads a pending step with an error as a scheduled retry', () => {
         const provision = retryingRun().entries[5]!;
 
-        expect(entryStateLabel(provision)).toBe('retry scheduled');
-        expect(entryTone(provision)).toBe('warning');
+        expect(entryState(provision)).toBe('retryScheduled');
+        expect(toneFor(entryState(provision))).toBe('warning');
+        expect(describeStatus({ status: entryState(provision) }).label).toBe('Retry scheduled');
+    });
+
+    it('reads a pending step without an error as pending, and a pending sleep as sleeping', () => {
+        const provision = { ...retryingRun().entries[5]!, error: { state: 'none' as const } };
+        const sleep = { ...provision, kind: 'sleep' as const };
+
+        expect(entryState(provision)).toBe('pending');
+        expect(entryState(sleep)).toBe('sleeping');
+        expect(toneFor(entryState(sleep))).toBe('info');
     });
 
     it('reads a pending wait as waiting', () => {
         const approval = waitingRun().entries[4]!;
 
-        expect(entryStateLabel(approval)).toBe('waiting');
-        expect(entryTone(approval)).toBe('info');
+        expect(entryState(approval)).toBe('waiting');
+        expect(toneFor(entryState(approval))).toBe('info');
     });
 
     it('reads a timed-out wait as timed out', () => {
         const approval = { ...waitingRun().entries[4]!, status: 'completed' as const, statusRaw: 'completed', timedOut: true };
 
-        expect(entryStateLabel(approval)).toBe('timed out');
-        expect(entryTone(approval)).toBe('warning');
+        expect(entryState(approval)).toBe('timedOut');
+        expect(toneFor(entryState(approval))).toBe('warning');
+        expect(describeStatus({ status: entryState(approval) }).label).toBe('Timed out');
+    });
+
+    it('shows the raw value of a status it does not recognize', () => {
+        const approval = { ...waitingRun().entries[4]!, status: 'unrecognized' as const, statusRaw: 'paused' };
+
+        expect(describeStatus({ status: entryState(approval), raw: approval.statusRaw }).label).toBe('paused');
+        expect(toneFor(entryState(approval))).toBe('neutral');
     });
 });
 

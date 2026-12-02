@@ -2,6 +2,7 @@ import { Tooltip } from '@fluxui-dev/react';
 import type { ReactNode } from 'react';
 import type { Activity, Column, EntryRef, ErrorRecord, Known } from '../../contracts/spinto';
 import { Duration, Identifier, isKnown, KnownValue, Mono, StatusBadge, Time } from '../ui';
+import { kindLabel } from '../workflows/status';
 
 /** The value at a dot path of a row, such as `currentEntry` or `provenance.table`. */
 export function valueAt(row: object, path: string): unknown {
@@ -65,13 +66,11 @@ function Fallback({ value }: { value: unknown }) {
     return <>{String(value)}</>;
 }
 
-const kindWords: Record<string, string> = { step: 'step', sleep: 'sleep', wait: 'wait', inbox: 'inbox', unrecognized: 'entry' };
-
 /** A journal entry: its kind, then its name as the runtime stores it. */
 export function EntryName({ entry }: { entry: EntryRef }) {
     return (
         <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5">
-            <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{kindWords[entry.kind] ?? entry.kind}</span>
+            <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{kindLabel(entry.kind)}</span>
             <Mono className="truncate text-zinc-800 dark:text-zinc-100">{entry.name}</Mono>
         </span>
     );

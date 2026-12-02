@@ -1,13 +1,12 @@
 import { Badge } from '@fluxui-dev/react';
 import { type KeyboardEvent, type ReactNode, memo, useId, useMemo, useRef, useState } from 'react';
-import type { RunDetail, TimelineEvent, TimelineKind, Tone } from '../../contracts/spinto';
-import { Duration, Time, between, formatDuration, formatOffset, isOverdue, scheduledPhrase } from '../ui';
+import type { RunDetail, TimelineEvent, TimelineKind } from '../../contracts/spinto';
+import { Duration, StatusWord, Time, between, formatDuration, formatOffset, isOverdue, scheduledPhrase, toneDot, toneFor } from '../ui';
 import { DurationBar } from '../visualization/DurationBar';
 import { KindIcon } from './KindIcon';
-import { StatusWord } from './StatusBadge';
 import { entryBar } from './bars';
 import { directionForKey, keyOrigin, listNeighbour } from './selection';
-import { entryStateLabel, entryTone, kindLabel, toneDot, toneText } from './status';
+import { entryState, kindLabel } from './status';
 import { type TimelineItem, groupTimeline, isScheduled, runSpan, timelineEntryIds } from './timeline';
 
 const eventWords: Partial<Record<TimelineKind, string>> = {
@@ -24,10 +23,10 @@ const eventWords: Partial<Record<TimelineKind, string>> = {
     runCancelled: 'Run cancelled',
 };
 
-const runEventTone: Partial<Record<TimelineKind, Tone>> = {
-    runCompleted: 'success',
-    runFailed: 'danger',
-    runCancelled: 'neutral',
+const runEventStatus: Partial<Record<TimelineKind, string>> = {
+    runCompleted: 'completed',
+    runFailed: 'failed',
+    runCancelled: 'cancelled',
 };
 
 export interface ExecutionTimelineProps {
@@ -119,7 +118,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
 
         if (item.type === 'run') {
             const event = item.events[0]!;
-            const tone = runEventTone[event.kind] ?? 'neutral';
+            const tone = toneFor(runEventStatus[event.kind]);
 
             return (
                 <li key={item.key} className="relative ps-8" data-run-event={event.kind}>
@@ -130,8 +129,8 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
         }
 
         const { entry } = item;
-        const tone = entryTone(entry);
-        const state = entryStateLabel(entry);
+        const state = entryState(entry);
+        const tone = toneFor(state);
         const isSelected = selected === entry.id;
         const bar = entryBar(entry, readAt, now);
         const isChanged = changed.has(entry.id);
@@ -165,7 +164,7 @@ export const ExecutionTimeline = memo(function ExecutionTimeline({ detail, selec
                     <span className="min-w-0 truncate text-sm font-medium text-zinc-900 dark:text-white">{entry.name}</span>
                     <span className="sr-only shrink-0 text-xs text-zinc-500 sm:not-sr-only dark:text-zinc-400">{kindLabel(entry.kind, entry.kindRaw)}</span>
                     <span className="ms-auto flex shrink-0 items-center gap-3 text-xs">
-                        <StatusWord key={state} tone={tone} label={state} className={`${toneText[tone]} ${isChanged ? 'motion-safe:transition-opacity motion-safe:duration-500 motion-safe:starting:opacity-0' : ''}`} />
+                        <StatusWord key={state} status={state} raw={entry.statusRaw} className={isChanged ? 'motion-safe:transition-opacity motion-safe:duration-500 motion-safe:starting:opacity-0' : undefined} />
                         <span className="min-w-16 text-right font-mono text-zinc-500 tabular-nums dark:text-zinc-400">
                             {entry.durationMs.state === 'value' ? (
                                 <Duration ms={entry.durationMs.value} figure />
