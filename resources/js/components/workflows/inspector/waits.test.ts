@@ -56,6 +56,13 @@ describe('waitFor', () => {
         expect(waitFor(entry, []).resumedAt).toEqual({ state: 'none' });
     });
 
+    it('reads a wait the run abandoned as abandoned, with no timeout or resume', () => {
+        const detail = completedRun();
+        const entry = { ...detail.entries[4]!, status: 'abandoned' as const, finishedAt: { state: 'none' as const }, wakeAt: { state: 'none' as const } };
+
+        expect(waitFor(entry, [])).toMatchObject({ state: 'abandoned', timeoutAt: { state: 'none' }, resumedAt: { state: 'none' } });
+    });
+
     it('prefers the waits table when it has the token', () => {
         const detail = waitingRun();
         const stored: WaitCondition = {

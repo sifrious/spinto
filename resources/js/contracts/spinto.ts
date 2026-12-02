@@ -47,7 +47,7 @@ export type Activity =
     | 'finished'
     | 'unknown';
 export type EntryKind = 'step' | 'sleep' | 'wait' | 'inbox' | 'unrecognized';
-export type EntryStatus = 'pending' | 'completed' | 'failed' | 'unrecognized';
+export type EntryStatus = 'pending' | 'completed' | 'failed' | 'abandoned' | 'unrecognized';
 
 export interface RedactedJson {
     json: unknown;

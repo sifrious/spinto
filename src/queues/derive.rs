@@ -16,6 +16,7 @@ use crate::contracts::queues::{
 };
 use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Provenance, Source};
 use crate::workflows::PayloadPolicy;
+use crate::workflows::redaction::{Names, redact_text};
 
 /// Laravel Cloud's dashboard, where Spinto links when `SPINTO_CLOUD_URL` isn't set.
 pub const CLOUD_DASHBOARD: &str = "https://cloud.laravel.com";
@@ -161,21 +162,27 @@ pub fn command(key: &str, label: &str, cli: String) -> Action {
 }
 
 /// A `failed_jobs` row as the dashboard shows it. The payload loses its `hidden_context`
-/// entirely and its logged context values (their names stay in `contextKeys`), then passes
-/// through the payload policy.
+/// entirely and its logged context values (their names stay in `contextKeys`, replaced as payload
+/// keys are), then passes through the payload policy, and the job's name through the value
+/// patterns.
 pub fn failed_job(row: &FailedRow, policy: &PayloadPolicy, provenance: Provenance) -> FailedJob {
     let parsed = serde_json::from_str::<Value>(&row.payload).ok();
     let (name, context_keys, batch_id, payload) = match parsed {
         Some(Value::Object(mut payload)) => {
             let text = |key: &str| payload.get(key).and_then(Value::as_str).map(str::to_owned);
             let name = Known::from_option(
-                text("display_name").or_else(|| text("job")),
+                text("display_name")
+                    .or_else(|| text("job"))
+                    .map(|name| policy.text(&name)),
                 Known::unknown("the payload names no job"),
             );
             let batch_id = Known::from_option(text("batch"), Known::None);
             let context_keys = match payload.remove("context") {
                 None => Known::value(Vec::new()),
-                Some(Value::Object(context)) => Known::value(context.keys().cloned().collect()),
+                Some(Value::Object(context)) => {
+                    let mut names = Names::default();
+                    Known::value(context.keys().map(|key| names.show(key)).collect())
+                }
                 Some(_) => Known::unknown("the payload's `context` isn't a JSON object"),
             };
             let mut payload = Value::Object(payload);
@@ -275,7 +282,8 @@ pub fn batch_state(cancelled_at: Option<Timestamp>, finished_at: Option<Timestam
     }
 }
 
-/// A `job_batches` row as the dashboard shows it.
+/// A `job_batches` row as the dashboard shows it. The application names a batch, so the name goes
+/// through the value patterns.
 pub fn batch_summary(row: &BatchRow, provenance: Provenance) -> BatchSummary {
     let count = |value: i64| u64::try_from(value).unwrap_or(0);
     let allow_failures = match serde_json::from_str::<Value>(&row.options) {
@@ -290,7 +298,7 @@ pub fn batch_summary(row: &BatchRow, provenance: Provenance) -> BatchSummary {
 
     BatchSummary {
         id: row.id.clone(),
-        name: Known::from_option(row.name.clone(), Known::None),
+        name: Known::from_option(row.name.as_deref().map(redact_text), Known::None),
         state: batch_state(row.cancelled_at, row.finished_at),
         total_jobs: count(row.total_jobs),
         // The runtime counts a failed job as pending until a retry succeeds.
@@ -423,10 +431,11 @@ pub fn batch_agreement(
             differences.push(format!("{field}: Spinto read {ours}, the runtime {theirs}"));
         }
     };
+    // Both names as Spinto shows them, so a difference never prints the runtime's raw name.
     differ(
         "name",
         format!("{:?}", batch.name.as_value()),
-        format!("{:?}", found.name()),
+        format!("{:?}", found.name().map(redact_text)),
     );
     differ(
         "total jobs",

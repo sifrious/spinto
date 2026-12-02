@@ -73,6 +73,22 @@ describe('entryBar', () => {
         expect(bar.caption).toBe('Waiting 1m 10s so far; times out in 6 days');
     });
 
+    it('draws an abandoned wait up to the run\'s end, with nothing scheduled', () => {
+        const detail = waitingRun();
+        const wait = {
+            ...entry(detail, 'wait:customers.3.approval'),
+            status: 'abandoned' as const,
+            wakeAt: { state: 'none' as const },
+            durationMs: { state: 'value' as const, value: 617_000 },
+        };
+        const bar = entryBar(wait, detail.run.provenance.readAt, Date.parse(detail.run.provenance.readAt));
+
+        expect(bar.segments).toEqual([
+            { from: wait.startedAt, to: new Date(Date.parse(wait.startedAt) + 617_000).toISOString(), variant: 'waiting', tone: 'neutral', label: '10m 17s' },
+        ]);
+        expect(bar.caption).toBe('Abandoned: pending 10m 17s, until the run ended');
+    });
+
     it('says a timed-out wait timed out', () => {
         const detail = completedRun();
         const wait = { ...entry(detail, 'wait:customers.1.approval'), timedOut: true };

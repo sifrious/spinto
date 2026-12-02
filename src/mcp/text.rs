@@ -10,8 +10,8 @@ use serde::Serialize;
 use super::search::SearchOutcome;
 use super::tools::Include;
 use crate::contracts::{
-    Capabilities, CheckOutcome, Entry, ErrorRecord, Known, Overview, Paginated, Payload, RunDetail,
-    RunSummary, WorkflowDefinition,
+    Capabilities, CheckOutcome, Entry, EntryStatus, ErrorRecord, Known, Overview, Paginated,
+    Payload, RunDetail, RunSummary, WorkflowDefinition,
 };
 
 pub fn capabilities(capabilities: &Capabilities) -> String {
@@ -455,7 +455,12 @@ pub fn summary_line(run: &RunSummary) -> String {
 }
 
 fn entry_line(entry: &Entry) -> String {
-    let mut line = format!("#{} {} {}", entry.index, entry.id, entry.status_raw);
+    // The store's word, except where Spinto knows more: an entry the run left pending is abandoned.
+    let status = match entry.status {
+        EntryStatus::Abandoned => word(&entry.status),
+        _ => entry.status_raw.clone(),
+    };
+    let mut line = format!("#{} {} {status}", entry.index, entry.id);
 
     if entry.tries > 0 {
         let _ = write!(line, ", {}", plural(u64::from(entry.tries), "try", "tries"));
@@ -629,6 +634,32 @@ mod tests {
             super::payload(&Known::unavailable("the run was purged")),
             "unavailable (the run was purged)"
         );
+    }
+
+    /// An entry the run left pending when it ended reads as abandoned, with no wake-up time.
+    #[test]
+    fn an_abandoned_entry_reads_as_abandoned() {
+        let detail: RunDetail = fixture("run-detail.waiting.json");
+        let mut wait = detail
+            .entries
+            .iter()
+            .find(|entry| entry.status == EntryStatus::Pending)
+            .expect("the fixture waits")
+            .clone();
+        assert!(entry_line(&wait).contains(", wakes "));
+
+        wait.status = EntryStatus::Abandoned;
+        wait.wake_at = Known::None;
+        wait.finished_at = Known::None;
+        wait.duration_ms = Known::value(617_000);
+        let line = entry_line(&wait);
+
+        assert!(line.contains(" abandoned, took 10m 17s"), "{line}");
+        assert!(
+            !line.contains("pending") && !line.contains("wakes"),
+            "{line}"
+        );
+        assert!(!entry(&detail, &wait).contains("wakes"));
     }
 
     #[test]

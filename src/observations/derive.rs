@@ -20,7 +20,7 @@ use crate::contracts::{
 };
 use crate::workflows::derive::duration_ms;
 use crate::workflows::reader::duration_stats;
-use crate::workflows::redaction::{Names, PayloadPolicy};
+use crate::workflows::redaction::{Names, PayloadPolicy, redact_text};
 
 /// Why a record has no trace link: the host exported no trace.
 pub const NO_TRACE: &str =
@@ -79,16 +79,20 @@ pub fn trace_link(trace_id: Option<&str>, template: Option<&str>) -> Known<Trace
 }
 
 /// A worker's check-in, and whether it is still seen: not once `now` is more than two check-in
-/// intervals past its last check-in (R26).
+/// intervals past its last check-in (R26). Its host and queue names go through the value patterns.
 pub fn worker(row: &SightingRow, now: Timestamp, check_in: Duration) -> Worker {
     let not_seen_after = plus(row.last_seen_at, check_in * 2);
 
     Worker {
-        host: row.host.clone(),
+        host: redact_text(&row.host),
         pid: u32::try_from(row.pid).unwrap_or(0),
         started_at: row.started_at,
         connection: row.connection.clone(),
-        queues: serde_json::from_str(&row.queues).unwrap_or_else(|_| vec![row.queues.clone()]),
+        queues: serde_json::from_str::<Vec<String>>(&row.queues)
+            .unwrap_or_else(|_| vec![row.queues.clone()])
+            .iter()
+            .map(|queue| redact_text(queue))
+            .collect(),
         last_seen_at: row.last_seen_at,
         liveness: if now > not_seen_after {
             WorkerLiveness::NotSeen
@@ -336,7 +340,7 @@ fn attempts_by_key(
                 let attempt = attempts
                     .entry((row.subject.clone(), row.attempt))
                     .or_insert_with(|| blank(&row.subject, row.attempt));
-                attempt.name = Known::value(row.name.clone());
+                attempt.name = Known::value(policy.text(&row.name));
                 attempt.queue = Known::from_option(row.queue.clone(), Known::None);
                 attempt.outcome = Known::from_option(row.outcome.clone(), Known::None);
                 attempt.finished_at = Known::value(row.at);
@@ -353,7 +357,7 @@ fn attempts_by_key(
                     attempt.error = Known::value(error);
                 }
                 if matches!(attempt.name, Known::Unknown { .. }) {
-                    attempt.name = Known::value(row.name.clone());
+                    attempt.name = Known::value(policy.text(&row.name));
                 }
             }
             _ => {
@@ -525,7 +529,8 @@ pub fn job_history(
 
 /// Job attempts that ended in a window, counted by name and outcome, with duration percentiles
 /// (R24). `counts` holds (name, outcome, attempts) for the whole window; `durations` holds
-/// (name, milliseconds) for at most `sample` of its newest attempts.
+/// (name, milliseconds) for at most `sample` of its newest attempts. Names go through the value
+/// patterns, as every job name Spinto shows does.
 pub fn throughput(
     range: &str,
     since: Timestamp,
@@ -535,12 +540,16 @@ pub fn throughput(
     sample: usize,
     clipped: bool,
 ) -> JobThroughput {
+    let durations: Vec<(String, i64)> = durations
+        .iter()
+        .map(|(name, ms)| (redact_text(name), *ms))
+        .collect();
     let mut by_outcome: BTreeMap<String, u64> = BTreeMap::new();
     let mut per_name: BTreeMap<String, (u64, BTreeMap<String, u64>)> = BTreeMap::new();
     for (name, outcome, attempts) in counts {
         let attempts = u64::try_from(*attempts).unwrap_or(0);
         *by_outcome.entry(outcome.clone()).or_default() += attempts;
-        let (total, outcomes) = per_name.entry(name.clone()).or_default();
+        let (total, outcomes) = per_name.entry(redact_text(name)).or_default();
         *total += attempts;
         *outcomes.entry(outcome.clone()).or_default() += attempts;
     }

@@ -64,10 +64,10 @@ The `sync` and `discard` connections answer `sizes` with zeros the runtime makes
 Each `FailedJob` has:
 
 - `id`, the row's ID, and `jobId`, the ID that `queue:failed`, `queue:retry` and `queue:forget` use.
-- `name`, the payload's `display_name`, or `job` when there is no display name.
+- `name`, the payload's `display_name`, or `job` when there is no display name. Like a batch's name, a worker's host and queues, and every job name the job history shows, it goes through the payload policy's value patterns, so a credential in it reads `[redacted]`.
 - `error`, through the reader's redaction (see [Security](security.md#redaction)): the first line, the redacted message, and its pointers.
 - `payload`, the job's payload redacted the way a run's input is. `SPINTO_PAYLOADS=hidden` hides it.
-- `contextKeys`, the names of the dispatching context's logged values. Their values are removed, as they are for runs.
+- `contextKeys`, the names of the dispatching context's logged values. Their values are removed, as they are for runs, and a name that looks like a credential reads `[redacted N]`, as a payload key does.
 - `batchId`, when the job belonged to a batch. It matches a member's `jobId` in that batch.
 
 When `config.queue.failed` is `FailedJobs::Discard`, the page is `unsupported`: the application keeps no failed jobs.
@@ -96,7 +96,7 @@ A batch's `state` is `cancelled` when `cancelledAt` is set, `finished` when `fin
 
 | Check | Pass when |
 | --- | --- |
-| `runtime-agreement` | `laravel::queue::find_batch` returns the same name, counts, and created, cancelled and finished times as the row. Its pending count is `pendingJobs + failedJobs` |
+| `runtime-agreement` | `laravel::queue::find_batch` returns the same name (compared as Spinto shows it, after the value patterns), counts, and created, cancelled and finished times as the row. Its pending count is `pendingJobs + failedJobs` |
 | `members-agreement` | There is one member row per job, `pendingJobs` equals the pending members, and `failedJobs` equals the failed members |
 
 A worker can settle a member between two reads, so Spinto reads an unfinished batch once more before it reports a failed check. A batch with more than 1,000 members adds a `member-limit` check marked `blocked`.

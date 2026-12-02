@@ -117,6 +117,8 @@ Activity also uses the clock and the waits table: a waiting run whose wake time 
 | `workers()` | `Workers` | Every worker's check-in and whether it is still seen. |
 | `attempt_tree(run_id)` | `AttemptTree` | A run's job attempts, the advance in each, and the step tries in each advance. |
 
+Job names, workers' hosts and queues, and error lines go through the payload policy's value patterns before they're shown, so a credential in one reads `[redacted]`. A `name` filter that the patterns would change matches nothing, so it can't confirm a guess.
+
 The MCP server offers the same records through `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`. `inspect_workflow_run` and `inspect_workflow_step` include observed tries because the reader merges them.
 
 <a name="traces"></a>

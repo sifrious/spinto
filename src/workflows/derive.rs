@@ -25,6 +25,9 @@ use crate::contracts::{
     TimelineEvent, TimelineKind, WaitCondition, WaitState,
 };
 
+/// What the timeline says of an entry the run left pending when it ended.
+const ABANDONED: &str = "Abandoned: the run ended while this entry was pending, so its scheduled time no longer applies.";
+
 /// Why a purged run's data is gone.
 pub const PURGED: &str =
     "the run was started with `purge_when_finished`, so the store deleted this when it finished";
@@ -250,7 +253,7 @@ pub fn activity(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Activity {
 }
 
 /// A pointer to the entry at `index`.
-pub fn entry_ref(steps: &[StepRow], index: usize) -> EntryRef {
+pub fn entry_ref(run: &RunRow, steps: &[StepRow], index: usize) -> EntryRef {
     let step = &steps[index];
 
     EntryRef {
@@ -258,7 +261,18 @@ pub fn entry_ref(steps: &[StepRow], index: usize) -> EntryRef {
         index: u32::try_from(index).unwrap_or(u32::MAX),
         kind: EntryKind::from_raw(&step.kind),
         name: step.name.clone(),
-        status: EntryStatus::from_raw(&step.status),
+        status: entry_status(run, step),
+    }
+}
+
+/// An entry's status. A pending entry of a run that has ended is abandoned: nothing will move it
+/// on, and its scheduled time no longer applies.
+pub fn entry_status(run: &RunRow, step: &StepRow) -> EntryStatus {
+    match EntryStatus::from_raw(&step.status) {
+        EntryStatus::Pending if RunStatus::from_raw(&run.status).has_ended() => {
+            EntryStatus::Abandoned
+        }
+        status => status,
     }
 }
 
@@ -415,7 +429,7 @@ pub fn summary(
         duration_is_final,
         current_entry: current.map_or_else(
             || absent(ended),
-            |index| Known::value(entry_ref(steps, index)),
+            |index| Known::value(entry_ref(run, steps, index)),
         ),
         tries,
         failure: failure(run, policy),
@@ -436,9 +450,13 @@ pub fn summary(
 /// Tries `1..n-1` failed, or there would have been no try `n`. Their errors and times are gone.
 /// The last try's outcome comes from the entry's status. A try that a crashed worker never
 /// reported isn't counted by the runtime, so it isn't here either.
-pub fn attempts(step: &StepRow, error: &Known<ErrorRecord>, source: Source) -> Vec<Attempt> {
+pub fn attempts(
+    step: &StepRow,
+    status: EntryStatus,
+    error: &Known<ErrorRecord>,
+    source: Source,
+) -> Vec<Attempt> {
     let count = tries(step);
-    let status = EntryStatus::from_raw(&step.status);
     if step.kind != "step" || count == 0 || status == EntryStatus::Unrecognized {
         return Vec::new();
     }
@@ -476,6 +494,15 @@ pub fn attempts(step: &StepRow, error: &Known<ErrorRecord>, source: Source) -> V
             outcome: AttemptOutcome::FailedFinal,
             error: error.clone(),
             finished_at,
+            retry_at: Known::None,
+            source,
+        },
+        // The run ended before the retry: the try failed, and none followed.
+        EntryStatus::Abandoned => Attempt {
+            number: count,
+            outcome: AttemptOutcome::Failed,
+            error: error.clone(),
+            finished_at: Known::unsupported(PENDING_TRY_END),
             retry_at: Known::None,
             source,
         },
@@ -532,7 +559,7 @@ pub fn entries(
         .enumerate()
         .map(|(index, step)| {
             let error = entry_error(run, step, policy);
-            let status = EntryStatus::from_raw(&step.status);
+            let status = entry_status(run, step);
 
             Entry {
                 id: entry_id(&step.kind, &step.name),
@@ -547,21 +574,33 @@ pub fn entries(
                 finished_at: match step.finished_at {
                     Some(finished_at) => Known::value(finished_at),
                     None if status == EntryStatus::Pending => Known::NotYet,
+                    None if status == EntryStatus::Abandoned => Known::None,
                     None => {
                         Known::unknown("the entry ended, but the store has no finish time for it")
                     }
                 },
-                wake_at: Known::from_option(step.wake_at, Known::None),
+                wake_at: match status {
+                    EntryStatus::Abandoned => Known::None,
+                    _ => Known::from_option(step.wake_at, Known::None),
+                },
                 timed_out: timed_out(step, purged) == Some(true),
                 output: entry_output(run, step, policy),
-                duration_ms: match step.finished_at {
-                    Some(finished_at) => Known::value(duration_ms(step.started_at, finished_at)),
-                    None if status == EntryStatus::Pending => Known::NotYet,
-                    None => {
+                duration_ms: match (step.finished_at, run.finished_at) {
+                    (Some(finished_at), _) => {
+                        Known::value(duration_ms(step.started_at, finished_at))
+                    }
+                    (None, _) if status == EntryStatus::Pending => Known::NotYet,
+                    (None, Some(ended_at)) if status == EntryStatus::Abandoned => {
+                        Known::value(duration_ms(step.started_at, ended_at).max(0))
+                    }
+                    (None, None) if status == EntryStatus::Abandoned => {
+                        Known::unknown("the run ended, but the store has no finish time for it")
+                    }
+                    (None, _) => {
                         Known::unknown("the entry ended, but the store has no finish time for it")
                     }
                 },
-                attempts: attempts(step, &error, scope.source),
+                attempts: attempts(step, status, &error, scope.source),
                 error,
                 provenance: provenance(scope, Some(&scope.tables.steps), entry_key(run, step)),
             }
@@ -697,7 +736,8 @@ struct Pending {
 
 /// The run's timeline: every stored time, with what happened then. Ordered by time, then by
 /// journal order. Times still in the future are [`TimelineKind::Scheduled`] and never shown as
-/// having happened.
+/// having happened. A run that has ended schedules nothing: its abandoned entries' wake-ups,
+/// timeouts and retries no longer apply, so they aren't on it.
 pub fn timeline(
     run: &RunRow,
     steps: &[StepRow],
@@ -753,12 +793,16 @@ pub fn timeline(
             .error
             .as_deref()
             .map(|error| policy.error(error).first_line);
+        let abandoned = entry_status(run, step) == EntryStatus::Abandoned;
 
         match step.kind.as_str() {
             "sleep" => {
-                let detail = step
-                    .wake_at
-                    .map(|wake_at| format!("Scheduled to wake at {wake_at}."));
+                let detail = if abandoned {
+                    Some(ABANDONED.into())
+                } else {
+                    step.wake_at
+                        .map(|wake_at| format!("Scheduled to wake at {wake_at}."))
+                };
                 push(
                     step.started_at,
                     (index, 0),
@@ -786,7 +830,7 @@ pub fn timeline(
                             finished,
                         );
                     }
-                    ("pending", None, Some(wake_at)) if wake_at > now => {
+                    ("pending", None, Some(wake_at)) if wake_at > now && !abandoned => {
                         push(
                             wake_at,
                             (index, 1),
@@ -812,6 +856,7 @@ pub fn timeline(
                     format!("Waiting for {name}")
                 };
                 let detail = match step.wake_at {
+                    _ if abandoned => ABANDONED.into(),
                     Some(timeout) => format!("Times out at {timeout}."),
                     None => "No timeout: only a resume moves it on.".into(),
                 };
@@ -862,7 +907,7 @@ pub fn timeline(
                             finished,
                         );
                     }
-                    ("pending", None) => {
+                    ("pending", None) if !abandoned => {
                         if let Some(timeout) = step.wake_at.filter(|timeout| *timeout > now) {
                             push(
                                 timeout,
@@ -924,7 +969,7 @@ pub fn timeline(
                             finished,
                         );
                     }
-                    ("pending", None) => {
+                    ("pending", None) if !abandoned => {
                         if let Some(wake_at) = step.wake_at {
                             let failed = match &last_error {
                                 Some(error) => format!("Try {count} failed: {error}"),
@@ -1175,7 +1220,7 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
                     EntryKind::Step | EntryKind::Unrecognized => GraphNodeKind::Step,
                 },
                 label: step.name.clone(),
-                status: Some(EntryStatus::from_raw(&step.status)),
+                status: Some(entry_status(run, step)),
                 column,
                 lane: u32::try_from(lane).unwrap_or(u32::MAX),
             });
@@ -1226,7 +1271,8 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
     }
 }
 
-/// The names of the context values the run started with. Hidden context values aren't named.
+/// The names of the context values the run started with. A name that looks like a credential is
+/// replaced by `[redacted N]`, as payload keys are. Hidden context values aren't named.
 pub fn context_keys(run: &RunRow, payloads: &RunPayloads) -> Known<Vec<String>> {
     let Some(context) = payloads.context.as_deref() else {
         return Known::unsupported("`laravel::workflow::find` doesn't return a run's context");
@@ -1239,7 +1285,10 @@ pub fn context_keys(run: &RunRow, payloads: &RunPayloads) -> Known<Vec<String>> 
         return Known::unknown("the stored context isn't a JSON object");
     };
     match context.get("logged") {
-        Some(serde_json::Value::Object(logged)) => Known::value(logged.keys().cloned().collect()),
+        Some(serde_json::Value::Object(logged)) => {
+            let mut names = Names::default();
+            Known::value(logged.keys().map(|key| names.show(key)).collect())
+        }
         None => Known::value(Vec::new()),
         Some(_) => Known::unknown("the stored context's `logged` values aren't a JSON object"),
     }

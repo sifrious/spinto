@@ -15,7 +15,7 @@ use crate::contracts::{
     RunDetail, Source,
 };
 use crate::workflows::reader::{DEFAULT_PER_PAGE, DURATION_SAMPLE, MAX_PER_PAGE, since};
-use crate::workflows::redaction::Names;
+use crate::workflows::redaction::{Names, redact_text};
 use crate::workflows::{Reader, ReaderError};
 
 /// The filters of the job history, as an agent or a page passes them.
@@ -127,7 +127,17 @@ impl Reader {
             before,
             limit: u64::from(per_page) + 1,
         };
-        let rows = store::job_attempts(&query).await.map_err(unreadable)?;
+        // Job names show through the value patterns, so a name they'd change matches nothing:
+        // otherwise the filter would confirm a guess at a credential the list hides.
+        let rows = if query
+            .name
+            .as_deref()
+            .is_some_and(|name| redact_text(name) != name)
+        {
+            Vec::new()
+        } else {
+            store::job_attempts(&query).await.map_err(unreadable)?
+        };
         let (template, _) = settings();
 
         let mut items = derive::job_attempt_list(&rows, template.as_deref(), &Self::policy());

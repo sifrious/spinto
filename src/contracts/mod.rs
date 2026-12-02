@@ -207,6 +207,9 @@ pub enum EntryStatus {
     Pending,
     Completed,
     Failed,
+    /// The run ended (completed, failed or cancelled) while the entry was pending. The store still
+    /// says `pending`, but nothing will move the entry on, and its scheduled time no longer applies.
+    Abandoned,
     Unrecognized,
 }
 
@@ -331,13 +334,16 @@ pub struct Entry {
     pub tries: u32,
     /// When the run first reached the entry.
     pub started_at: Timestamp,
+    /// `None` for an abandoned entry, which never finished.
     pub finished_at: Known<Timestamp>,
     /// Scheduled, not actual: when the sleep ends, the wait times out, or the step is tried again.
+    /// `None` once the entry is abandoned.
     pub wake_at: Known<Timestamp>,
     /// A wait or inbox read that timed out instead of being resumed.
     pub timed_out: bool,
     pub output: Payload,
     pub error: Known<ErrorRecord>,
+    /// From reaching the entry to finishing it, or, for an abandoned entry, to the run's end.
     pub duration_ms: Known<i64>,
     pub attempts: Vec<Attempt>,
     pub provenance: Provenance,

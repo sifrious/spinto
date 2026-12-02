@@ -35,8 +35,8 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
         };
     }
 
-    const ended = entry.status !== 'pending';
-    const state: WaitState = !ended ? 'waiting' : entry.timedOut ? 'timedOut' : 'resumed';
+    const state: WaitState =
+        entry.status === 'pending' ? 'waiting' : entry.status === 'abandoned' ? 'abandoned' : entry.timedOut ? 'timedOut' : 'resumed';
 
     return {
         token: entry.name,
