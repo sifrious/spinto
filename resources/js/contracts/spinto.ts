@@ -31,7 +31,17 @@ export interface Provenance {
 }
 
 export type RunStatus = 'pending' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled' | 'unrecognized';
-export type Activity = 'queued' | 'running' | 'sleeping' | 'awaitingResume' | 'retryScheduled' | 'finished' | 'unknown';
+export type Activity =
+    | 'queued'
+    | 'running'
+    | 'sleeping'
+    | 'awaitingResume'
+    | 'retryScheduled'
+    | 'overdue'
+    | 'awaitingWorker'
+    | 'leaseLapsed'
+    | 'finished'
+    | 'unknown';
 export type EntryKind = 'step' | 'sleep' | 'wait' | 'inbox' | 'unrecognized';
 export type EntryStatus = 'pending' | 'completed' | 'failed' | 'unrecognized';
 
@@ -135,7 +145,13 @@ export type TimelineKind =
     | 'runCompleted'
     | 'runFailed'
     | 'runCancelled'
-    | 'scheduled';
+    | 'scheduled'
+    | 'tryStarted'
+    | 'trySucceeded'
+    | 'tryFailed'
+    | 'tryInterrupted'
+    | 'advanced'
+    | 'gap';
 
 export interface TimelineEvent {
     seq: number;
@@ -278,6 +294,8 @@ export interface Capabilities {
     schema: SchemaCheck;
     payloads: string;
 }
+
+export * from './observations';
 
 /* ----- admin layer (src/contracts/admin.rs) ----- */
 

@@ -12,6 +12,7 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
 pub mod admin;
+pub mod observations;
 
 /// The version of these contracts, sent with every page and MCP response.
 pub const CONTRACT_VERSION: &str = "spinto.v1";
@@ -158,6 +159,13 @@ pub enum Activity {
     AwaitingResume,
     /// A step failed and is waiting out its backoff.
     RetryScheduled,
+    /// Waiting, and its wake time passed with no advance: its wake-up job is late or lost.
+    Overdue,
+    /// A resume delivered the value the run waits for (`workflow_waits.resumed_at` is set), and
+    /// the run waits for a worker to read it.
+    AwaitingWorker,
+    /// Running, and its lease (`leased_until`) passed: the worker advancing it stopped or stalled.
+    LeaseLapsed,
     /// Ended.
     Finished,
     /// Waiting, but the pending entry doesn't say why.
@@ -389,6 +397,18 @@ pub enum TimelineKind {
     RunCancelled,
     /// A scheduled time still in the future: shown, never treated as having happened.
     Scheduled,
+    /// Observed: a step try started.
+    TryStarted,
+    /// Observed: a step try succeeded.
+    TrySucceeded,
+    /// Observed: a step try failed.
+    TryFailed,
+    /// Observed: a step try started, and its worker stopped before it ended.
+    TryInterrupted,
+    /// Observed: a queued job attempt advanced the run.
+    Advanced,
+    /// A span of the run's history Spinto has no observation of.
+    Gap,
 }
 
 /// The execution as observed: what ran, in what order, and what overlapped. It is not the

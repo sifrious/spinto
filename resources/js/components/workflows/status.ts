@@ -83,6 +83,9 @@ const activityWords: Record<Activity, string> = {
     sleeping: 'sleeping',
     awaitingResume: 'awaiting resume',
     retryScheduled: 'retry scheduled',
+    overdue: 'overdue',
+    awaitingWorker: 'awaiting worker',
+    leaseLapsed: 'lease lapsed',
     finished: 'finished',
     unknown: 'unknown',
 };

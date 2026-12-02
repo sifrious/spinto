@@ -780,6 +780,9 @@ fn activity_key(activity: Activity) -> &'static str {
         Activity::Sleeping => "sleeping",
         Activity::AwaitingResume => "awaitingResume",
         Activity::RetryScheduled => "retryScheduled",
+        Activity::Overdue => "overdue",
+        Activity::AwaitingWorker => "awaitingWorker",
+        Activity::LeaseLapsed => "leaseLapsed",
         Activity::Finished => "finished",
         Activity::Unknown => "unknown",
     }
