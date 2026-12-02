@@ -1,34 +1,69 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Onboarding example
 
-## About Laravel
+A Laravel for Rust application with one real durable workflow, `customers.onboard`, for running Spinto against. It onboards a customer: validates them, creates their account, waits up to seven days for an operator to approve them, provisions their workspace (failing on purpose as often as you ask), builds a welcome pack, sleeps through a cooling-off period, and sends a welcome email. Every step's external work is counted in a `side_effects` table, so you can see when a step ran more than once.
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+## Setting up
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+You need Rust, Node, and Postgres. From the repository root:
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+```shell
+npm ci && npm run build                 # Spinto's frontend
+cd examples/onboarding
+cp .env.example .env                    # then set DATABASE_URL, APP_URL and APP_KEY
+cargo run -- migrate
+cargo run -- db:seed                    # prints the operator's password
+```
 
-## Learning Laravel
+The seeder creates the operator `ops@spinto.test`. Set `SPINTO_DEMO_PASSWORD` before seeding to choose the password; leave it empty and the seeder makes one up and prints it. Running the seeder again resets it.
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+Start the web server and a queue worker in two terminals:
 
-## Code of Conduct
+```shell
+cargo run -- serve
+cargo run -- queue:work
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Logging in
 
-## Security Vulnerabilities
+Open `/spinto`. Spinto sends you to `/login`, and back to Spinto after you log in as `ops@spinto.test`. Only operators may open Spinto: users with a verified `@spinto.test` address. A signed-in user who isn't one gets a `403`. The rule is `SpintoAccess` in `src/http/spinto_access.rs`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+`SPINTO_DEMO_OPEN=true` opens Spinto to everyone, without logging in, for taking screenshots. It works only while `APP_ENV` is `local`, logs a warning when it does, and does nothing in any other environment. It stays because screenshot runs need a dashboard without a login step; it is the example's switch, not Spinto's, and Spinto itself has no way to turn its gate off.
 
-## License
+## Approving customers
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+`/approvals` is the example's own page, not Spinto's. It lists the customers whose runs wait for approval. Approve or reject each one; the form posts with a CSRF token, only operators may submit it, and the decision resumes the customer's run with the operator's email as `by`. Spinto itself has no buttons that change anything.
+
+## Starting runs
+
+```shell
+cargo run -- demo:start                           # waits for approval, then provisioning fails twice
+cargo run -- demo:start --failures 0 --pack-seconds 1 --cooling-off 1
+cargo run -- demo:start --fail-hard               # provisioning fails for good once approved
+cargo run -- demo:start --purge                   # its data is wiped when it ends
+cargo run -- demo:approve 3                       # approve customer 3
+cargo run -- demo:approve 3 --reject
+cargo run -- demo:reinstate 3                     # then: cargo run -- workflow:retry <run-id>
+cargo run -- demo:effects <run-id>                # every execution of every step's side effect
+```
+
+`demo:scenario` starts one run in each state Spinto shows and waits for each to get there, with a worker running: completed, waiting for approval, sleeping (for six hours), waiting to retry (for an hour), failed for good, rejected, cancelled, and purged.
+
+```shell
+cargo run -- demo:scenario
+```
+
+## Fake secrets
+
+Runs carry fake secrets so Spinto's redaction can be checked against real rows: a `billing_token` like `tok_live_demo_1_secret` in the input, and an `api_key` like `sk_test_demo_000001_do_not_show` in the `create account` step's output. Neither is a real credential. `tests/security_redaction.rs` goes further, with nested keys, a JWT, `Bearer` headers, a URL with a password, and hidden context.
+
+## Verifying recovery
+
+`scripts/verify/worker-interruption.sh` and `scripts/verify/recovery-suite.sh`, at the repository root, kill and stop this application's workers around real runs and record the rows at every stage. See [`docs/verification/recovery.md`](../../docs/verification/recovery.md).
+
+## Tests
+
+```shell
+cargo test
+```
+
+Each test gets its own isolated database, the sync queue, and the in-memory workflow store, except the redaction tests, which use the database store that Spinto reads.

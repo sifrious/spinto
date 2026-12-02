@@ -15,7 +15,8 @@ Spinto reads the workflow store's own tables (`workflow_runs`, `workflow_steps`,
 - `src/` — the `spinto` crate: service provider, contracts (`spinto.v1`), the store reader, the dashboard's routes and the MCP server.
 - `resources/js/` — the React + Inertia + Flux frontend, prebuilt into `dist/` and embedded in the crate.
 - `examples/onboarding/` — a Laravel for Rust application with a real customer-onboarding workflow to run Spinto against.
-- `scripts/verify/` — local verification scripts, such as killing a real worker mid-step.
+- `scripts/verify/` — local verification scripts, such as killing a real worker mid-step. See [`docs/verification/recovery.md`](docs/verification/recovery.md).
+- `docs/` — [security](docs/security.md) and verification notes.
 
 ## Developing
 

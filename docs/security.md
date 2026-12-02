@@ -1,0 +1,193 @@
+# Security
+
+Spinto shows what your workflows did, and workflow runs hold real data: customer details, API responses, error messages that quote a request. This page describes who Spinto lets in, what it shows them, how its pages are protected in the browser, how to configure it, and what it doesn't protect against.
+
+- [Threat model](#threat-model)
+- [Access: closed by default](#access)
+    - [Guests, other users, and JSON clients](#refusals)
+    - [Boot checks](#boot-checks)
+- [Browser protections](#browser-protections)
+    - [Content Security Policy and the nonce](#csp)
+- [Read-only, and GET only](#read-only)
+- [What is and isn't redacted](#redaction)
+- [Configuration](#configuration)
+- [Limiting a user to some runs (planned)](#run-scoping)
+- [Known limits](#known-limits)
+
+<a name="threat-model"></a>
+## Threat model
+
+Spinto is an operator's tool. It assumes the people the host application lets in may see every run, with secrets redacted. It defends against:
+
+- **Anyone who isn't let in**, signed in or not, reading run data through a page, an Inertia visit, a partial reload, a JSON request, or the MCP endpoint.
+- **Run data that attacks the browser.** Workflow input often comes from end users, so a customer named `</script><script>…` must render as text on the operator's screen.
+- **Secrets in run data** reaching an operator's screen, a screenshot, a browser cache, or an AI agent through MCP.
+- **Other sites** framing Spinto, reading it through a shared cache or search index, receiving its URLs as a referrer, or making an operator's browser change something.
+
+It doesn't defend against an operator who is let in, a compromised host application or database, or someone who can read the server's memory or logs. Spinto runs inside the host application with the host's database credentials, so it is exactly as trusted as the host.
+
+<a name="access"></a>
+## Access: closed by default
+
+Spinto refuses every request until the host tells it who may look, by registering an `Authorize`:
+
+```rust
+// src/http/spinto_access.rs
+use laravel::http::Request;
+
+use crate::models::User;
+
+pub struct SpintoAccess;
+
+impl spinto::Authorize for SpintoAccess {
+    async fn authorize(&self, request: &Request) -> laravel::Result<bool> {
+        let user: Option<User> = request.user().await?;
+
+        Ok(user.is_some_and(|user| user.is_operator()))
+    }
+}
+```
+
+```rust
+// src/app.rs
+providers.add(spinto::Spinto::new().authorize(SpintoAccess));
+```
+
+Spinto asks `authorize` before every request to its routes, before anything is read from the workflow store. `false` refuses the request. An error fails it with a `500`, the way an error in a policy does: it is never read as a yes.
+
+<a name="refusals"></a>
+### Guests, other users, and JSON clients
+
+When `authorize` says no, the refusal depends on who asked:
+
+| Request | Response |
+| --- | --- |
+| A guest's browser, when the host marked a login page with `#[laravel::auth::page(login)]` | A redirect to the login page. After logging in, `Redirect::intended` brings them back to the Spinto page they asked for |
+| A guest's Inertia visit, such as following a link inside Spinto after the session expired | `409` with `X-Inertia-Location: /login`, so Inertia does a full page visit to the login page instead of trying to render it as a Spinto page |
+| A guest, when the host has no login page | `401` |
+| A signed-in user who isn't allowed | `403` |
+| Any request that expects JSON | `403` |
+| Any request, when the host has no session guard | `403` |
+
+Spinto redirects guests because a bare `403` tells someone who simply isn't logged in that they are forbidden, and gives them no way forward. The redirect goes through the framework's own `Authenticate` middleware, so it is the same redirect the host's other pages give, intended URL included. No refusal carries any workflow data, and every refusal carries the [headers below](#browser-protections).
+
+<a name="boot-checks"></a>
+### Boot checks
+
+Spinto checks its settings when the application boots:
+
+- **Settings that could show more than intended stop the boot**, in every environment: a `SPINTO_PAYLOADS` other than `redacted` or `hidden`, or a `SPINTO_PATH` that doesn't start with `/`. Spinto won't guess what an operator meant by a payload policy it doesn't know.
+- **A missing `Authorize` logs a warning** and boots, in every environment, production included. Without one Spinto already refuses every request, so nothing can leak. Failing the boot would take the host's web server and queue workers down over a dashboard setting, which costs more than a dashboard that says no.
+- **A `SPINTO_MCP_TOKEN` shorter than 32 characters logs a warning.**
+
+<a name="browser-protections"></a>
+## Browser protections
+
+Every response from Spinto's routes carries, whatever its status:
+
+| Header | Value | Why |
+| --- | --- | --- |
+| `Cache-Control` | `no-store, private` | Run data stays out of browser caches, the back-forward cache, and shared proxies |
+| `Referrer-Policy` | `same-origin` | Run IDs and filters in Spinto's URLs aren't sent to other sites |
+| `X-Frame-Options` | `DENY` | No other site can frame Spinto to trick an operator into clicking |
+| `X-Robots-Tag` | `noindex, nofollow` | Search engines never index a page that slipped past a gate |
+| `X-Content-Type-Options` | `nosniff` | Responses are only ever read as what they say they are |
+| `Content-Security-Policy` | See below. Refusals and error pages get `frame-ancestors 'none'` only | |
+
+Error pages come from the host's error handler, not from Spinto, so they get only the framing rule; the host's own policy applies to the rest of them.
+
+<a name="csp"></a>
+### Content Security Policy and the nonce
+
+Spinto's pages are served with:
+
+```text
+default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…'; img-src 'self' data:;
+font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';
+frame-ancestors 'none'
+```
+
+There is no `unsafe-inline` and no `unsafe-eval`. Spinto's script and stylesheet are its own prebuilt files, served from the host's origin. The one inline script, which picks light or dark mode before the page paints, carries a nonce that is new for every request.
+
+The frontend gets the same nonce as the `cspNonce` page prop. Flux's Inertia provider reads it by that name, and Spinto's frontend passes it to `createInertiaApp({ nonce })` so the style elements Inertia adds, such as the progress bar's, carry it too.
+
+If the host already set a nonce for the request with `laravel::view::use_csp_nonce`, Spinto reuses it, as long as it is plain base64, so a host-wide policy and Spinto's agree.
+
+Run data reaches the browser only inside Inertia's page JSON, which Inertia escapes for its `<script type="application/json">` element, and React renders it as text. The frontend never renders run data as HTML.
+
+<a name="read-only"></a>
+## Read-only, and GET only
+
+Spinto reads the workflow store's tables and never writes to them. It has no retry, cancel or resume buttons.
+
+Spinto registers only `GET` routes (which also answer `HEAD`), and a test checks `route:list` for anything else. A `GET` can't change anything, so Spinto has nothing for a forged cross-site request to do.
+
+Any future action that changes something must be a `POST` (or `PUT`, `PATCH`, `DELETE`) route in the host's `web` middleware group, so the framework's `PreventRequestForgery` checks its CSRF token. It must also pass the `Authorize` gate and a separate check that the user may take that action, and it must never be reachable with `GET`. The demo's approval page, in `examples/onboarding`, shows the pattern: a form with `csrf_field()`, posted to a route that authorizes the operator through a policy before it resumes the run.
+
+<a name="redaction"></a>
+## What is and isn't redacted
+
+> **Status:** the payload policy is enforced by Spinto's reader, which is still being built. The tests that hold it to the rules below are in `examples/onboarding/tests/security_redaction.rs`. They are ignored until the reader lands, and a fixture test that runs today proves the secrets they look for really are in the store.
+
+With `SPINTO_PAYLOADS=redacted`, the default, Spinto shows payloads with secrets replaced, and says where it replaced them. With `hidden`, it shows no payloads at all, only their size.
+
+**Redacted** before anything leaves the server, in pages, Inertia visits, partial reloads, and MCP results:
+
+- Values under keys that name secrets, such as `api_key`, `billing_token`, `password` and `Authorization`, at any depth, inside arrays too, plus the keys in `SPINTO_REDACT_KEYS`.
+- Values shaped like secrets, wherever they appear, including attribute values and error messages: `Bearer` credentials, JWTs, passwords in URLs (`https://user:password@host`), and live-looking token prefixes such as `sk_` and `tok_`.
+- Context values. Spinto shows the names of the context values a run started with, never their values. Hidden context values aren't even named.
+
+**Not redacted**, so don't put secrets in them:
+
+- Workflow names, step names, sleep names, and the names of the tokens runs wait for, such as `customers.42.approval`.
+- Attribute keys, run IDs, statuses, timestamps, queue names, and counts.
+- Personal data that doesn't look like a secret, such as names and email addresses. Use `SPINTO_REDACT_KEYS` for the keys that hold it, or `SPINTO_PAYLOADS=hidden`.
+- A secret in free text with no recognisable shape, such as a password quoted in an error sentence. Redaction by shape is a backstop, not a guarantee.
+
+Payloads larger than `SPINTO_PAYLOAD_LIMIT` bytes are cut, and marked as cut.
+
+<a name="configuration"></a>
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SPINTO_PATH` | `/spinto` | Where Spinto is served. Must start with `/` |
+| `SPINTO_ENABLED` | `true` | `false` registers no routes at all |
+| `SPINTO_PAYLOADS` | `redacted` | `redacted` or `hidden`. Anything else stops the boot |
+| `SPINTO_REDACT_KEYS` | | Extra keys to redact, comma-separated |
+| `SPINTO_PAYLOAD_LIMIT` | `65536` | Payloads larger than this many bytes are cut |
+| `SPINTO_POLL_SECONDS` | `5` | How often open pages re-read the store |
+| `SPINTO_MCP_TOKEN` | | The bearer token for the HTTP MCP endpoint. Unset keeps the endpoint off. Use at least 32 random characters |
+
+<a name="run-scoping"></a>
+## Limiting a user to some runs (planned)
+
+`Authorize` answers one question: may this request see Spinto at all? A multi-tenant host may want a second one: which runs may it see? That is planned for after the first release, as an addition that doesn't break existing `Authorize` implementations:
+
+```rust
+pub trait Authorize: Send + Sync + 'static {
+    fn authorize(&self, request: &Request) -> impl Future<Output = laravel::Result<bool>> + Send;
+
+    /// The runs this request may see. Every run, unless the host says otherwise.
+    fn scope(&self, request: &Request) -> impl Future<Output = laravel::Result<RunScope>> + Send {
+        async { Ok(RunScope::All) }
+    }
+}
+
+pub enum RunScope {
+    All,
+    /// Only runs with all of these attributes, such as `tenant = acme`.
+    Attributes(Vec<(String, String)>),
+}
+```
+
+The scope would be applied inside the reader, to every query: lists, counts, the overview, a run's detail, and the MCP tools. A run outside the scope would be a `404`, never a `403`, so its existence isn't confirmed. Attributes are the natural key because hosts already set them at `start()` and the store indexes them. It isn't in the first release because enforcing it means every reader query, every handler, and the MCP server must thread it through, and a scope that is honoured in some places and not others is worse than none.
+
+<a name="known-limits"></a>
+## Known limits
+
+- **One gate for everything.** Until [run scoping](#run-scoping) lands, anyone `authorize` lets in sees every run.
+- **Redaction is a backstop.** See [what isn't redacted](#redaction). For data that must never be displayed, use `SPINTO_PAYLOADS=hidden` or keep it out of workflow payloads and attributes.
+- **Error pages are the host's.** A refusal or failure is rendered by the host's error handler. Spinto adds its headers, but the page's content and any policy beyond `frame-ancestors` are the host's.
+- **The database is trusted.** Spinto shows what the store's tables say. Anyone who can write to those tables can make Spinto show anything, and redaction can only hide what it recognises.
+- **Spinto shows the store, not the world.** A step a killed worker was running and that ran again leaves one record, so Spinto shows one execution where the side effect happened twice. See [recovery](verification/recovery.md).
