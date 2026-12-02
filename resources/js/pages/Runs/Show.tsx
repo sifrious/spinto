@@ -4,9 +4,13 @@ import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import type { RunDetail, SharedProps } from '../../contracts/spinto';
 import { ReadErrorCallout, type ReadError } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { ClockInterval, ConnectionStatus, shorten, toneFor, useNow } from '../../components/ui';
 import { GraphList } from '../../components/visualization/GraphList';
 import { WorkflowGraph } from '../../components/visualization/WorkflowGraph';
+import { ImageMenu } from '../../components/visualization/export/ImageMenu';
+import { timelineSvg } from '../../components/visualization/export/ganttSvg';
+import { graphSvg } from '../../components/visualization/export/graphSvg';
 import { ExecutionTimeline } from '../../components/workflows/ExecutionTimeline';
 import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
@@ -103,7 +107,12 @@ function RunPage({
             <RunHeader
                 detail={fresh}
                 runsHref={runsHref}
-                connection={<RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />}
+                connection={
+                    <div className="flex flex-wrap items-center gap-3">
+                        <ExportControl kind="run" runId={detail.run.id} noun="this run" />
+                        <RunConnection live={live} readAt={fresh.run.provenance.readAt} intervalMs={intervalMs} />
+                    </div>
+                }
                 onInspect={(id) => select(id)}
             />
 
@@ -128,13 +137,22 @@ function RunPage({
                                     What ran, in the order the store recorded it. Entries stacked in one column overlapped in time.
                                 </Text>
                             </div>
-                            <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
-                                <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
-                                    Graph
-                                </Button>
-                                <Button size="xs" variant={view === 'list' ? 'filled' : 'ghost'} icon={ListBulletIcon} aria-pressed={view === 'list'} onClick={() => setView('list')}>
-                                    List
-                                </Button>
+                            <div className="flex items-center gap-3">
+                                <ImageMenu
+                                    what="graph"
+                                    label="execution graph"
+                                    subject={detail.run.id}
+                                    readAt={detail.run.provenance.readAt}
+                                    svg={() => graphSvg(detail.graph, detail.entries, runTone, { title: `${detail.run.workflow} run: execution graph`, subtitle: detail.run.id })}
+                                />
+                                <div className="flex items-center gap-1" role="group" aria-label="Show the execution as">
+                                    <Button size="xs" variant={view === 'graph' ? 'filled' : 'ghost'} icon={RectangleGroupIcon} aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+                                        Graph
+                                    </Button>
+                                    <Button size="xs" variant={view === 'list' ? 'filled' : 'ghost'} icon={ListBulletIcon} aria-pressed={view === 'list'} onClick={() => setView('list')}>
+                                        List
+                                    </Button>
+                                </div>
                             </div>
                         </div>
                         {view === 'graph' ? (
@@ -153,13 +171,22 @@ function RunPage({
                     </section>
 
                     <section aria-labelledby="timeline-heading" className="space-y-3">
-                        <div>
-                            <Heading id="timeline-heading" size="lg" level={2}>
-                                Timeline
-                            </Heading>
-                            <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
-                                Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
-                            </Text>
+                        <div className="flex flex-wrap items-end justify-between gap-3">
+                            <div>
+                                <Heading id="timeline-heading" size="lg" level={2}>
+                                    Timeline
+                                </Heading>
+                                <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
+                                    Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened.
+                                </Text>
+                            </div>
+                            <ImageMenu
+                                what="timeline"
+                                label="timeline"
+                                subject={fresh.run.id}
+                                readAt={fresh.run.provenance.readAt}
+                                svg={() => timelineSvg(fresh, Date.now(), { title: `${fresh.run.workflow} run: timeline`, subtitle: fresh.run.id })}
+                            />
                         </div>
                         <ExecutionTimeline detail={fresh} selected={selected} changed={live.transitions.entries} onSelect={select} now={now} />
                     </section>

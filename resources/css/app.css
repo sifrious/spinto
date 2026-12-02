@@ -8,6 +8,7 @@
  */
 @import 'tailwindcss' source(none);
 @import '@fluxui-dev/react/flux.css';
+@import './print.css';
 
 @source not '../../node_modules/@fluxui-dev/react/src';
 @source '../../node_modules/.cache/spinto/flux-classes.txt';

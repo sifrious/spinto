@@ -1,0 +1,97 @@
+/*
+ * Reports on paper (SPEC R83): US Letter, the light theme, page numbers in the bottom margin, and tables that break
+ * between rows with their header repeated on each page. The report pages (resources/js/pages/Reports) draw the
+ * dashboard's own components inside `[data-report]`; these rules only adjust them for print.
+ */
+
+@page {
+    size: letter;
+    margin: 0.6in 0.6in 0.75in;
+
+    @bottom-left {
+        content: 'Spinto';
+        font-family:
+            ui-sans-serif,
+            system-ui,
+            -apple-system,
+            'Segoe UI',
+            Roboto,
+            'Helvetica Neue',
+            Arial,
+            sans-serif;
+        font-size: 8pt;
+        color: #71717a;
+    }
+
+    @bottom-right {
+        content: 'Page ' counter(page) ' of ' counter(pages);
+        font-family:
+            ui-sans-serif,
+            system-ui,
+            -apple-system,
+            'Segoe UI',
+            Roboto,
+            'Helvetica Neue',
+            Arial,
+            sans-serif;
+        font-size: 8pt;
+        color: #71717a;
+    }
+}
+
+/* A report doesn't navigate: the run page's breadcrumbs and its read-only actions stay on the run page. */
+[data-report] [data-flux-breadcrumbs],
+[data-report] [role='group'][aria-label='Run actions, read-only'] {
+    display: none;
+}
+
+@media print {
+    html {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+    }
+
+    html,
+    body {
+        background: #ffffff;
+    }
+
+    /* Tables print whole: no scroll box, no height limit, and text that wraps instead of running off the page. */
+    [data-report] [data-flux-table-bleed],
+    [data-report] [data-flux-table-bleed] > div {
+        max-height: none;
+        overflow: visible;
+    }
+
+    [data-report] [data-flux-table] {
+        white-space: normal;
+    }
+
+    [data-report] [data-flux-columns] {
+        display: table-header-group;
+        position: static;
+    }
+
+    [data-report] tr,
+    [data-report] figure,
+    [data-report] li {
+        break-inside: avoid;
+    }
+
+    [data-report] h1,
+    [data-report] h2,
+    [data-report] h3 {
+        break-after: avoid;
+    }
+
+    /* Buttons do nothing on paper: copying, expanding, opening Cloud. What they act on still prints. */
+    [data-report] [data-flux-button] {
+        display: none;
+    }
+
+    /* Links print as text; the report already names what each one points at. */
+    [data-report] a {
+        color: inherit;
+        text-decoration: none;
+    }
+}

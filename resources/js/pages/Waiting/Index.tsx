@@ -1,4 +1,5 @@
 import { ResourceList, type ListPageProps } from '../../components/admin';
+import { ExportControl } from '../../components/export/ExportControl';
 import { knownValue, Mono, ScheduledTime } from '../../components/ui';
 import { formatTries } from '../../components/workflows/status';
 import type { ReactNode } from 'react';
@@ -13,6 +14,7 @@ export default function WaitingIndex(props: ListPageProps) {
             description="Unfinished runs no worker is running right now: queued, sleeping, waiting for a resume, or waiting to try a failed step again. A time the runtime has planned is marked scheduled, or overdue once it passes without the store recording it."
             noun="waiting runs"
             caption="Waiting runs, newest first"
+            actions={<ExportControl kind="waiting" noun="waiting runs" filters={props.table.filters} />}
             searchPlaceholder="Run ID prefix or attribute value"
             cells={{ waitingFor: (run) => <WaitingFor run={run} /> }}
         />
@@ -20,7 +22,7 @@ export default function WaitingIndex(props: ListPageProps) {
 }
 
 /** What a suspended run waits for, from its activity, its pending entry, its tokens and its wake time. */
-function WaitingFor({ run }: { run: RunSummary }) {
+export function WaitingFor({ run }: { run: RunSummary }) {
     const entry = knownValue(run.currentEntry);
     const wake = knownValue(run.wakeAt);
     const tries = knownValue(run.tries);
