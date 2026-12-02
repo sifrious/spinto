@@ -2,6 +2,7 @@ import { Badge, Callout, Table } from '@fluxui-dev/react';
 import { BeakerIcon } from '@fluxui-dev/react/icons';
 import type { EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
 import { StatusBadge, Time } from '../../ui';
+import { splitChecks } from '../../verification/behaviors';
 import { Section } from './Section';
 
 const sources: Record<Source, string> = {
@@ -22,13 +23,16 @@ export function hasFixture(rows: ProvenanceRow[], checks: EvidenceCheck[]): bool
 }
 
 /**
- * Where every shown record came from, and the checks that tie the page to what the runtime holds.
- * Fixture data says so loudly: it proves how the page looks, never what the runtime does.
+ * Where every shown record came from, and Spinto's own checks that tie the page to what the runtime holds. The
+ * host's expected behaviors are listed apart, by `BehaviorResults`. Fixture data says so loudly: it proves how the
+ * page looks, never what the runtime does.
  */
-export function EvidencePanel({ checks, rows }: { checks: EvidenceCheck[]; rows: ProvenanceRow[] }) {
+export function EvidencePanel({ checks: all, rows }: { checks: EvidenceCheck[]; rows: ProvenanceRow[] }) {
+    const checks = splitChecks(all).own;
+
     return (
         <Section title="Evidence">
-            {hasFixture(rows, checks) && (
+            {hasFixture(rows, all) && (
                 <Callout variant="danger" icon={BeakerIcon} heading="Fixture data" data-fixture>
                     <Callout.Text>These records come from a hand-written fixture, not a workflow store. They show how the page looks and prove nothing about the runtime.</Callout.Text>
                 </Callout>

@@ -2,6 +2,8 @@ import { Badge, Breadcrumbs, Button, Callout, Heading } from '@fluxui-dev/react'
 import { ArchiveBoxXMarkIcon, BeakerIcon, ExclamationTriangleIcon } from '@fluxui-dev/react/icons';
 import type { ReactNode } from 'react';
 import type { RunDetail } from '../../contracts/spinto';
+import { BehaviorSummary } from '../verification/BehaviorResults';
+import { splitChecks } from '../verification/behaviors';
 import { ReadOnlyActions } from './ReadOnlyActions';
 import { Duration, Identifier, KnownValue, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
@@ -21,6 +23,7 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
     const failing = run.currentEntry.state === 'value' && run.status === 'failed' ? run.currentEntry.value : null;
     const fixture = run.provenance.source === 'fixture';
     const wake = upcomingWake(run);
+    const { behaviors } = splitChecks(detail.evidence);
 
     return (
         <header className="space-y-5">
@@ -65,6 +68,12 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                 {run.waitingFor.length > 0 && (
                     <Meta label="Waiting for">
                         <span className="font-mono text-xs break-all">{run.waitingFor.join(', ')}</span>
+                    </Meta>
+                )}
+                {/* Beside the run's status, never part of it: a completed run stays completed when a check fails. */}
+                {behaviors.length > 0 && (
+                    <Meta label="Expected behaviors">
+                        <BehaviorSummary checks={behaviors} noun={false} />
                     </Meta>
                 )}
             </dl>

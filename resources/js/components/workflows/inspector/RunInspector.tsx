@@ -2,6 +2,8 @@ import { Separator } from '@fluxui-dev/react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
 import { entryState, upcomingWake } from '../status';
+import { BehaviorResults } from '../../verification/BehaviorResults';
+import { splitChecks } from '../../verification/behaviors';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
 import { PayloadInspector } from './PayloadInspector';
@@ -12,6 +14,7 @@ import { WaitIndicator } from './WaitIndicator';
 export function RunInspector({ detail, now }: { detail: RunDetail; now: number }) {
     const { run } = detail;
     const purgedReason = run.purged ? 'Purged when the run ended.' : undefined;
+    const { behaviors } = splitChecks(detail.evidence);
 
     return (
         <div className="space-y-6">
@@ -26,6 +29,12 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
                 <>
                     <Separator variant="subtle" />
                     <ErrorInspector title="Run error" error={detail.error} />
+                </>
+            )}
+            {behaviors.length > 0 && (
+                <>
+                    <Separator variant="subtle" />
+                    <BehaviorResults checks={behaviors} />
                 </>
             )}
             <Separator variant="subtle" />

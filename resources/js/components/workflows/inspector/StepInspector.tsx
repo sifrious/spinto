@@ -2,6 +2,8 @@ import { Separator } from '@fluxui-dev/react';
 import type { Entry, RunDetail } from '../../../contracts/spinto';
 import { Duration, KnownValue, Time, between, formatOffset, scheduledPhrase } from '../../ui';
 import { formatTries } from '../status';
+import { BehaviorResults } from '../../verification/BehaviorResults';
+import { splitChecks } from '../../verification/behaviors';
 import { AttemptStack } from './AttemptStack';
 import { ErrorInspector } from './ErrorInspector';
 import { EvidencePanel } from './EvidencePanel';
@@ -18,6 +20,7 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
     const isStep = entry.kind === 'step';
     const isWait = entry.kind === 'wait' || entry.kind === 'inbox';
     const pending = entry.status === 'pending';
+    const { behaviors } = splitChecks(detail.evidence);
 
     return (
         <div className="space-y-6">
@@ -103,6 +106,13 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                     notYet: pending ? (isWait ? 'Nothing delivered yet.' : 'No try has succeeded yet.') : 'Not yet.',
                 }}
             />
+
+            {behaviors.length > 0 && (
+                <>
+                    <Separator variant="subtle" />
+                    <BehaviorResults checks={behaviors} />
+                </>
+            )}
 
             <Separator variant="subtle" />
             <EvidencePanel
