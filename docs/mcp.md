@@ -444,11 +444,13 @@ Tool inputs are JSON Schemas generated from Rust types with `schemars`. Unknown 
 
 The MCP server compiles only with the `mcp` cargo feature, which is on by default. Agents reading workflow runs is part of what Spinto is for, and turning the feature on exposes nothing by itself: the HTTP endpoint stays off until you set a token, and the stdio command runs only when someone starts it.
 
-The feature adds 17 crates to the build, mostly `rmcp`, its macros and `schemars`. To leave them out:
+The feature adds 17 crates to the build, mostly `rmcp`, its macros and `schemars`. To leave them out, keep a database driver on: SQLite is otherwise part of the default features, and without one the crate does not compile.
 
 ```toml
-spinto = { version = "0.1", default-features = false }
+spinto = { version = "0.1", default-features = false, features = ["sqlite"] }
 ```
+
+On a PostgreSQL-only host, name `postgres` instead of `sqlite`.
 
 <a name="testing"></a>
 ## Testing

@@ -18,17 +18,17 @@ keywords = ["laravel", "workflow", "dashboard", "durable", "inertia"]
 categories = ["web-programming", "development-tools"]
 # The package ships the built frontend in dist/, which git leaves out: run `npm ci && npm run build` before
 # `cargo package` or `cargo publish`. build.rs stops the build with that instruction when dist/ is empty. Because git
-# ignores the built files, Cargo counts them as uncommitted: package with `--allow-dirty` from a clean checkout, and
-# with a database driver, as `cargo publish --features sqlite --allow-dirty`.
+# ignores the built files, Cargo counts them as uncommitted: package with `--allow-dirty` from a clean checkout.
 publish = true
 include = ["/src/**", "/database/**", "/build.rs", "/resources/views/**", "/dist/app.js", "/dist/app.css", "/Cargo.toml", "/README.md", "/LICENSE.md"]
 
 [features]
-default = ["mcp"]
+default = ["mcp", "sqlite"]
 # Read-only MCP tools for agents: the `spinto:mcp` stdio command and the token-guarded HTTP endpoint.
 mcp = ["dep:rmcp", "dep:sha2", "dep:subtle"]
-# The host application picks its database driver on laravel-rust; these turn one on from here, for a build of Spinto
-# on its own, such as docs.rs's or the check `cargo publish` runs.
+# sqlite is on by default so a build of Spinto on its own compiles: `spinto = "0.1"`, docs.rs, and the check
+# `cargo publish` runs. postgres is opt-in. To leave SQLite out, for example on a PostgreSQL-only host, turn
+# default features off and name mcp and postgres.
 sqlite = ["laravel-rust/database-sqlite"]
 postgres = ["laravel-rust/database-postgres"]
 
