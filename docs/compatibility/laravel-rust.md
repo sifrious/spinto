@@ -1,6 +1,7 @@
 # Laravel for Rust Compatibility
 
 - [Supported Versions](#supported-versions)
+- [What Was Run](#what-was-run)
 - [The Columns Spinto Reads](#the-columns-spinto-reads)
 - [Runtime Behavior Spinto Relies On](#runtime-behavior-spinto-relies-on)
 - [What the Runtime Doesn't Record](#what-the-runtime-doesnt-record)
@@ -16,7 +17,30 @@
 
 The `workflow` crate and the `workflow::tables!` migration published as 0.1.4 are identical to the source at `3693a2d`.
 
-Spinto has no public API to list runs to build on, so it reads the `database` workflow store's tables. A change to those tables, or to what the runtime writes in them, can break Spinto without breaking the framework's own API. `capabilities().schema` and each run's `runtime-agreement` check exist to catch that at runtime.
+Spinto has no public API to list runs to build on, so it reads the `database` workflow store's tables. A change to those tables, or to what the runtime writes in them, can break Spinto without breaking the framework's own API. `capabilities().schema` and each run's `runtime-agreement` check exist to catch that at runtime. The overview, the runs list and the environment name a column that's missing, and never show the gap as no runs. `tests/schema_drift.rs` renames one of the runtime's columns and drops two of Spinto's own to prove it.
+
+<a name="what-was-run"></a>
+## What Was Run
+
+One Mac, 2 December 2026. The names are the checks of `scripts/verify/release.sh`, which [Release verification](../verification/release.md) explains.
+
+| What | Version | Checked by | Result |
+| --- | --- | --- | --- |
+| Operating system | macOS 27, Apple silicon | everything below | Run |
+| Rust | 1.100.1, edition 2024 | `clippy`, `test`, `features`, `package` | Run. 1.99, the lowest version `Cargo.toml` allows, wasn't |
+| Node.js | 22.22.3 | `frontend`, `vitest` | Run |
+| `laravel-rust` | 0.1.4 | everything below | Run |
+| PostgreSQL | 16.15 | `real-*`, `recovery`, `demo`, `app`, `mcp`, `read-only` | Run, with real workers |
+| SQLite | the one `laravel-rust` bundles | `test`, `sqlite` | Run, with a real worker |
+| MySQL and MariaDB | | | Not run |
+| The `database` queue driver | | `real-queues_postgres`, `sqlite` | Run, with a real worker |
+| The `sync` and `discard` drivers | | `test` | Run |
+| The `redis` and `sqs` drivers | | the [queue measurements](../queues.md#drivers-that-dont-answer), not `release.sh` | Run only against local stand-ins that answer, refuse, stall or are slow. No Redis server and no Amazon SQS queue was used |
+| Chromium | Playwright's | `preview`, `app`, `exports`, each with axe | Run. Firefox and Safari weren't |
+| A new application from `laravel new <name> --rust` | | `laravel-new` | Blocked: the Laravel CLI for Rust wasn't installed on that Mac |
+| A small application the script writes | | `minimal-host` | Run. It doesn't stand in for the row above |
+| An upgrade from 0.1.0, and back | | `minimal-host` | Run, in that small application and on PostgreSQL |
+| Linux, Windows, Laravel Cloud | | | Not run |
 
 <a name="the-columns-spinto-reads"></a>
 ## The Columns Spinto Reads
@@ -81,5 +105,5 @@ Before supporting a new `laravel-rust` version:
 
 1. Compare `workflow_tables` in `laravel-rust-database-macros/src/tables.rs` with the table above.
 2. Read the changes to `laravel-rust-workflow/src/workflow/database.rs` and `run.rs` for anything that changes when rows are written.
-3. Run `cargo test`, which includes `tests/reader_sqlite.rs` against the framework's own store.
-4. Run `tests/reader_postgres.rs` against PostgreSQL, as `docs/architecture/reader.md` shows, and check every `runtime-agreement` check passes.
+3. Update `Cargo.lock` and run `scripts/verify/release.sh <evidence-dir>`. It runs `tests/reader_sqlite.rs` against the framework's own store and `tests/reader_postgres.rs` against runs a real worker ran, and compares each one's records with the runtime's own.
+4. Add the version and what was run to the two tables above. `release.sh` fails while the first one lacks the version in `Cargo.lock`.

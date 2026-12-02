@@ -1,0 +1,274 @@
+#!/usr/bin/env bash
+# Installs Spinto in a new application the way docs/installation.md says, and proves the install works:
+# a real worker runs a workflow and a batch, and Spinto's pages, its MCP endpoint and the runtime's rows
+# agree on them. Then it does what an upgrade does, from an earlier release to this commit on one
+# database, and rolls the application back to that release on the same database.
+#
+#   scripts/verify/fresh-host.sh <evidence-dir>
+#
+#   LARAVEL_CLI   the Laravel CLI (default: laravel). It's a different program from the `laravel` command
+#                 Herd and the older Composer installer provide, and without it the check is blocked.
+#   APPLICATION=minimal  writes a small application itself instead. It proves less, because it isn't what a
+#                 newcomer has, so `laravel-new` is then recorded as `notRun` and summary.json says which
+#                 application it was.
+#   FROM          the release to upgrade from and roll back to (default: v0.1.0)
+#   POSTGRES      the server to make scratch databases on (default: postgres://127.0.0.1)
+#
+# It works on clones in a temporary directory, makes its own databases, and removes all of them when it
+# ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked.
+set -uo pipefail
+
+OUT="${1:?usage: fresh-host.sh <evidence-dir>}"
+REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+VERIFY="$REPO/scripts/verify"
+SHA="$(git -C "$REPO" rev-parse HEAD)"
+APPLICATION="${APPLICATION:-laravel-new}"
+FROM="${FROM:-v0.1.0}"
+PG="${POSTGRES:-postgres://127.0.0.1}"
+# shellcheck source=scripts/verify/checks.sh
+source "$VERIFY/checks.sh"
+
+WORK="$(mktemp -d -t spinto-fresh-host)"
+HOST_DIR="$WORK/host"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$WORK/target}"
+BIN="$CARGO_TARGET_DIR/debug/spinto-host"
+DATABASES=() PIDS=()
+
+stop_all() {
+  local pid
+  for pid in ${PIDS[@]+"${PIDS[@]}"}; do
+    kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
+  done
+  PIDS=()
+}
+
+clean_up() {
+  stop_all
+  local name
+  for name in ${DATABASES[@]+"${DATABASES[@]}"}; do
+    dropdb --if-exists --maintenance-db "$PG/postgres" "$name" || echo "couldn't drop $name" >&2
+  done
+  rm -rf "$WORK"
+}
+trap clean_up EXIT
+trap 'exit 130' INT TERM
+
+missing() { echo "$1"; exit 77; }
+
+prerequisites() (
+  psql "$PG/postgres" -tAc 'select version()' || missing "no PostgreSQL server at $PG"
+  git -C "$REPO" rev-parse "$FROM^{commit}" || missing "no release $FROM in this clone; fetch its tags"
+)
+
+# `laravel new <name> --rust`, the way a newcomer starts.
+laravel_new() (
+  set -e
+  local cli="${LARAVEL_CLI:-laravel}" version
+  version="$("$cli" --version 2>/dev/null | head -1)" || version="nothing"
+  [[ "$version" = "Laravel CLI"* ]] \
+    || missing "the Laravel CLI for Rust isn't installed: \`$cli --version\` says ${version:-nothing}, and it should start with Laravel CLI"
+  cd "$WORK"
+  "$cli" new spinto-host --rust --no-interaction
+  mv spinto-host "$HOST_DIR"
+)
+
+# The clone the application depends on, as docs/installation.md has it.
+clone() { git clone -q "$REPO" "$WORK/spinto"; }
+
+minimal_host() (
+  set -e
+  mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations"
+  cd "$HOST_DIR"
+  cat > Cargo.toml <<'TOML'
+[package]
+name = "spinto-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "app"
+
+[workspace]
+
+[dependencies]
+laravel-rust = { version = "0.1.4", features = ["database-postgres", "database-sqlite"] }
+serde = { version = "1", features = ["derive"] }
+TOML
+  printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs
+  printf 'fn main() -> std::process::ExitCode {\n    app::configure().run()\n}\n' > src/main.rs
+  cat > src/app.rs <<'RUST'
+use laravel::Application;
+use laravel::foundation::ApplicationBuilder;
+
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(laravel::db::migrations!("database/migrations"))
+}
+RUST
+  echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs
+  echo 'laravel::queue::tables!();' > database/migrations/0001_01_01_000002_create_jobs_table.rs
+)
+
+# What the installation guide has you add: the provider, who may look, and the workflow store's tables.
+add_spinto() (
+  set -e
+  cd "$HOST_DIR"
+  cp "$VERIFY/host/verify_spinto.rs" src/verify_spinto.rs
+  perl -pi -e 's|^\[dependencies\]$|[dependencies]\nspinto = { path = "../spinto" }|' Cargo.toml
+  perl -0pi -e 's/^mod app;/mod app;\nmod verify_spinto;/m' src/lib.rs
+  perl -0pi -e 's/Application::configure\(\)\n/Application::configure()\n        .with_providers(|providers| {\n            providers.add(spinto::Spinto::new().authorize(crate::verify_spinto::SpintoAccess));\n        })\n/' src/app.rs
+  ls database/migrations | grep -q workflow || echo 'laravel::workflow::tables!();' > database/migrations/2026_01_01_000000_create_workflow_tables.rs
+  grep -q '^spinto = ' Cargo.toml && grep -q 'with_providers' src/app.rs && grep -q 'mod verify_spinto;' src/lib.rs
+  cat Cargo.toml src/app.rs
+)
+
+# Puts the clone at a version, builds it into the application and runs the migrations: installing,
+# upgrading and rolling back are the same four commands.
+install() (
+  set -e
+  cd "$WORK/spinto"
+  git -c advice.detachedHead=false checkout -q "$1"
+  git log -1 --format='%H %s'
+  npm ci
+  npm run build
+  cd "$HOST_DIR"
+  cargo build --bin spinto-host
+  "$BIN" migrate --force
+  "$BIN" migrate:status
+)
+
+new_database() {
+  local name="spinto_fresh_host_$$_${#DATABASES[@]}"
+  createdb --maintenance-db "$PG/postgres" "$name" || return 1
+  DATABASES+=("$name")
+  export DATABASE_URL="$PG/$name"
+}
+
+# Everything the host reads from its environment, so that no .env decides anything.
+environment() {
+  export APP_ENV=local APP_DEBUG=true APP_KEY DB_CONNECTION=postgres WORKFLOW_STORE=database QUEUE_CONNECTION=database
+  export SESSION_DRIVER=memory CACHE_STORE=memory LOG_CHANNEL=stderr LOG_LEVEL=info INERTIA_SSR=false SPINTO_MCP_TOKEN
+  APP_KEY="base64:$(head -c 32 /dev/urandom | base64)"
+  SPINTO_MCP_TOKEN="$(python3 -I -c 'import secrets; print(secrets.token_hex(32))')"
+  PORT="$(python3 -I -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+  export APP_URL="http://127.0.0.1:$PORT"
+}
+
+observations() { psql "$DATABASE_URL" -tAc 'select count(*) from spinto_observations'; }
+
+# Runs a workflow and a batch with a real worker, leaves their IDs in $WORK/$1, and checks that the
+# version of Spinto in the application recorded what the worker did.
+work() {
+  local worker line waited=0 recorded
+  cd "$HOST_DIR" || return 1
+  recorded="$(observations)"
+  "$BIN" queue:work > "$OUT/logs/worker-$1.log" 2>&1 &
+  worker=$!
+  PIDS+=("$worker")
+  line="$("$BIN" verify:start | grep -o 'run=[^ ]* batch=[^ ]*')"
+  echo "$line"
+  echo "$line" | sed -E 's/run=([^ ]*) batch=([^ ]*)/\1 \2/' > "$WORK/$1"
+  local run batch
+  read -r run batch < "$WORK/$1"
+  until [ "$(psql "$DATABASE_URL" -tAc "select (select status from workflow_runs where id = '$run') || ' ' || (select pending_jobs = failed_jobs from job_batches where id = '$batch')")" = "completed true" ]; do
+    sleep 0.5
+    waited=$((waited + 1))
+    if [ "$waited" -ge 180 ]; then
+      echo "the run or the batch didn't finish in 90 seconds"
+      stop_all
+      return 1
+    fi
+  done
+  stop_all
+  echo "both finished; observations: $recorded before, $(observations) after"
+  [ "$(observations)" -gt "$recorded" ]
+}
+
+# With no worker running, opens every page, compares the surfaces for the records named, and checks that
+# the runtime's rows didn't change while it did.
+browse() {
+  local page record run batch code=0 served built
+  "$VERIFY/runtime_hashes.sh" "$DATABASE_URL" > "$WORK/before.txt" || return 1
+  cd "$HOST_DIR" || return 1
+  "$BIN" serve --port "$PORT" > "$OUT/logs/serve-$1.log" 2>&1 &
+  PIDS+=("$!")
+  shift
+  for _ in $(seq 100); do curl -s -o /dev/null "$APP_URL/spinto" && break; sleep 0.1; done
+  for page in "" /runs /failures /waiting /workflows /queues /failed-jobs /batches /workers /traces /verification /environment; do
+    echo "$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/spinto$page") /spinto$page"
+  done | tee "$WORK/pages.txt"
+  grep -qv '^200 ' "$WORK/pages.txt" && code=1
+  served="$(curl -s "$APP_URL/vendor/spinto/app.js" | shasum -a 256)"
+  built="$(shasum -a 256 < "$WORK/spinto/dist/app.js")"
+  echo "== the frontend the application serves, and the one built from $(git -C "$WORK/spinto" describe --tags --always)"
+  echo "$served"; echo "$built"
+  [ "$served" = "$built" ] || code=1
+  for record in "$@"; do
+    read -r run batch < "$WORK/$record"
+    echo "== the run and the batch of $record"
+    python3 -I "$VERIFY/compare_surfaces.py" "$APP_URL" "$DATABASE_URL" "$run" "$batch" || code=1
+  done
+  echo "== what Spinto says of its tables"
+  python3 -I - <<'PY' || code=1
+import json, os, urllib.request
+body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_runtime_capabilities", "arguments": {}}}
+request = urllib.request.Request(os.environ["APP_URL"] + "/spinto/mcp", json.dumps(body).encode(), {
+    "Authorization": "Bearer " + os.environ["SPINTO_MCP_TOKEN"], "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": "2025-11-25"})
+result = json.loads(urllib.request.urlopen(request).read())["result"]["structuredContent"]["result"]
+history = result["queues"]["jobHistory"]
+print(json.dumps({"store": result["schema"], "jobHistory": history}, indent=1))
+assert result["schema"]["outcome"] == "pass", "the store's schema check"
+assert history["state"] == "value" and history["value"]["schema"]["outcome"] == "pass", "Spinto's own tables"
+PY
+  stop_all
+  "$VERIFY/runtime_hashes.sh" "$DATABASE_URL" > "$WORK/after.txt" || return 1
+  echo "== the runtime's tables before and after browsing"
+  diff "$WORK/before.txt" "$WORK/after.txt" && cat "$WORK/after.txt" || code=1
+  return $code
+}
+
+# One step after another: the first that doesn't pass blocks the rest.
+later=(prerequisites "$APPLICATION" clone add-spinto install install-run install-browse
+  upgrade-from upgrade-from-run upgrade upgrade-run upgrade-browse rollback rollback-run rollback-browse)
+step() {
+  local name="$1" rest
+  shift
+  later=("${later[@]:1}")
+  check "$name" live "$@" && return 0
+  for rest in ${later[@]+"${later[@]}"}; do skipped "$rest" live blocked "$name didn't pass"; done
+  finish_checks
+  exit $?
+}
+
+step prerequisites prerequisites
+case "$APPLICATION" in
+  laravel-new) step laravel-new laravel_new ;;
+  minimal)
+    skipped laravel-new live notRun "APPLICATION=minimal: the application is one this script writes"
+    step minimal minimal_host
+    ;;
+  *) echo "APPLICATION is laravel-new or minimal, not $APPLICATION" >&2; exit 1 ;;
+esac
+step clone clone
+step add-spinto add_spinto
+environment
+
+new_database || exit 1
+step install install "$SHA"
+step install-run work install-run
+step install-browse browse install install-run
+
+# $FROM to this commit, and back, on one database that each version's worker writes to.
+new_database || exit 1
+step upgrade-from install "$FROM"
+step upgrade-from-run work upgrade-from-run
+step upgrade install "$SHA"
+step upgrade-run work upgrade-run
+step upgrade-browse browse upgrade upgrade-from-run upgrade-run
+step rollback install "$FROM"
+step rollback-run work rollback-run
+step rollback-browse browse rollback upgrade-from-run upgrade-run rollback-run
+
+finish_checks

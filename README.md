@@ -34,7 +34,7 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 - [MCP server](docs/mcp.md)
 - [Security](docs/security.md)
 - [How Spinto reads the workflow store](docs/architecture/reader.md) and [compatibility](docs/compatibility/laravel-rust.md)
-- [Verifying worker interruption and recovery](docs/verification/recovery.md)
+- [Verifying worker interruption and recovery](docs/verification/recovery.md), and [verifying a release](docs/verification/release.md)
 
 `SPEC.md` lists what Spinto must do, and `STATE.md` lists what it reads, derives and stores.
 
@@ -45,7 +45,7 @@ On Laravel Cloud, Spinto links to Cloud for what Cloud keeps, such as the manage
 - `resources/js/`: the React, Inertia and Tailwind frontend, with its own components in `resources/js/kit/` on Base UI, built into `dist/` and embedded in the crate.
 - `examples/onboarding/`: a Laravel for Rust application with a real customer-onboarding workflow and a batch import to run Spinto against.
 - `scripts/demo/launch.sh`: fills a database with every state Spinto shows and serves the dashboard.
-- `scripts/verify/`: local verification scripts, such as killing a real worker mid-step.
+- `scripts/verify/`: local verification scripts. `release.sh` runs every check a release needs and writes down what each one did.
 
 ## Developing
 
@@ -56,10 +56,19 @@ cargo test --workspace
 npx vitest run
 ```
 
-`cargo test --workspace` needs no database: without a `DATABASE_URL` in the environment or in `examples/onboarding/.env`, the example's tests use an in-memory SQLite database. The tests marked `#[ignore]` need the example's `.env` pointing at Postgres; run them with `cargo test --test <name> -- --ignored`.
+`cargo test --workspace` needs no database, and it never opens the one your `examples/onboarding/.env` points at: the tests read `examples/onboarding/.env.testing` instead, and use an in-memory SQLite database. The tests marked `#[ignore]` run a real `queue:work` process on PostgreSQL. Each wants a database of its own, which it empties, in the variable its first lines name:
+
+```shell
+cargo build
+createdb spinto_queues_test
+SPINTO_QUEUES_DATABASE_URL=postgres://127.0.0.1/spinto_queues_test \
+    cargo test --test queues_postgres -- --ignored
+```
+
+`scripts/verify/release.sh <evidence-dir>` runs all of them, with databases it creates and drops.
 
 [Installation](docs/installation.md#example-application) walks through running the example application.
 
 ## License
 
-MIT. See [LICENSE.md](LICENSE.md).
+MIT. See [LICENSE.md](LICENSE.md). The built frontend also holds other people's work, such as React and Base UI. `npm run build` lists each one with its license in `dist/THIRD-PARTY-NOTICES.md`, which is part of the crate.
