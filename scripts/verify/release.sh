@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Runs every check a release of Spinto needs, on this machine, against the commit that's checked out, and
 # writes what each one did to <evidence-dir>/summary.json: `pass`, `fail`, `blocked` (something it needs is
 # missing) or `notRun` (you left it out). It never publishes, tags, pushes or deploys.
@@ -9,21 +9,39 @@
 #
 #   POSTGRES   the server to make scratch databases on (default: postgres://127.0.0.1). The role needs
 #              CREATEDB. The script makes its own databases and drops only those.
-#   FROM       the release to compare with and to upgrade from (default: v0.1.0)
+#   FROM       the release to compare with and to upgrade from (default: v0.1.0), or another commit of this checkout
 #   LARAVEL_CLI   passed on to fresh-host.sh
 #
 # The checks run in a clone of the commit, in a temporary folder with a target/ of its own, so nothing done to this
-# checkout meanwhile changes a result. It takes about 8 GB, and the folder is removed when the run ends. checks.sh,
-# the recorder, drops every other environment variable, such as RUSTFLAGS and FORCE_COLOR, and it ends the run as a
-# failure when the clone's commit or tree moved while it ran.
+# checkout meanwhile changes a result. It takes about 8 GB, and the folder is removed when the run ends. environment.sh
+# drops every other environment variable, such as RUSTFLAGS and FORCE_COLOR, and checks.sh, the recorder, ends the run
+# as a failure when the clone's commit or tree moved while it ran.
 #
 # Evidence is kept apart: fixture/ holds pages drawn from recorded or synthetic props, live/ what a real
 # worker, database and host did. It exits 0 when every check passed, 1 when one failed, and 2 when none
 # failed but some didn't run.
 set -uo pipefail
+case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+# shellcheck source=scripts/verify/environment.sh
+source "$HERE/environment.sh" || exit 1
+# shellcheck source=scripts/verify/cleanup.sh
+source "$HERE/cleanup.sh" || exit 1
 
 OUT="${1:?usage: release.sh <evidence-dir>}"
-REPO="$(dirname "$0")/../.."
+REPO="$(cd "$HERE/../.." && pwd -P)" || exit 1
+# The second argument is there when the script starts over in its clone: checks.sh hands over the letters of the folder.
+CLONE="" LETTERS="${2:-}"
+if [ -n "$LETTERS" ]; then
+  is_own release "$LETTERS" "${REPO%/*}" || { echo "usage: release.sh <evidence-dir>" >&2; exit 1; }
+  CLONE="${REPO%/*}"
+  trap 'remove_folder release "$LETTERS" "$CLONE"' EXIT
+  trap 'exit 130' INT TERM HUP
+fi
+# A release's tag is the same in the clone. Any other name may not be, so it's taken for what it means here.
+export FROM="${FROM:-v0.1.0}"
+git -C "$REPO" rev-parse -q --verify "refs/tags/$FROM" > /dev/null \
+  || FROM="$(git -C "$REPO" rev-parse -q --verify "$FROM^{commit}" || echo "$FROM")"
+unset APPLICATION
 # Every check there is. One that's missing from the run is a failure, so a new one goes in this list too.
 REQUIRED="gate toolchain npm-ci frontend types vitest fmt clippy build test features package
   audit-crate audit-workspace audit-example since-release
@@ -31,28 +49,24 @@ REQUIRED="gate toolchain npm-ci frontend types vitest fmt clippy build test feat
   browser preview preview-axe demo lapsed-run app exports app-axe mcp read-only laravel-new minimal-host"
 OWN_CLONE=yes
 # shellcheck source=scripts/verify/checks.sh
-source "$(dirname "$0")/checks.sh"
+source "$HERE/checks.sh" || exit 1
 cd "$REPO" || exit 1
 PG="${POSTGRES:-postgres://127.0.0.1}"
-export FROM="${FROM:-v0.1.0}"
 mkdir "$OUT/live" "$OUT/fixture" || exit 1
 
 APP="$REPO/examples/onboarding"
 # The clone's own, so no other checkout puts its build where a check looks.
 export CARGO_TARGET_DIR="$REPO/target"
 BIN="$CARGO_TARGET_DIR/debug/onboarding"
-DATABASES=() PIDS=()
+DATABASES=()
 
 clean_up() {
-  local item
-  for item in ${PIDS[@]+"${PIDS[@]}"}; do kill "$item" 2>/dev/null && wait "$item" 2>/dev/null; done
-  for item in ${DATABASES[@]+"${DATABASES[@]}"}; do
-    dropdb --if-exists --maintenance-db "$PG/postgres" "$item" || echo "couldn't drop $item" >&2
-  done
-  rm -rf "${CLONE:?}"
+  local code=$?
+  clean_up_what_ran
+  cd / && remove_folder release "$LETTERS" "$CLONE" || left_behind "couldn't remove $CLONE"
+  exit "$code"
 }
 trap clean_up EXIT
-trap 'exit 130' INT TERM HUP
 
 # For a function with its body in (…): the check is blocked, and this is why.
 missing() { echo "$1"; exit 77; }
@@ -280,7 +294,7 @@ sqlite() {
   output="$(in_app "$url" "$BIN" demo:batch --seconds 1 2>&1)"
   echo "$output"
   batch="$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' <<< "$output" | head -1)"
-  approve "$url" "$customer" || { kill "$worker"; return 1; }
+  approve "$url" "$customer" || { stop "$worker"; return 1; }
   until [ "$(python3 -I - "$file" "$run" "$batch" <<'PY'
 import sqlite3, sys
 db = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True, timeout=10)
@@ -289,14 +303,13 @@ PY
 )" = "completed 1" ]; do
     sleep 0.5
     waited=$((waited + 1))
-    [ "$waited" -ge 240 ] && { echo "the run or the batch didn't finish"; kill "$worker"; return 1; }
+    [ "$waited" -ge 240 ] && { echo "the run or the batch didn't finish"; stop "$worker"; return 1; }
   done
-  kill "$worker"
-  wait "$worker" 2>/dev/null
+  stop "$worker" || return 1
   serve "$url" "$OUT/logs/sqlite-serve.log" || return 1
   python3 -I scripts/verify/compare_surfaces.py "$APP_URL" "$url" "$run" "$batch" || code=1
   sweep "$url" "$OUT/live/mcp-sqlite" || code=1
-  kill "$SERVER"
+  stop "$SERVER" || code=1
   return $code
 }
 needing "build" sqlite live sqlite
@@ -316,9 +329,9 @@ lapsed_run() {
   echo "$output"
   run="$(grep -oE '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}' <<< "$output" | head -1)"
   customer="$(grep -oE 'customer [0-9]+' <<< "$output" | grep -oE '[0-9]+')"
-  approve "$1" "$customer" || { kill "$worker"; return 1; }
-  until_row "$1" "select 1 from side_effects where run_id = '$run' and step = 'build welcome pack'" 60 || { kill "$worker"; return 1; }
-  kill -KILL "$worker"
+  approve "$1" "$customer" || { stop "$worker"; return 1; }
+  until_row "$1" "select 1 from side_effects where run_id = '$run' and step = 'build welcome pack'" 60 || { stop "$worker"; return 1; }
+  stop "$worker" KILL || return 1
   until_row "$1" "select 1 from workflow_runs where id = '$run' and status = 'running' and leased_until < now() at time zone 'utc'" 180
 }
 # until_row <database url> <query> <seconds>

@@ -9,6 +9,8 @@
 # runtime. The only row they touch directly is a queued job, in the stranded-run scenario.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+# shellcheck source=scripts/verify/cleanup.sh
+source "$REPO_DIR/scripts/verify/cleanup.sh" || exit 1
 APP_DIR="$REPO_DIR/examples/onboarding"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -17,7 +19,8 @@ cd "$APP_DIR" || exit 1
 DB_URL="${DATABASE_URL:-$(grep '^DATABASE_URL=' .env | cut -d= -f2-)}"
 export DATABASE_URL="$DB_URL"
 
-WORKERS=()
+# Why the scenario fails, when it does.
+FAILURES=()
 
 q() { psql "$DB_URL" -v ON_ERROR_STOP=1 -tAc "$1"; }
 stamp() { python3 -I -c 'import datetime;print(datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="milliseconds"))'; }
@@ -43,36 +46,39 @@ start_worker() {
   local name="$1"
   "$BIN" queue:work >> "${DIR:-$OUT}/$name.log" 2>&1 &
   WORKER=$!
-  WORKERS+=("$WORKER")
+  PIDS+=("$WORKER")
   log "worker $name started pid=$WORKER"
 }
 
-# Stops a worker with a signal (TERM lets it finish its job, KILL doesn't) and waits for it.
+# stop_worker <pid> [TERM|KILL]: one that had ended by itself, or doesn't end the way the signal has it, is a reason for
+# the scenario to fail.
 stop_worker() {
-  local pid="$1" signal="${2:-TERM}" waited=0
-  kill -"$signal" "$pid" 2>/dev/null || true
-  while kill -0 "$pid" 2>/dev/null; do
-    sleep 0.2
-    waited=$((waited + 1))
-    if [ "$waited" -ge 300 ]; then
-      log "worker pid=$pid still running 60s after SIG$signal; killing it"
-      kill -KILL "$pid" 2>/dev/null || true
-    fi
-  done
-  wait "$pid" 2>/dev/null || true
-  log "worker pid=$pid stopped with SIG$signal"
+  local code=0
+  stop "$@" > /dev/null || code=1
+  log "worker: $ENDED"
+  [ "$code" = 0 ] || FAILURES+=("worker: $ENDED")
+  return $code
 }
 
 stop_all_workers() {
-  local pid
-  for pid in "${WORKERS[@]:-}"; do
-    [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && stop_worker "$pid" TERM
-  done
-  WORKERS=()
+  local pid code=0
+  for pid in ${PIDS[@]+"${PIDS[@]}"}; do stop_worker "$pid" || code=1; done
+  return $code
 }
 
-trap 'stop_all_workers' EXIT
+trap 'code=$?; stop_all_workers || [ "$code" != 0 ] || code=1; exit "$code"' EXIT
 trap 'log "interrupted"; exit 130' INT TERM
+
+# run <command...>: runs one of the application's commands, and keeps what it said. One that fails is a reason for the
+# scenario to fail, whatever the rows say later.
+run() {
+  local said code=0
+  said="$("$BIN" "$@" 2>&1)" || code=$?
+  echo "$said" >> "$DIR/commands.log"
+  log "$* exited with $code: $(tr '\n' ' ' <<< "$said")"
+  [ "$code" = 0 ] || FAILURES+=("$* exited with $code")
+  return $code
+}
 
 # Polls a command until it succeeds or the time limit, in seconds, passes.
 wait_until() {
@@ -95,8 +101,8 @@ record_stall() {
   {
     echo "## waiting for: $1, at $(stamp)"
     echo "## workers (pid %cpu state elapsed)"
-    for pid in "${WORKERS[@]:-}"; do
-      [ -n "$pid" ] && ps -o pid=,%cpu=,state=,etime= -p "$pid" 2>/dev/null
+    for pid in ${PIDS[@]+"${PIDS[@]}"}; do
+      ps -o pid=,%cpu=,state=,etime= -p "$pid" 2>/dev/null
     done
     echo "## sessions"
     q "select row_to_json(a) from (select pid, application_name, state, wait_event_type, wait_event, xact_start, left(query, 120) as query from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()) a"
@@ -152,7 +158,7 @@ snapshot() {
   compare_reader "$name"
 }
 
-# Records the runtime's own view of the finished run.
+# Records the runtime's own view of the finished run, to be read. compare_reader is what checks workflow:show.
 record_views() {
   "$BIN" workflow:show "$RUN" > "$DIR/workflow-show.txt" 2>&1 || true
   "$BIN" workflow:show "$RUN" --json > "$DIR/workflow-show.json" 2>&1 || true

@@ -8,9 +8,15 @@ scripts/verify/release.sh ~/spinto-evidence
 
 Name a new folder each time, outside the repository. The script refuses one that isn't empty, because what an earlier run left could pass for this one's.
 
-It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. The checks run in a clone of that commit, in a new folder in `TMPDIR` that's removed when the run ends, so you can go on working in your checkout. The clone has its own `target/` and `node_modules/`: a run compiles everything from nothing and needs about 8 GB. When it ends, it looks at the clone again: a commit, a file or an example application that isn't the one the checks used is a failure, `same-commit`. It never publishes, tags, pushes or deploys.
+It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. The checks run in a clone of that commit, in a new folder in `TMPDIR` that's removed when the run ends, so you can go on working in your checkout. The clone has its own `target/` and `node_modules/`: a run compiles everything from nothing and needs about 8 GB. Before the first check, and again when the run ends, every file of the commit is compared with the clone's by what's in it. A commit, a file or an example application that isn't the one the checks used is a failure, `same-commit`. It never publishes, tags, pushes or deploys.
 
-What you have set doesn't decide a check. The script keeps `PATH`, where your tools are, proxy settings, PostgreSQL's `PG*` variables and how much Cargo writes (`CARGO_INCREMENTAL`, `CARGO_PROFILE_DEV_DEBUG`), and drops every other variable, such as `RUSTFLAGS`, `FORCE_COLOR` and `SPINTO_*`. A `config.toml` in your Cargo home and an `.npmrc` in your home folder still count.
+The script keeps these environment variables and drops every other one, such as `RUSTFLAGS`, `FORCE_COLOR` and `SPINTO_*`: `PATH`, `HOME`, `TMPDIR`, where your tools are, proxy settings, PostgreSQL's `PG*`, how much Cargo writes (`CARGO_INCREMENTAL`, `CARGO_PROFILE_DEV_DEBUG`), and the ones it asks for itself. The list is in `scripts/verify/environment.sh`. Git's settings, filters, hooks and templates of yours don't apply to the clone.
+
+These still count:
+
+- the programs in your `PATH`, and the toolchain rustup picks
+- your tools' settings in your home folder, such as a `config.toml` in your Cargo home, a `rustfmt.toml` and an `.npmrc`
+- `node_modules/` in a folder above the clone, for a package the lockfile doesn't have. A `.cargo/config.toml`, `rust-toolchain.toml`, `rustfmt.toml` or `clippy.toml` there ends the run before it starts, with its path
 
 - [What it needs](#requirements)
 - [Reading the summary](#summary)
@@ -39,7 +45,7 @@ Playwright's browser comes from `npx playwright install chromium`, the `laravel-
 
 `summary.json` has one `verdict`: `pass`, `fail` or `incomplete` (nothing failed, but something was blocked or left out). Until the run ends it says `unfinished`, so a run that was killed halfway never says `pass`. A check that has more than one row counts by its worst one: nothing recorded later undoes a failure, a block or a check that wasn't run. To try again, start again in a new folder.
 
-A check that couldn't run is never left out of the summary, and never counts as a pass. The script has a list of the checks there are, and one without a result fails. A browser test that finds nothing to look at gets a `blocked` row of its own, such as `app-left-out`, read from Playwright's own report. One that passed on its second try counts as a pass, and `note` names it. A unit test that's skipped fails `vitest`, and both tools refuse a test that's committed with `.only`. The script exits 0 when every check passed, 1 when one failed, and 2 when none failed but some didn't run.
+A check that couldn't run is never left out of the summary, and never counts as a pass. The script has a list of the checks there are, and one without a result fails. A browser test that finds nothing to look at gets a `blocked` row of its own, such as `app-left-out`, read from Playwright's own report. One that passed on its second try counts as a pass, and `note` names it. A unit test that's skipped fails `vitest`, and both tools refuse a test that's committed with `.only`. The script exits 0 when every check passed, 1 when one failed, and 2 when none failed but some didn't run. A process that ended by itself, or a database or a clone that couldn't be removed at the end, makes the verdict `fail` too, and `leftBehind` names it.
 
 Every check also says what its evidence is worth:
 
@@ -62,7 +68,7 @@ ONLY="npm-ci frontend clippy" scripts/verify/release.sh ~/spinto-evidence
 
 | Check | What it does |
 | --- | --- |
-| `gate` | The gate's own test, `scripts/verify/checks_test.sh`: what the recorder makes of every exit code and order of rows, what the recovery scripts make of the reader's answers, and what `release.sh` and `fresh-host.sh` say when a program fails, is blocked or leaves something out, with stand-ins for every program they call |
+| `gate` | The gate's own test, `scripts/verify/checks_test.sh`: what the recorder makes of every exit code and order of rows, which folders a run removes and how it stops a process, what `compare_reader.py` and the recovery scripts make of the reader's answers, and what `release.sh` and `fresh-host.sh` say when a program fails, is blocked or leaves something out, with stand-ins for every program they call |
 | `toolchain` | Records the toolchain and lockfiles, and fails when the [compatibility table](../compatibility/laravel-rust.md#supported-versions) doesn't list the locked `laravel-rust` |
 | `npm-ci`, `frontend`, `types`, `vitest` | Installs the locked packages, builds the frontend, checks its types and runs its tests |
 | `fmt`, `clippy`, `build`, `test` | Formatting, lints as errors, the workspace, and `cargo test --workspace` |
@@ -94,13 +100,25 @@ scripts/verify/fresh-host.sh ~/spinto-evidence/fresh-host
 
 It works in a temporary folder, and a step that finds itself anywhere else stops. It makes an application with `laravel new <name> --rust`, adds Spinto the way [Installation](../installation.md) says, and starts a workflow with a retried step and a batch with a failing job. A real worker runs both. Then it opens every page and compares the run and the batch on the page, in MCP and in the rows.
 
-On a second database it installs the last release, runs the same work, [upgrades](../installation.md#upgrading) to this commit, runs it again, [rolls back](../installation.md#rolling-back) and runs it once more. Every record stays the same on all three surfaces, each version's worker keeps recording observations, and the application proves which version it serves by the hash of its JavaScript. Each install first removes the frontend and the application that were there, so one that isn't built is a failure and never the one before it. `FROM` names another release to start from, and the note of `prerequisites` says which commit it was. The commit under test is refused: upgrading from it to itself proves nothing.
+On a second database it installs the last release, runs the same work, [upgrades](../installation.md#upgrading) to this commit, runs it again, [rolls back](../installation.md#rolling-back) and runs it once more. Every record stays the same on all three surfaces, each version's worker keeps recording observations, and the application proves which version it serves by the hash of its JavaScript. Each install first removes the frontend and the application that were there, so one that isn't built is a failure and never the one before it. `FROM` names another release to start from, or any commit of your checkout, and the note of `prerequisites` says which commit it was. The commit under test is refused: upgrading from it to itself proves nothing.
 
 With `APPLICATION=minimal`, the script writes a small application itself. Use it on a machine without the Laravel CLI. It isn't what a newcomer has, so it never counts as `laravel-new`: `release.sh` records the two apart, and `laravel-new` stays `blocked` until the CLI is there.
 
 <a name="limits"></a>
 ## What it doesn't prove
 
-No check has a time limit: one that hangs leaves the run `unfinished`, never a verdict. A run that's killed with `SIGKILL` leaves its clone in the temporary folder, as `spinto-release.*`.
+No check has a time limit: one that hangs leaves the run `unfinished`, never a verdict.
+
+A run that's killed with `SIGKILL` cleans nothing up. Its process number is in the name of everything it leaves, so look for that number and remove what you find by its full name:
+
+- the clone, `spinto-release.<process>.<letters>` in `TMPDIR`
+- the databases `spinto_release_<process>_<number>` and `spinto_fresh_host_<process>_<number>`: `psql -l` lists them, and `dropdb <name>` drops one
+- workers and servers that still run: `ps` shows the clone's path in their command
+
+`laravel-new`, `minimal-host` and `gate` are scripts of their own, with a number and a folder each: `spinto-fresh-host.<process>.<letters>` and `spinto-checks-test.<process>.<letters>`. They go on when `release.sh` is killed, and clean up after themselves unless they're killed too. A later run takes none of these folders for its own.
+
+When `laravel new` makes a link to another folder inside the application, `fresh-host.sh` writes through it. A unit test that Vitest ran again and that passed then counts as a pass, and isn't named.
+
+The gate's own test, `gate`, holds the rules its cases name. It doesn't show that the scripts have no other fault.
 
 It runs on one machine with one operating system. It opens no connection to Laravel Cloud, Amazon SQS or a Redis server, and measures nothing. The [compatibility page](../compatibility/laravel-rust.md#what-was-run) lists what was run and what wasn't.

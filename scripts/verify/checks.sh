@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Records what each check did. Set OUT to the evidence folder, REPO to the checkout and REQUIRED to the names
-# of every check there is, then source it, before anything else runs.
+# of every check there is, then source it, after environment.sh and cleanup.sh and before anything else runs.
 #
 #   check <name> <evidence> <command...>      runs the command; its output goes to logs/<name>.log
 #   skipped <name> <evidence> blocked <why>   something it needs is missing or failed
@@ -18,18 +18,12 @@
 # props, `live` uses a real database, worker or host. A check is never left out of the summary: one in
 # REQUIRED without a row fails, and with ONLY set to some names, the others are recorded as notRun.
 
-# Nothing a developer has set decides a check. What stays says where things are, how to reach the network and
-# the database server, and how much a build writes, and the last line is what the scripts themselves ask for.
-KEPT=" PWD OLDPWD SHLVL HOME PATH USER LOGNAME SHELL TMPDIR LANG LC_ALL TERM RUSTUP_HOME CARGO_HOME PLAYWRIGHT_BROWSERS_PATH \
-HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR \
-NODE_EXTRA_CA_CERTS CARGO_HTTP_CAINFO DEVELOPER_DIR SDKROOT PKG_CONFIG_PATH \
-PGHOST PGPORT PGUSER PGPASSWORD PGPASSFILE PGSERVICE PGSERVICEFILE PGSSLMODE PGSSLROOTCERT PGSSLCERT PGSSLKEY \
-CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG CARGO_BUILD_JOBS CARGO_TARGET_DIR \
-POSTGRES ONLY LARAVEL_CLI FROM APPLICATION "
-for name in $(compgen -e); do
-  case "$KEPT" in *" $name "*) ;; *) unset "$name" ;; esac
-done
-for name in $(declare -F | cut -d' ' -f3); do unset -f "$name"; done
+# From here on, git has no setting, filter, hook or list of ignored files but the repository's own.
+plain_git() {
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_COUNT=2 \
+    GIT_CONFIG_KEY_0=core.attributesFile GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=core.excludesFile GIT_CONFIG_VALUE_1=/dev/null
+}
+[ -z "${CLONE:-}" ] || plain_git
 
 REPO="$(cd "$REPO" && pwd -P)" || exit 1
 mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd -P)" || exit 1
@@ -38,7 +32,8 @@ if [[ "$OUT/" = "$REPO/"* ]]; then
   echo "$OUT is inside the repository, and the evidence would change what it's about. Name a folder outside it." >&2
   exit 1
 fi
-if [ -n "$(ls -A "$OUT")" ]; then
+found="$(ls -A "$OUT")" || exit 1
+if [ -n "$found" ]; then
   echo "$OUT isn't empty. A run keeps what it finds, so name a new folder." >&2
   exit 1
 fi
@@ -63,18 +58,39 @@ for name in ${ONLY:-}; do
   [[ "$REQUIRED" = *" $name "* ]] || { echo "ONLY names $name, which isn't a check" >&2; exit 1; }
 done
 
-# A script that sets OWN_CLONE goes on in a clone of the commit, in a folder of this run's own: what somebody does to
-# this checkout meanwhile changes nothing a check reads. The script removes the folder, which is $CLONE, when it ends.
-CLONE=""
-if [ -e "$REPO/../clone-for-one-run" ]; then
-  CLONE="$(dirname "$REPO")"
-  [ -z "${OWN_CLONE:-}" ] || trap 'rm -rf "$CLONE"' EXIT
-elif [ -n "${OWN_CLONE:-}" ]; then
-  CLONE="$(mktemp -d "${TMPDIR:-/tmp}/spinto-release.XXXXXX")" || exit 1
-  if git clone -q "$REPO" "$CLONE/spinto" && git -C "$CLONE/spinto" checkout -q --detach "$SHA" && : > "$CLONE/clone-for-one-run"; then
-    exec "$CLONE/spinto/scripts/verify/$(basename "$0")" "$OUT"
-  fi
-  rm -rf "$CLONE"
+# nothing_above <folder>: Cargo, rustup, rustfmt and Clippy also read their settings from every folder above the one they
+# work in. One that's there ends the run, and is named. Cargo's home is where it would be read anyway.
+nothing_above() {
+  local above="$1" name
+  while [ -n "$above" ]; do
+    above="${above%/*}"
+    for name in .cargo/config.toml .cargo/config rust-toolchain.toml rust-toolchain rustfmt.toml .rustfmt.toml clippy.toml .clippy.toml; do
+      [ -e "$above/$name" ] && ! [ "$above/$name" -ef "${CARGO_HOME:-${HOME:-}/.cargo}/${name##*/}" ] || continue
+      echo "$above/$name would decide what Cargo does below it. Move it, or name another TMPDIR." >&2
+      return 1
+    done
+  done
+}
+
+# Makes a clone of the commit in $CLONE, with the files the commit has and no others.
+make_clone() (
+  plain_git
+  # Without the remote, because its branches in the clone are the ones of this checkout.
+  git clone -q --template= "$REPO" "$CLONE/spinto" && git -C "$CLONE/spinto" remote remove origin \
+    && git -C "$CLONE/spinto" checkout -q --detach "$SHA" && python3 -I "$REPO/scripts/verify/same_files.py" "$CLONE/spinto" "$SHA" >&2
+)
+
+# A script that sets OWN_CLONE starts over in a clone: what somebody does to this checkout meanwhile changes nothing a
+# check reads. The one that starts there knows its folder by the letters it's handed, which is_own tests.
+if [ -n "${OWN_CLONE:-}" ] && [ -z "${CLONE:-}" ]; then
+  make_folder release || exit 1
+  CLONE="$FOLDER" LETTERS="${FOLDER##*.}"
+  trap 'remove_folder release "$LETTERS" "$CLONE"' EXIT
+  trap 'exit 130' INT TERM HUP
+  nothing_above "$CLONE" && make_clone || exit 1
+  # Without this, bash ends when it can't start the script, and doesn't remove the folder.
+  shopt -s execfail
+  exec "$CLONE/spinto/scripts/verify/$(basename "$0")" "$OUT" "$LETTERS"
   exit 1
 fi
 
@@ -147,9 +163,15 @@ skipped() {
 }
 
 rows_of() { grep -F "{\"check\":\"$1\"," "$OUT/checks.jsonl"; }
+# every <name> <what each of its rows has>: no when it has no row, and when its rows can't be read.
+every() {
+  local rows row
+  rows="$(rows_of "$1")" || return 1
+  while IFS= read -r row; do [[ "$row" =~ $2 ]] || return 1; done <<< "$rows"
+}
 # yes when the check has rows and every one of them passed; `ran` when each one passed or failed.
-passed() { local rows; rows="$(rows_of "$1")" && ! grep -vq '"status":"pass"' <<< "$rows"; }
-ran() { local rows; rows="$(rows_of "$1")" && ! grep -vqE '"status":"(pass|fail)"' <<< "$rows"; }
+passed() { every "$1" '"status":"pass"'; }
+ran() { every "$1" '"status":"(pass|fail)"'; }
 
 # The commit, the tree and the program the checks used are the ones they were when the run started.
 same_commit() {
@@ -158,6 +180,8 @@ same_commit() {
   echo "started at $SHA, ended at $head"
   [ "$head" = "$SHA" ] || return 1
   [ -z "$changed" ] || { echo "$changed"; return 1; }
+  # In a clone of this run's own, by what's in the files too.
+  [ -z "${CLONE:-}" ] || python3 -I "$REPO/scripts/verify/same_files.py" "$REPO" "$SHA" tracked || return 1
   [ ! -e "$OUT/under-test.sha256" ] || shasum -a 256 -c "$OUT/under-test.sha256"
 }
 
@@ -219,6 +243,35 @@ os.replace(partial, out / "summary.json")
 print(json.dumps(summary["counts"]))
 sys.exit({"pass": 0, "fail": 1, "incomplete": 2}[verdict])
 PY
+}
+
+# left_behind <what>, for a script's clean_up: the verdict is already written by then, and something that couldn't be
+# removed still counts. It changes clean_up's `code` too.
+left_behind() {
+  [ "$code" != 0 ] || code=1
+  echo "$*" >&2
+  python3 -I - "$OUT/summary.json" "$*" <<'PY'
+import json, os, sys
+
+path, what = sys.argv[1:]
+summary = json.load(open(path))
+summary["leftBehind"] = summary.get("leftBehind", []) + [what]
+if summary["verdict"] != "unfinished":
+    summary["verdict"] = "fail"
+with open(path + ".tmp", "w") as partial:
+    partial.write(json.dumps(summary, indent=2) + "\n")
+os.replace(path + ".tmp", path)
+PY
+}
+
+# Stops the processes in PIDS and drops the databases in DATABASES. A signal that ends the run may reach a process
+# before this does, so then it doesn't matter how that one ended.
+clean_up_what_ran() {
+  local name
+  stop_all >&2 || [ "$code" = 130 ] || left_behind "a process didn't stop the way it should"
+  for name in ${DATABASES[@]+"${DATABASES[@]}"}; do
+    dropdb --if-exists --maintenance-db "$PG/postgres" "$name" || left_behind "couldn't drop the database $name"
+  done
 }
 
 # nested <exit code> <folder> [names...]: the result of a check that is a run of its own. 0 when it passed, 1 when

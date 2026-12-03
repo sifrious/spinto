@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # Installs Spinto in a new application the way docs/installation.md says, and proves the install works:
 # a real worker runs a workflow and a batch, and Spinto's pages, its MCP endpoint and the runtime's rows
 # agree on them. Then it does what an upgrade does, from an earlier release to this commit on one
@@ -15,12 +15,17 @@
 #   POSTGRES      the server to make scratch databases on (default: postgres://127.0.0.1)
 #
 # It works on clones in a temporary directory, makes its own databases, and removes all of them when it
-# ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked. checks.sh, the
-# recorder, drops every other environment variable and refuses uncommitted changes.
+# ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked. environment.sh drops
+# every other environment variable, and checks.sh, the recorder, refuses uncommitted changes.
 set -uo pipefail
+case "$0" in */*) HERE="${0%/*}" ;; *) HERE=. ;; esac
+# shellcheck source=scripts/verify/environment.sh
+source "$HERE/environment.sh" || exit 1
+# shellcheck source=scripts/verify/cleanup.sh
+source "$HERE/cleanup.sh" || exit 1
 
 OUT="${1:?usage: fresh-host.sh <evidence-dir>}"
-REPO="$(dirname "$0")/../.."
+REPO="$HERE/../.."
 APPLICATION="${APPLICATION:-laravel-new}"
 case "$APPLICATION" in
   laravel-new | minimal) ;;
@@ -30,35 +35,29 @@ STEPS=(prerequisites "$APPLICATION" clone add-spinto install install-run install
   upgrade-from upgrade-from-run upgrade upgrade-run upgrade-browse rollback rollback-run rollback-browse)
 REQUIRED="laravel-new ${STEPS[*]}"
 # shellcheck source=scripts/verify/checks.sh
-source "$(dirname "$0")/checks.sh"
+source "$HERE/checks.sh" || exit 1
 VERIFY="$REPO/scripts/verify"
 FROM="${FROM:-v0.1.0}"
+# What the name means here: it may be another commit in the clone.
+FROM_COMMIT="$(git -C "$REPO" rev-parse -q --verify "$FROM^{commit}")"
 PG="${POSTGRES:-postgres://127.0.0.1}"
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/spinto-fresh-host.XXXXXX")" && WORK="$(cd "$WORK" && pwd -P)" || exit 1
+make_folder fresh-host || exit 1
+WORK="$FOLDER"
 HOST_DIR="$WORK/host"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$WORK/target}"
 BIN="$CARGO_TARGET_DIR/debug/spinto-host"
-DATABASES=() PIDS=()
-
-stop_all() {
-  local pid
-  for pid in ${PIDS[@]+"${PIDS[@]}"}; do
-    kill "$pid" 2>/dev/null && wait "$pid" 2>/dev/null
-  done
-  PIDS=()
-}
+DATABASES=()
 
 clean_up() {
-  stop_all
-  local name
-  for name in ${DATABASES[@]+"${DATABASES[@]}"}; do
-    dropdb --if-exists --maintenance-db "$PG/postgres" "$name" || echo "couldn't drop $name" >&2
-  done
-  rm -rf "$WORK"
+  local code=$?
+  clean_up_what_ran
+  cd / && remove_folder fresh-host "${WORK##*.}" "$WORK" || left_behind "couldn't remove $WORK"
+  exit "$code"
 }
 trap clean_up EXIT
 trap 'exit 130' INT TERM HUP
+nothing_above "$WORK" || exit 1
 
 missing() { echo "$1"; exit 77; }
 # Goes into a folder of this run's own, or ends the step. Nothing a step writes ever lands anywhere else.
@@ -66,9 +65,9 @@ enter() { cd "$1" && [[ "$(pwd -P)/" = "$WORK/"* ]] || { echo "$1 isn't a folder
 
 prerequisites() (
   psql "$PG/postgres" -tAc 'select version()' || missing "no PostgreSQL server at $PG"
-  from="$(git -C "$REPO" rev-parse "$FROM^{commit}")" || missing "no release $FROM in this clone; fetch its tags"
-  [ "$from" != "$SHA" ] || missing "$FROM is this commit, and upgrading from it to itself proves nothing"
-  echo "note: upgrades from $FROM, commit $from"
+  [ -n "$FROM_COMMIT" ] || missing "no release $FROM in this clone; fetch its tags"
+  [ "$FROM_COMMIT" != "$SHA" ] || missing "$FROM is this commit, and upgrading from it to itself proves nothing"
+  echo "note: upgrades from $FROM, commit $FROM_COMMIT"
 )
 
 # `laravel new <name> --rust`, the way a newcomer starts.
@@ -83,7 +82,7 @@ laravel_new() (
 )
 
 # The clone the application depends on, as docs/installation.md has it.
-clone() { git clone -q "$REPO" "$WORK/spinto"; }
+clone() ( plain_git && git clone -q --template= "$REPO" "$WORK/spinto" )
 
 minimal_host() (
   mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations" || exit 1
@@ -136,12 +135,14 @@ add_spinto() (
 # rolling back are the same four commands. The frontend and the application that were there before are removed first,
 # so neither can stand in for one that isn't built.
 install() (
+  plain_git
   enter "$WORK/spinto"
   rm -f dist/app.js dist/app.css && git checkout -q --detach "$1" || exit 1
   [ "$(git rev-parse HEAD)" = "$(git rev-parse "$1^{commit}")" ] || { echo "the clone isn't at $1"; exit 1; }
   git log -1 --format='%H %s'
   npm ci && npm run build && [ -s dist/app.js ] && [ -s dist/app.css ] || exit 1
-  [ -z "$(git status --porcelain)" ] || { echo "the build changed the source:"; git status --short; exit 1; }
+  changed="$(git status --porcelain)" && python3 -I "$VERIFY/same_files.py" . HEAD tracked || exit 1
+  [ -z "$changed" ] || { echo "the build changed the source:"; echo "$changed"; exit 1; }
   enter "$HOST_DIR"
   rm -f "$BIN" && cargo build --bin spinto-host && [ -x "$BIN" ] || exit 1
   "$BIN" migrate --force && "$BIN" migrate:status
@@ -189,7 +190,7 @@ work() {
       return 1
     fi
   done
-  stop_all
+  stop_all || return 1
   echo "both finished; observations: $recorded before, $(observations) after"
   [ "$(observations)" -gt "$recorded" ]
 }
@@ -197,7 +198,7 @@ work() {
 # With no worker running, opens every page, compares the surfaces for the records named, and checks that
 # the runtime's rows didn't change while it did.
 browse() {
-  local page record run batch code=0 served built
+  local page record run batch code=0 answer served built
   "$VERIFY/runtime_hashes.sh" "$DATABASE_URL" > "$WORK/before.txt" || return 1
   cd "$HOST_DIR" || return 1
   "$BIN" serve --port "$PORT" > "$OUT/logs/serve-$1.log" 2>&1 &
@@ -205,14 +206,15 @@ browse() {
   shift
   for _ in $(seq 100); do curl -s -o /dev/null "$APP_URL/spinto" && break; sleep 0.1; done
   for page in "" /runs /failures /waiting /workflows /queues /failed-jobs /batches /workers /traces /verification /environment; do
-    echo "$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/spinto$page") /spinto$page"
-  done | tee "$WORK/pages.txt"
-  grep -qv '^200 ' "$WORK/pages.txt" && code=1
+    answer="$(curl -s -o /dev/null -w '%{http_code}' "$APP_URL/spinto$page")"
+    echo "$answer /spinto$page"
+    [ "$answer" = 200 ] || code=1
+  done
   served="$(curl -s "$APP_URL/vendor/spinto/app.js" | shasum -a 256)"
   built="$(shasum -a 256 < "$WORK/spinto/dist/app.js")"
   echo "== the frontend the application serves, and the one built from $(git -C "$WORK/spinto" describe --tags --always)"
   echo "$served"; echo "$built"
-  [ "$served" = "$built" ] || code=1
+  [ -n "$built" ] && [ "$served" = "$built" ] || code=1
   for record in "$@"; do
     read -r run batch < "$WORK/$record"
     echo "== the run and the batch of $record"
@@ -231,7 +233,7 @@ print(json.dumps({"store": result["schema"], "jobHistory": history}, indent=1))
 assert result["schema"]["outcome"] == "pass", "the store's schema check"
 assert history["state"] == "value" and history["value"]["schema"]["outcome"] == "pass", "Spinto's own tables"
 PY
-  stop_all
+  stop_all || code=1
   "$VERIFY/runtime_hashes.sh" "$DATABASE_URL" > "$WORK/after.txt" || return 1
   echo "== the runtime's tables before and after browsing"
   diff "$WORK/before.txt" "$WORK/after.txt" && cat "$WORK/after.txt" || code=1
@@ -267,12 +269,12 @@ step install-browse browse install install-run
 
 # $FROM to this commit, and back, on one database that each version's worker writes to.
 new_database || exit 1
-step upgrade-from install "$FROM"
+step upgrade-from install "$FROM_COMMIT"
 step upgrade-from-run work upgrade-from-run
 step upgrade install "$SHA"
 step upgrade-run work upgrade-run
 step upgrade-browse browse upgrade upgrade-from-run upgrade-run
-step rollback install "$FROM"
+step rollback install "$FROM_COMMIT"
 step rollback-run work rollback-run
 step rollback-browse browse rollback upgrade-from-run upgrade-run rollback-run
 

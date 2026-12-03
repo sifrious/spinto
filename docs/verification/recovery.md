@@ -26,7 +26,7 @@ scripts/verify/recovery-suite.sh /path/to/evidence/recovery-suite stranded-recov
 
 Keep the evidence directory outside the repository. Each script builds the example with `cargo build`, or uses `SPINTO_VERIFY_BIN` if you set it, and records the binary's hash, the commit, and the database it ran against. Every wait has a time limit, and every worker a script starts is stopped when it exits, even after a failure or `Ctrl-C`. A run of the whole suite takes about three minutes, most of it the minute a killed worker's job takes to be reclaimed.
 
-The scripts change the example's database only through the application: `demo:start`, `demo:approve`, `demo:reinstate`, `workflow:recover`, `workflow:retry`, and the workers. The one exception is the stranded-run scenario, which deletes the run's rows from the `jobs` table to stand in for a lost queue.
+The scripts change the example's database only through the application: `demo:start`, `demo:approve`, `demo:reinstate`, `workflow:recover`, `workflow:retry`, and the workers. A command that fails fails its scenario, and so does a worker that ends by itself, or in another way than its signal asks for: the verdict names the command or the process and its status. The one exception is the stranded-run scenario, which deletes the run's rows from the `jobs` table to stand in for a lost queue.
 
 <a name="scenarios"></a>
 ## The scenarios
