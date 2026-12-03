@@ -46,10 +46,12 @@ fn database_url() -> String {
         .expect("set SPINTO_MCP_DATABASE_URL to a PostgreSQL database this test may migrate")
 }
 
-/// Where the runs are, for the example's binary and for the application in this process. The store
-/// and the queue are named too, so no `.env` changes them.
-fn environment(url: &str) -> [(&str, &str); 4] {
+/// Where the runs are, for the example's binary and for the application in this process. The store,
+/// the queue and the environment are named too, so no `.env` changes them. Without one, an application
+/// is in production, where `migrate` asks first.
+fn environment(url: &str) -> [(&str, &str); 5] {
     [
+        ("APP_ENV", "local"),
         ("DB_CONNECTION", "postgres"),
         ("DATABASE_URL", url),
         ("WORKFLOW_STORE", "database"),
