@@ -75,8 +75,7 @@ nothing_above() {
 # Makes a clone of the commit in $CLONE, with the files the commit has and no others.
 make_clone() (
   plain_git
-  # Without the remote, because its branches in the clone are the ones of this checkout.
-  git clone -q --template= "$REPO" "$CLONE/spinto" && git -C "$CLONE/spinto" remote remove origin \
+  git clone -q --template= "$REPO" "$CLONE/spinto" \
     && git -C "$CLONE/spinto" checkout -q --detach "$SHA" && python3 -I "$REPO/scripts/verify/same_files.py" "$CLONE/spinto" "$SHA" >&2
 )
 
@@ -246,9 +245,9 @@ PY
 }
 
 # left_behind <what>, for a script's clean_up: the verdict is already written by then, and something that couldn't be
-# removed still counts. It changes clean_up's `code` too.
+# removed still counts. It changes clean_up's `code` too, to the one of that verdict.
 left_behind() {
-  [ "$code" != 0 ] || code=1
+  case "$code" in 0 | 2) code=1 ;; esac
   echo "$*" >&2
   python3 -I - "$OUT/summary.json" "$*" <<'PY'
 import json, os, sys

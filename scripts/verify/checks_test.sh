@@ -100,6 +100,18 @@ expect "and one nobody can look into"         "$(refused "$WORK/unreadable")" "1
 chmod 700 "$WORK/unreadable"
 expect "a folder in the repository is refused" "$(refused "$WORK/repo/evidence")" "1"
 
+# same_files.py: what it says of a commit's files after something is done to them.
+git init -q "$WORK/same" && ( cd "$WORK/same" && echo a > file && echo b > script && chmod +x script && ln -s file link && echo ignored > .gitignore && git add . && git -c user.name=test -c user.email=test@example.com commit -qm one )
+same() { # same <commands> [tracked]
+  ( rm -rf "$WORK/same-now" && cp -R "$WORK/same" "$WORK/same-now" && cd "$WORK/same-now" && eval "$1" && python3 -I "$VERIFY/same_files.py" . HEAD ${2:-}; echo $? ) | paste -sd' ' -
+}
+expect "the files of a commit are the same"   "$(same :)" "4 files, as in the commit 0"
+expect "one with another content isn't"       "$(same 'echo c > file')" "not what the commit has: file 1"
+expect "one that's gone isn't, and a link that goes elsewhere" "$(same 'rm file; ln -sf script link')" "not what the commit has: file not what the commit has: link 1"
+expect "nor one that became a program"        "$(same 'chmod +x file')" "not what the commit has: file 1"
+expect "a file more isn't, also an ignored one" "$(same 'echo c > ignored')" "not in the commit: ignored 1"
+expect "but beside what a build wrote it is"  "$(same 'echo c > ignored' tracked) $(same 'echo c > file' tracked)" "4 files, as in the commit 0 not what the commit has: file 1"
+
 # The commit and the tree.
 touch "$WORK/repo/file"
 expect "uncommitted changes are refused"      "$(refused "$WORK/dirty")" "1"
@@ -153,6 +165,7 @@ export -f false
 echo 'false() { :; }' > "$WORK/defines"
 expect "a function of theirs that's called false isn't" "$("$WORK/fails.sh" "$WORK/functions" > /dev/null 2>&1; echo $?)" "1"
 expect "nor when it's started with another bash" "$(bash "$WORK/fails.sh" "$WORK/functions-bash" > /dev/null 2>&1; echo $?)" "1"
+expect "nor when nothing else is exported"    "$(for name in $(compgen -e); do [ "$name" = PATH ] || unset "$name" 2> /dev/null; done; bash "$WORK/fails.sh" "$WORK/functions-alone" > /dev/null 2>&1; echo $?)" "1"
 unset -f false
 expect "nor one from BASH_ENV"                "$(BASH_ENV="$WORK/defines" "$WORK/fails.sh" "$WORK/bash-env" > /dev/null 2>&1; echo $?)" "1"
 expect "a name bash can't unset is gone"      "$(env an-other=x another=x "$WORK/fails.sh" "$WORK/odd-name" 2> /dev/null | grep left)" "left:"
@@ -378,13 +391,17 @@ while IFS= read -r line; do
   if [[ "$call" =~ ^${line%=*}$ ]]; then what="${line##*=}"; break; fi
 done < "$BOX/fates"
 echo "$call" >> "$BOX/calls"
+[ -z "${RUSTFLAGS:-}" ] || touch "$BOX/settings"
 case "$what" in "" | *[!0-9]*) ;; *) echo "stand-in: $call"; exit "$what" ;; esac
 case "$what" in
   nothing) exit ;;
   # The script that's being tested gets a signal.
   stops) kill -TERM "$(cat "$BOX/pid")"; sleep 0.5 ;;
   killed) kill -KILL "$(cat "$BOX/pid")"; sleep 0.5 ;;
-  locks) mkdir locked && touch locked/file && chmod a-w locked; exit ;;
+  locks) mkdir .git/locked && touch .git/locked/file && chmod a-w .git/locked; exit ;;
+  # Git says that nothing has changed, and the file isn't the commit's.
+  rewrites) mkdir -p .git/info && git config filter.same.clean 'git cat-file blob HEAD:version' && echo 'version filter=same' > .git/info/attributes
+    echo "${version//?/x}" > version; git status --short > "$BOX/status" ;;
   # Somebody works in the checkout the run was started from.
   elsewhere) git -C "$BOX/repo" checkout -q v0.1.0; echo "$(cat version) in ${PWD#"$BOX/"}" > "$BOX/linted"; git -C "$BOX/repo" checkout -q - ;;
 esac
@@ -411,7 +428,7 @@ case "$call" in
     mkdir -p dist
     echo "the frontend of $version" | tee dist/app.js > dist/app.css
     printf '## react - 1 (MIT)\n\n## tailwindcss - 1 (MIT)\n' > dist/THIRD-PARTY-NOTICES.md
-    case "$what" in touches) echo touched >> README.md ;; half) rm dist/app.css ;; breaks-git) echo broken > .git/index ;; esac ;;
+    case "$what" in touches) echo touched >> README.md ;; adds) echo new > another.md ;; half) rm dist/app.css ;; breaks-git) echo broken > .git/index ;; esac ;;
   "laravel --version"*) echo "${what:-Laravel CLI 1.0.0}" ;;
   "laravel new"*)
     mkdir -p "$2/src" "$2/database/migrations"
@@ -547,15 +564,17 @@ AFTER='echo c > version' gate g-dirty
 wait
 
 # Everything the scripts call by a name of their own is exported, and a setting of Cargo's home is above the clone.
-EXPORTED=(APPLICATION=minimal CARGO_HOME="$WORK/g-exported/.cargo")
+EXPORTED=(APPLICATION=minimal RUSTFLAGS=x CARGO_HOME="$WORK/g-exported/.cargo")
 for name in $names; do case " APPLICATION CARGO_TARGET_DIR FROM ONLY POSTGRES " in *" $name "*) ;; *) EXPORTED+=("$name=x") ;; esac; done
 AFTER='mkdir ../.cargo && touch ../.cargo/config.toml' ONLY="npm-ci frontend clippy" gate g-exported 'cargo clippy --locked --workspace.*=elsewhere'
+host h-exported
 EXPORTED=()
 # The developer's git has filters, hooks, a template for new repositories and line ends of its own.
-AFTER='cd ../home && mkdir -p hooks template/info && printf "#!/bin/sh\ntouch hooked\n" | tee hooks/post-checkout > hooks/post-merge && chmod +x hooks/* &&
-  echo "*.log" > template/info/exclude && echo "version filter=other" > attributes && mkdir -p .config/git && cp attributes .config/git/ &&
+AFTER='cd ../home && mkdir -p hooks template/info template/hooks && printf "#!/bin/sh\ntouch hooked\n" | tee hooks/post-checkout template/hooks/post-checkout > hooks/post-merge && chmod +x hooks/* template/hooks/* &&
+  echo "*.log" > template/info/exclude && echo "version filter=other" > attributes && mkdir -p .config/git && echo "version text eol=crlf" > .config/git/attributes &&
   printf "[core]\nattributesFile = %s/attributes\nhooksPath = %s/hooks\nautocrlf = true\n[filter \"other\"]\nsmudge = sed s/new/other/\nclean = cat\n[init]\ntemplateDir = %s/template\n" "$PWD" "$PWD" "$PWD" > .gitconfig' \
-  ONLY="npm-ci frontend clippy" gate g-git
+  GIT='GIT_TEMPLATE_DIR="$BOX/home/template" exec "$REAL" "$@"' ONLY="npm-ci frontend clippy" gate g-git
+ONLY="npm-ci vitest" gate g-rewrites 'npx vitest.*=rewrites'
 AFTER='mkdir ../.cargo && touch ../.cargo/config.toml' gate g-above
 # Somebody commits to the checkout while it's being cloned.
 GIT='case "$*" in "clone "*) cd "$BOX/repo" && echo later > version && "$REAL" commit -qam later ;; esac; exec "$REAL" "$@"' ONLY="npm-ci frontend clippy" gate g-later
@@ -633,10 +652,12 @@ expect "without the release's tag there's nothing to compare with" "$(saw g-more
 expect "a worker that ends by itself fails"            "$(saw g-dies 'r["sqlite"], r["lapsed-run"]') $(grep -ho 'ended by itself.*' "$WORK"/g-dies/out/logs/{sqlite,lapsed-run}.log | paste -sd, -)" \
   "('fail', 'fail') ended by itself, with status 3,ended by itself, with status 3"
 
-expect "with every name of the scripts exported, it does the same" "$(cat "$WORK/g-exported/exit") $(saw g-exported 's["counts"]["pass"], s["counts"]["fail"], s.get("application")')" "2 (5, 0, None)"
+expect "with every name of the scripts exported, it does the same" "$(cat "$WORK/g-exported/exit") $(saw g-exported 's["counts"]["pass"], s["counts"]["fail"], s.get("application")')$(ls "$WORK/g-exported" | grep settings)" "2 (5, 0, None)"
+expect "so does fresh-host.sh"                         "$(cat "$WORK/h-exported/exit") $(saw h-exported 's["verdict"], s["counts"]["pass"]')$(ls "$WORK/h-exported" | grep settings)" "2 ('incomplete', 17)"
 expect "and works in its own clone"                    "$(sed -E 's/[.].*//' "$WORK/g-exported/linted")" "new in tmp/spinto-release"
 expect "the developer's git changes no file of the clone" "$(cat "$WORK/g-git/exit") $(saw g-git 's["counts"]["pass"], s["counts"]["fail"]') $(grep -c '@other' "$WORK/g-git/calls")" "2 (5, 0) 0"
 expect "a setting of Cargo's above the clone ends the run, and is named" "$(cat "$WORK/g-above/exit") $(grep -c "^$WORK/g-above/.cargo/config.toml would" "$WORK/g-above/said") $(ls "$WORK/g-above/out" "$WORK/g-above/tmp" | grep -v :)" "1 1 "
+expect "a file that differs, which git doesn't show, is a failure" "$(saw g-rewrites 'r["vitest"], r["same-commit"]')$(cat "$WORK/g-rewrites/status")" "('pass', 'fail')"
 expect "a commit that's made while it clones isn't in it" "$(cat "$WORK/g-later/exit") $(saw g-later 's["counts"]["pass"], s["counts"]["fail"]') $(grep -c '@later' "$WORK/g-later/calls")" "2 (5, 0) 0"
 expect "a file in the clone that git doesn't show ends the run" "$(cat "$WORK/g-extra/exit") $(grep -c 'not in the commit: extra' "$WORK/g-extra/said")$(ls "$WORK/g-extra/out" "$WORK/g-extra/tmp" | grep -v :)" "1 1"
 expect "stopped while it clones, it leaves nothing"    "$(cat "$WORK/g-cloning/exit") $(ls "$WORK/g-cloning/out" "$WORK/g-cloning/tmp" | grep -v :)" "130 "
@@ -660,6 +681,7 @@ host h-npm-late 'npm run build @old=late'
 host h-frontend 'npm run build @old=nothing'
 host h-half 'npm run build @old=half'
 host h-touches 'npm run build @new=touches'
+host h-adds 'npm run build @new=adds'
 host h-cargo 'cargo build.* @new=1'
 host h-cargo-late 'cargo build.* @new=late'
 wait
@@ -692,6 +714,7 @@ expect "the same, after it wrote the files"            "$(step h-npm-late)"    "
 expect "nor does it, and npm says it did"              "$(step h-frontend)"    "['upgrade-from']"
 expect "only half of it is there, and npm says it's built" "$(step h-half)"    "['upgrade-from']"
 expect "the build changes a file of the source"        "$(step h-touches)"     "['install']"
+expect "or adds one"                                   "$(step h-adds)"        "['install']"
 expect "the commit doesn't compile, and an earlier application is there" "$(step h-cargo)" "['install']"
 expect "the same, after it wrote the program"          "$(step h-cargo-late)"  "['install']"
 expect "nor does it, and cargo says it did"            "$(step h-program)"     "['install']"

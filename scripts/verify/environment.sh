@@ -6,7 +6,6 @@
 #
 # What stays says where things are, how to reach the network and the database server, and how much a build writes, and
 # the last line is what the scripts themselves ask for.
-unset KEPT dropped name
 KEPT=" _ PWD OLDPWD SHLVL HOME PATH USER LOGNAME SHELL TMPDIR LANG LC_ALL TERM RUSTUP_HOME CARGO_HOME PLAYWRIGHT_BROWSERS_PATH \
 HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR \
 NODE_EXTRA_CA_CERTS CARGO_HTTP_CAINFO DEVELOPER_DIR SDKROOT PKG_CONFIG_PATH \
