@@ -1,20 +1,27 @@
 import { Badge } from '../../kit';
 import type { ReactNode } from 'react';
 import type { Known, Table } from '../../contracts/spinto';
-import { EmptyState, KnownValue, Duration, Mono, StatusWord } from '../ui';
+import { cn, EmptyState, KnownValue, Duration, Mono, sentence, StatusWord, Time, withCode } from '../ui';
 import { ResourceTable, TableSection } from '../admin';
-import type { QueueDepth, SizeAccuracy } from './types';
+import type { QueueDepth, QueueProbe, SizeAccuracy } from './types';
 
 const number = new Intl.NumberFormat('en');
 
-/** A count as the driver reported it: exact, `≈` for an estimate, or "not reported" with the driver's reason. */
-export function QueueCount({ count, accuracy }: { count: Known<number>; accuracy: Known<SizeAccuracy> }) {
+const staleLook = 'text-zinc-500 italic dark:text-zinc-400';
+
+/**
+ * A count as the driver reported it: exact, `≈` for an estimate, or "not reported" with the driver's reason. A count
+ * from an earlier answer is quieter and read out as the last one, and the queue's name says when it was.
+ */
+export function QueueCount({ count, accuracy, probe }: { count: Known<number>; accuracy: Known<SizeAccuracy>; probe?: QueueProbe | undefined }) {
     const approximate = accuracy.state === 'value' && accuracy.value === 'approximate';
+    const stale = probe?.state === 'stale';
 
     return (
         <KnownValue value={count} labels={{ unsupported: 'not reported' }}>
             {(value) => (
-                <span className="tabular-nums" data-approximate={approximate ? '' : undefined}>
+                <span className={cn('tabular-nums', stale && staleLook)} data-approximate={approximate ? '' : undefined} data-stale={stale ? '' : undefined}>
+                    {stale && <span className="sr-only">last known </span>}
                     {approximate && (
                         <>
                             <span aria-hidden="true" className="me-0.5 text-zinc-500 dark:text-zinc-400">
@@ -30,19 +37,52 @@ export function QueueCount({ count, accuracy }: { count: Known<number>; accuracy
     );
 }
 
-/** How the driver counts: "Exact", "Approximate", or "Not reported by this driver" with why. */
-export function SizeAccuracyWord({ accuracy }: { accuracy: Known<SizeAccuracy> }) {
+/**
+ * How the driver counts: "Exact", "Approximate", or "Not reported by this driver" with why. When the driver isn't
+ * answering, that comes first: "Stale" or "Unavailable".
+ */
+export function SizeAccuracyWord({ accuracy, probe }: { accuracy: Known<SizeAccuracy>; probe?: QueueProbe | undefined }) {
+    if (probe && unanswered.has(probe.state)) return <StatusWord status={probe.state} />;
     if (accuracy.state === 'value') return <StatusWord status={accuracy.value} />;
 
     return <KnownValue value={accuracy} labels={{ unsupported: 'Not reported by this driver', unavailable: 'Not reported by this driver' }} />;
 }
 
-/** How long the oldest pending job has waited, or that nothing is pending. */
-export function OldestPending({ age }: { age: Known<number> }) {
+const unanswered = new Set<QueueProbe['state']>(['stale', 'unavailable', 'notAsked']);
+
+/** When the counts are from and why there are no newer ones, or why there are none. Nothing while the driver answers. */
+export function ProbeNote({ probe }: { probe: QueueProbe | undefined }) {
+    if (!probe || !unanswered.has(probe.state)) return null;
+
     return (
+        <span className="mt-1 max-w-80 text-xs whitespace-normal text-tone-warning" data-probe={probe.state}>
+            {probe.lastSuccessAt && (
+                <>
+                    Counts from <Time value={probe.lastSuccessAt} format="date" />.{' '}
+                </>
+            )}
+            {probe.detail ? withCode(sentence(probe.detail)) : !probe.lastSuccessAt && 'Spinto hasn’t asked this driver yet.'}
+        </span>
+    );
+}
+
+/**
+ * How long the oldest pending job had waited when the driver answered, or that nothing was pending. From an earlier
+ * answer it looks and reads like the counts beside it.
+ */
+export function OldestPending({ age, probe }: { age: Known<number>; probe?: QueueProbe | undefined }) {
+    const word = (
         <KnownValue value={age} labels={{ none: 'nothing pending', unsupported: 'not reported' }}>
             {(ms) => <Duration ms={ms} />}
         </KnownValue>
+    );
+    if (probe?.state !== 'stale' || (age.state !== 'value' && age.state !== 'none')) return word;
+
+    return (
+        <span className={staleLook} data-stale="">
+            <span className="sr-only">last known </span>
+            {word}
+        </span>
     );
 }
 
@@ -61,6 +101,7 @@ export function QueueName({ depth }: { depth: QueueDepth }) {
             <span className="text-xs text-zinc-500 dark:text-zinc-400">
                 {depth.connection} · {depth.driver} driver
             </span>
+            <ProbeNote probe={depth.probe} />
         </span>
     );
 }
@@ -68,16 +109,17 @@ export function QueueName({ depth }: { depth: QueueDepth }) {
 /** The cells a queue table draws itself, by column key. */
 export const queueDepthCells: Partial<Record<string, (row: QueueDepth) => ReactNode>> = {
     queue: (row) => <QueueName depth={row} />,
-    pending: (row) => <QueueCount count={row.pending} accuracy={row.accuracy} />,
-    delayed: (row) => <QueueCount count={row.delayed} accuracy={row.accuracy} />,
-    reserved: (row) => <QueueCount count={row.reserved} accuracy={row.accuracy} />,
-    oldestPendingAgeMs: (row) => <OldestPending age={row.oldestPendingAgeMs} />,
-    accuracy: (row) => <SizeAccuracyWord accuracy={row.accuracy} />,
+    pending: (row) => <QueueCount count={row.pending} accuracy={row.accuracy} probe={row.probe} />,
+    delayed: (row) => <QueueCount count={row.delayed} accuracy={row.accuracy} probe={row.probe} />,
+    reserved: (row) => <QueueCount count={row.reserved} accuracy={row.accuracy} probe={row.probe} />,
+    oldestPendingAgeMs: (row) => <OldestPending age={row.oldestPendingAgeMs} probe={row.probe} />,
+    accuracy: (row) => <SizeAccuracyWord accuracy={row.accuracy} probe={row.probe} />,
 };
 
 /**
- * Each configured connection's queue with the driver's counts, read when the page loaded: pending, delayed, reserved
- * and the oldest pending job's age, each marked exact, approximate or not reported by this driver (SPEC R20).
+ * Each configured connection's queue with the driver's counts: pending, delayed, reserved and the oldest pending job's
+ * age, each marked exact, approximate or not reported by this driver (SPEC R20). A driver that doesn't answer keeps its
+ * last counts, marked stale, or has none, with why (R120).
  */
 export function QueuesTable({ table, rows }: { table: Table; rows: QueueDepth[] }) {
     return (
@@ -92,7 +134,8 @@ export function QueuesTable({ table, rows }: { table: Table; rows: QueueDepth[] 
             <p className="max-w-3xl text-xs text-zinc-500 dark:text-zinc-400">
                 Pending counts jobs a worker can take now, including those whose reservation lapsed; delayed counts jobs waiting out a delay or a release; reserved
                 counts jobs a worker holds. <span aria-hidden="true">≈</span> marks a count the driver estimates. A driver that keeps or counts no jobs reports
-                nothing, which is never shown as zero.
+                nothing, which is never shown as zero. Spinto asks every driver at once and waits two seconds at most; one that doesn’t answer is left alone for up to a
+                minute, with its last counts marked stale.
             </p>
         </div>
     );

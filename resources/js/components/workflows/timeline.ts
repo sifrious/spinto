@@ -1,4 +1,5 @@
 import type { Entry, RunDetail, TimelineEvent } from '../../contracts/spinto';
+import { isCut } from './status';
 
 /**
  * Groups the run's timeline by journal entry, in the order the run reached them, and finds the
@@ -70,10 +71,10 @@ export function groupTimeline(detail: RunDetail): TimelineItem[] {
 
     positioned.sort((a, b) => a.at - b.at || a.seq - b.seq);
 
-    return withGaps(
-        positioned.map((entry) => entry.item),
-        readAt,
-    );
+    const items = positioned.map((entry) => entry.item);
+
+    // An entry Spinto didn't read may have been in progress at any time, so a quiet stretch says nothing.
+    return isCut(detail) ? items : withGaps(items, readAt);
 }
 
 /**

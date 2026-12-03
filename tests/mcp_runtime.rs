@@ -2,12 +2,13 @@
 //! `queue:work`, read through `spinto:mcp` over stdio and through the HTTP endpoint, and compared
 //! with what [`Reader`] returns in process for the same runs.
 //!
-//! It needs the example's `.env` pointing at a Postgres database that `migrate` may set up, and the
-//! example's binary (`cargo build` at the workspace root). It takes about half a minute, because
-//! the workflow really retries, sleeps and waits:
+//! It needs a PostgreSQL database that `migrate` may set up, and the example's binary
+//! (`cargo build` at the workspace root). It takes about half a minute, because the workflow really
+//! retries, sleeps and waits:
 //!
 //! ```shell
-//! cargo test --test mcp_runtime -- --ignored --nocapture
+//! SPINTO_MCP_DATABASE_URL=postgres://127.0.0.1/spinto_mcp_1 \
+//!     cargo test --test mcp_runtime -- --ignored --nocapture
 //! ```
 
 #![cfg(feature = "mcp")]
@@ -40,9 +41,27 @@ impl Drop for Process {
     }
 }
 
+fn database_url() -> String {
+    std::env::var("SPINTO_MCP_DATABASE_URL")
+        .expect("set SPINTO_MCP_DATABASE_URL to a PostgreSQL database this test may migrate")
+}
+
+/// Where the runs are, for the example's binary and for the application in this process. The store,
+/// the queue and the environment are named too, so no `.env` changes them. Without one, an application
+/// is in production, where `migrate` asks first.
+fn environment(url: &str) -> [(&str, &str); 5] {
+    [
+        ("APP_ENV", "local"),
+        ("DB_CONNECTION", "postgres"),
+        ("DATABASE_URL", url),
+        ("WORKFLOW_STORE", "database"),
+        ("QUEUE_CONNECTION", "database"),
+    ]
+}
+
 /// Runs an example command and returns its stdout and stderr together.
 fn run(args: &[&str]) -> String {
-    let output = example(&[])
+    let output = example(&environment(&database_url()))
         .args(args)
         .output()
         .expect("the example binary runs");
@@ -82,7 +101,7 @@ fn start(failures: u32) -> (String, String) {
 
 /// The runtime's own view of a run, from `workflow:show --json`.
 fn show(run: &str) -> Value {
-    let printed = example(&[])
+    let printed = example(&environment(&database_url()))
         .args(["workflow:show", run, "--json"])
         .output()
         .expect("workflow:show runs");
@@ -149,13 +168,15 @@ fn without_expectations(run: &mut Value) -> usize {
     before - evidence.len()
 }
 
-/// Removes what differs between two reads of the same records: when each was read, and the
-/// elapsed time of anything still running.
+/// Removes what differs between two reads of the same records: when each was read, the elapsed time
+/// of anything still running, and how the declared behaviors did, which only the tools evaluate.
 fn normalized(mut value: Value) -> Value {
     fn strip(value: &mut Value) {
         match value {
             Value::Object(map) => {
-                map.remove("readAt");
+                for key in ["readAt", "readStartedAt", "readFinishedAt", "behavior"] {
+                    map.remove(key);
+                }
 
                 if map.get("durationIsFinal") == Some(&Value::Bool(false)) {
                     map.remove("durationMs");
@@ -178,12 +199,12 @@ fn assert_no_secrets(label: &str, text: &str) {
     }
 }
 
-/// The application in this process, reading the example's `.env` and its database workflow store
-/// (tests fall back to the memory store), for the reader's own answer.
+/// The application in this process, on the same database and workflow store, for the reader's own
+/// answer.
 fn reader_app() -> Application {
     Application::configure()
         .for_testing(example_dir())
-        .with_envs([("WORKFLOW_STORE", "database")])
+        .with_envs(environment(&database_url()))
         .with_providers(|providers| {
             providers.add(spinto::Spinto::new());
         })
@@ -261,11 +282,12 @@ fn tool_call(id: u64, name: &str, arguments: Value) -> Value {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "needs the example's .env pointing at Postgres and a built example binary; run with --ignored"]
+#[ignore = "needs PostgreSQL and the example binary; see the module docs"]
 async fn the_tools_return_what_the_reader_returns_for_real_runs() {
+    let url = database_url();
     run(&["migrate"]);
     let _worker = Process(
-        example(&[])
+        example(&environment(&url))
             .arg("queue:work")
             .stdout(Piped::null())
             .stderr(Piped::null())
@@ -317,7 +339,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
         .await;
 
     // stdio, through the legacy handshake, as most clients still start.
-    let mut stdio = Stdio::start(&[]);
+    let mut stdio = Stdio::start(&environment(&url));
     stdio.initialize();
 
     let everything = json!(["entries", "timeline", "graph", "payloads"]);
@@ -330,6 +352,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     assert_eq!(structured(&result)["provenance"]["source"], "workflowStore");
 
     let mut got = structured(&result)["result"].clone();
+    let whole = got.clone();
     assert_eq!(got["omitted"], json!([]));
     got.as_object_mut().expect("a run").remove("omitted");
     assert!(
@@ -475,7 +498,7 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     let result = stdio.call("search_workflows", json!({ "query": "tok_live_demo" }));
     assert_eq!(structured(&result)["result"]["matches"], json!([]));
 
-    // The resource is the same record.
+    // The resource is the same record, declared behaviors included.
     let reply = stdio.request(
         "resources/read",
         json!({ "uri": format!("spinto://runs/{approved}") }),
@@ -487,9 +510,10 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     )
     .expect("JSON");
     assert_eq!(
-        normalized(document["result"].clone()),
-        normalized(serde_json::to_value(&expected_approved).expect("serializes"))
+        document["result"]["facts"]["behavior"],
+        whole["facts"]["behavior"]
     );
+    assert_eq!(normalized(document["result"].clone()), normalized(whole));
 
     let transcript = stdio.transcript.join("\n");
     assert!(stdio.close().success());
@@ -498,7 +522,8 @@ async fn the_tools_return_what_the_reader_returns_for_real_runs() {
     // HTTP, with a real server and the current protocol revision.
     let port = free_port();
     let _server = Process(
-        example(&[("SPINTO_MCP_TOKEN", TOKEN)])
+        example(&environment(&url))
+            .env("SPINTO_MCP_TOKEN", TOKEN)
             .args(["serve", "--port", &port.to_string()])
             .stdout(Piped::null())
             .stderr(Piped::null())

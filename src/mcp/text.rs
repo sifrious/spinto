@@ -9,10 +9,82 @@ use serde::Serialize;
 
 use super::search::SearchOutcome;
 use super::tools::Include;
+use crate::contracts::evidence::{Completeness, ReadBound, RunFacts};
 use crate::contracts::{
     Capabilities, CheckOutcome, Entry, EntryStatus, ErrorRecord, Known, Overview, Paginated,
-    Payload, RunDetail, RunSummary, WorkflowDefinition,
+    Payload, RunDetail, RunSummary, WaitEnd, WorkflowDefinition,
 };
+
+/// One line for each read a limit cut, so a shortened list or number never reads as the whole.
+pub fn bounds(text: &mut String, bounds: &[ReadBound]) {
+    for bound in bounds {
+        if let Some(reason) = &bound.reason {
+            let _ = write!(text, "\nNot complete. {}: {reason}", bound.label);
+        }
+    }
+}
+
+/// The run's independent facts, one line each.
+fn facts(text: &mut String, facts: &RunFacts) {
+    let _ = writeln!(text, "Facts, none standing in for another:");
+    let _ = writeln!(
+        text,
+        "- execution: {} ({})",
+        facts.execution.status_raw,
+        word(&facts.execution.activity)
+    );
+    let _ = writeln!(text, "- evidence: {}", word(&facts.evidence.completeness));
+    for gap in &facts.evidence.gaps {
+        let _ = writeln!(
+            text,
+            "  - {} ({}): {}",
+            word(&gap.kind),
+            word(&gap.completeness),
+            gap.detail
+        );
+    }
+    if let Some(cursor) = facts
+        .evidence
+        .bounds
+        .iter()
+        .find(|bound| bound.id == "journal")
+        .and_then(|bound| bound.next_cursor.as_deref())
+    {
+        let _ = writeln!(text, "  - Earlier entries: pass journal_cursor `{cursor}`.");
+    }
+    let observation = &facts.observation;
+    let _ = writeln!(
+        text,
+        "- observation: {}, {}. {}",
+        word(&observation.availability),
+        // Complete can't rule out a process that never loaded Spinto, so it isn't called that.
+        match observation.completeness {
+            Completeness::Complete => "no known gaps".to_owned(),
+            other => word(&other),
+        },
+        observation.detail
+    );
+    let _ = writeln!(
+        text,
+        "- reconciliation: {}. {}",
+        word(&facts.reconciliation.outcome),
+        facts.reconciliation.detail
+    );
+    let _ = writeln!(
+        text,
+        "- snapshot: {}, read {} to {}. {}",
+        word(&facts.snapshot.consistency),
+        facts.snapshot.read_started_at,
+        facts.snapshot.read_finished_at,
+        facts.snapshot.detail
+    );
+    let _ = writeln!(
+        text,
+        "- behavior: {}. {}",
+        word(&facts.behavior.outcome),
+        facts.behavior.detail
+    );
+}
 
 pub fn capabilities(capabilities: &Capabilities) -> String {
     let mut text = String::new();
@@ -84,9 +156,11 @@ pub fn overview(overview: &Overview) -> String {
     );
 
     let durations = &overview.durations;
+    let sampled = overview.bounds.iter().any(|bound| bound.id == "durations");
     let _ = writeln!(
         text,
-        "Durations of {}: p50 {}, p95 {}, max {}.",
+        "Durations of {}{}: p50 {}, p95 {}, max {}.",
+        if sampled { "the newest " } else { "" },
         plural(durations.count, "finished run", "finished runs"),
         known_ms(&durations.p50_ms),
         known_ms(&durations.p95_ms),
@@ -114,7 +188,10 @@ pub fn overview(overview: &Overview) -> String {
         }
     }
 
-    text.trim_end().to_owned()
+    let mut text = text.trim_end().to_owned();
+    bounds(&mut text, &overview.bounds);
+
+    text
 }
 
 pub fn page(title: &str, page: &Paginated<RunSummary>) -> String {
@@ -151,11 +228,32 @@ pub fn page(title: &str, page: &Paginated<RunSummary>) -> String {
             let _ = write!(text, "No more runs.");
         }
     }
+    bounds(&mut text, &page.bounds);
 
     text
 }
 
-pub fn workflows(definitions: &[WorkflowDefinition]) -> String {
+/// A page of one run's journal, newest first.
+pub fn journal(run: &str, page: &Paginated<Entry>) -> String {
+    let mut text = format!(
+        "Run {run}: {} of its {} entries, newest first.\n",
+        page.items.len(),
+        known(&page.total)
+    );
+    for entry in &page.items {
+        let _ = writeln!(text, "- {}", entry_line(entry));
+    }
+    match &page.next_cursor {
+        Some(cursor) => {
+            let _ = write!(text, "Earlier entries: pass journal_cursor `{cursor}`.");
+        }
+        None => text.push_str("These reach the run's first entry."),
+    }
+
+    text
+}
+
+pub fn workflows(definitions: &[WorkflowDefinition], cut: &[ReadBound]) -> String {
     if definitions.is_empty() {
         return "No workflow runs are in the store yet.".into();
     }
@@ -181,7 +279,10 @@ pub fn workflows(definitions: &[WorkflowDefinition]) -> String {
         );
     }
 
-    text.trim_end().to_owned()
+    let mut text = text.trim_end().to_owned();
+    bounds(&mut text, cut);
+
+    text
 }
 
 pub fn run(detail: &RunDetail, include: &[Include]) -> String {
@@ -228,7 +329,14 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
         let _ = writeln!(
             text,
             "Journal ({}, in the order the run first reached them):",
-            plural(detail.entries.len() as u64, "entry", "entries")
+            match detail.entries.first() {
+                Some(first) if first.index > 0 => format!(
+                    "the newest {}; {} before them not read",
+                    plural(detail.entries.len() as u64, "entry", "entries"),
+                    first.index
+                ),
+                _ => plural(detail.entries.len() as u64, "entry", "entries"),
+            }
         );
 
         for entry in &detail.entries {
@@ -253,6 +361,8 @@ pub fn run(detail: &RunDetail, include: &[Include]) -> String {
             known_time(&wait.timeout_at),
         );
     }
+
+    facts(&mut text, &detail.facts);
 
     let checks: Vec<String> = detail
         .evidence
@@ -329,6 +439,9 @@ pub fn entry(detail: &RunDetail, entry: &Entry) -> String {
         detail.run.workflow,
         entry_line(entry)
     );
+    for gap in &detail.facts.evidence.gaps {
+        let _ = writeln!(text, "Evidence {}: {}", word(&gap.completeness), gap.detail);
+    }
 
     let mut times = vec![format!("First reached {}", time(&entry.started_at))];
 
@@ -420,7 +533,10 @@ pub fn search(outcome: &SearchOutcome) -> String {
         let _ = writeln!(text);
     }
 
-    text.trim_end().to_owned()
+    let mut text = text.trim_end().to_owned();
+    bounds(&mut text, &outcome.bounds);
+
+    text
 }
 
 /// One run on one line: ID, workflow, status and activity, where it stands, and its failure.
@@ -478,8 +594,14 @@ fn entry_line(entry: &Entry) -> String {
         let _ = write!(line, ", wakes {}", time(wake));
     }
 
-    if entry.timed_out {
-        line.push_str(", timed out");
+    match &entry.ended_by {
+        Known::Value {
+            value: WaitEnd::TimedOut,
+        } => line.push_str(", timed out"),
+        ended @ (Known::Unavailable { .. } | Known::Unknown { .. }) => {
+            let _ = write!(line, ", resumed or timed out: {}", known(&strip(ended)));
+        }
+        _ => {}
     }
 
     if let Some(ErrorRecord { first_line, .. }) = entry.error.as_value() {
@@ -761,7 +883,7 @@ mod tests {
         }
 
         let definitions: Vec<WorkflowDefinition> = fixture("workflows.json");
-        assert!(workflows(&definitions).contains(&definitions[0].name));
+        assert!(workflows(&definitions, &[]).contains(&definitions[0].name));
 
         let overview: Overview = fixture("overview.json");
         assert!(super::overview(&overview).contains("Unfinished right now"));

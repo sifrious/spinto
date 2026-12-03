@@ -11,6 +11,9 @@
 # Needs the example app's database migrated (`laravel migrate` in examples/onboarding) and cargo.
 #
 #   scripts/verify/recovery-suite.sh <evidence-dir> [scenario...]
+#
+# It exits 0 when every scenario passed, 1 when one failed, and 77 when none failed but Spinto's reader
+# couldn't be compared in one of them.
 set -uo pipefail
 
 OUT="${1:?usage: recovery-suite.sh <evidence-dir> [scenario...]}"
@@ -26,11 +29,11 @@ killed_mid_step() {
   local a=$WORKER
   start_run --failures 0 --pack-seconds 20 --cooling-off 1 --retry-backoff 1 || return 1
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
-  "$BIN" demo:approve "$CUSTOMER" >> "$DIR/commands.log" 2>&1
+  run demo:approve "$CUSTOMER" || return 1
   wait_until "the welcome pack is being built" 60 effects_at_least "$RUN" "build welcome pack" 1 || return 1
   sleep 2
   snapshot 01-inside-the-step
-  stop_worker "$a" KILL
+  stop_worker "$a" KILL || return 1
   snapshot 02-after-sigkill
   expect "the killed step was not recorded as finished" step_is_unfinished "$RUN" "build welcome pack"
 
@@ -56,10 +59,10 @@ stopped_during_sleep() {
   local a=$WORKER
   start_run --failures 0 --pack-seconds 1 --cooling-off 15 --retry-backoff 1 || return 1
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
-  "$BIN" demo:approve "$CUSTOMER" >> "$DIR/commands.log" 2>&1
+  run demo:approve "$CUSTOMER" || return 1
   wait_until "the run sleeps" 60 sleeping "$RUN" || return 1
   snapshot 01-sleeping
-  stop_worker "$a" TERM
+  stop_worker "$a" TERM || return 1
 
   wait_until "the sleep's wake time passes with no worker" 60 past_wake_at "$RUN" 5 || return 1
   snapshot 02-past-wake-time-no-worker
@@ -78,7 +81,7 @@ stranded_recovered() {
   start_worker worker-a
   start_run --failures 0 --pack-seconds 1 --cooling-off 10 --retry-backoff 1 || return 1
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
-  "$BIN" demo:approve "$CUSTOMER" >> "$DIR/commands.log" 2>&1
+  run demo:approve "$CUSTOMER" || return 1
   wait_until "the run sleeps" 60 sleeping "$RUN" || return 1
   snapshot 01-sleeping
 
@@ -91,13 +94,12 @@ stranded_recovered() {
   snapshot 03-stranded
   expect "the worker can't advance a run without a job: it is stranded" status_is "$RUN" waiting
 
-  "$BIN" workflow:recover > "$DIR/workflow-recover.txt" 2>&1
-  log "workflow:recover: $(tr '\n' ' ' < "$DIR/workflow-recover.txt")"
+  run workflow:recover || return 1
   wait_until "the run finishes" 60 finished "$RUN" || return 1
   snapshot 04-finished
   record_views
   expect "the run completed after workflow:recover" status_is "$RUN" completed
-  expect "workflow:recover woke at least one run" grep -qE 'woken' "$DIR/workflow-recover.txt"
+  expect "workflow:recover woke at least one run" grep -qE 'woken' "$DIR/commands.log"
   expect "the step after the sleep ran once" effects_ran_once "send welcome email"
 }
 
@@ -107,10 +109,9 @@ approved_offline() {
   start_run --failures 0 --pack-seconds 1 --cooling-off 1 --retry-backoff 1 || return 1
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
   snapshot 01-waiting-for-approval
-  stop_worker "$a" TERM
+  stop_worker "$a" TERM || return 1
 
-  "$BIN" demo:approve "$CUSTOMER" > "$DIR/demo-approve.txt" 2>&1
-  log "approval delivered with no worker running: $(tr '\n' ' ' < "$DIR/demo-approve.txt")"
+  run demo:approve "$CUSTOMER" || return 1
   sleep 5
   snapshot 02-approved-no-worker
   expect "the run didn't advance with no worker" test "$(effects "$RUN" "provision workspace")" -eq 0
@@ -128,15 +129,14 @@ retried_after_fatal() {
   start_worker worker-a
   start_run --failures 0 --pack-seconds 1 --cooling-off 1 --retry-backoff 1 --fail-hard || return 1
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
-  "$BIN" demo:approve "$CUSTOMER" >> "$DIR/commands.log" 2>&1
+  run demo:approve "$CUSTOMER" || return 1
   wait_until "the run fails" 60 status_is "$RUN" failed || return 1
   snapshot 01-failed-for-good
   expect "the fatal error wasn't retried" test "$(effects "$RUN" "provision workspace")" -eq 1
   expect "the step is out of tries" step_status_is "$RUN" "provision workspace" failed
 
-  "$BIN" demo:reinstate "$CUSTOMER" > "$DIR/demo-reinstate.txt" 2>&1
-  "$BIN" workflow:retry "$RUN" > "$DIR/workflow-retry.txt" 2>&1
-  log "workflow:retry: $(tr '\n' ' ' < "$DIR/workflow-retry.txt")"
+  run demo:reinstate "$CUSTOMER" || return 1
+  run workflow:retry "$RUN" || return 1
   wait_until "the run finishes" 60 status_is "$RUN" completed || return 1
   snapshot 02-finished
   record_views
@@ -166,11 +166,4 @@ for scenario in "${SCENARIOS[@]}"; do
   run_scenario "$scenario" "${scenario//-/_}"
 done
 
-passed="$(grep -c ' PASS ' "$OUT/verdicts.txt" || true)"
-total="$(wc -l < "$OUT/verdicts.txt" | tr -d ' ')"
-if [ "$passed" -eq "$total" ]; then
-  echo "SUITE PASS $passed/$total" | tee -a "$OUT/verdicts.txt"
-else
-  echo "SUITE FAIL $passed/$total" | tee -a "$OUT/verdicts.txt"
-  exit 1
-fi
+finish_suite "${#SCENARIOS[@]}"

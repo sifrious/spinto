@@ -1,6 +1,6 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { CloudLink, FailedJobs } from '../../contracts/spinto';
+import type { CloudLink, FailedJobs, QueueDepth } from '../../contracts/spinto';
 import BatchesIndex from '../../pages/Batches/Index';
 import BatchShow from '../../pages/Batches/Show';
 import FailedJobsIndex from '../../pages/FailedJobs/Index';
@@ -10,7 +10,7 @@ import { readError } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
 import { OldestPending, QueueCount, SizeAccuracyWord } from './QueueDepth';
 import { BatchProgress } from './Batches';
-import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from './testing';
+import { batches, batchesTable, depths, driverStates, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from './testing';
 
 afterEach(cleanup);
 
@@ -82,6 +82,51 @@ describe('the queues page', () => {
         expect(row!.textContent).toContain('database · database driver');
         expect(within(row!).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(expect.arrayContaining(['1', '0', 'Exact']));
         expect(screen.getByRole('link', { name: 'Queues' }).getAttribute('aria-current')).toBe('page');
+    });
+
+    it('says which counts are an earlier answer and which driver gave none, and why', () => {
+        renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows: driverStates() }, '/spinto/queues');
+
+        const rows = within(screen.getByRole('table', { name: 'Queues, by connection' })).getAllByRole('row').slice(1);
+        const [fresh, stale, unavailable, unsupported] = rows as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+
+        expect(fresh.querySelector('[data-probe], [data-stale]')).toBeNull();
+
+        expect(stale.querySelector('[data-probe="stale"]')?.textContent).toContain('Counts from');
+        expect(stale.querySelector('[data-probe="stale"] time')?.getAttribute('datetime')).toBe('2026-12-01T11:52:10.000Z');
+        expect(stale.textContent).toContain("The sqs driver didn't answer within 2 seconds.");
+        expect(stale.querySelector('[data-stale]')?.textContent).toBe('last known ≈about 1,284');
+        expect(within(stale).getByText('Stale')).toBeTruthy();
+
+        expect(unavailable.querySelector('[data-probe="unavailable"]')?.textContent).toBe("The cloud driver didn't answer within 2 seconds.");
+        expect(within(unavailable).getByText('Unavailable')).toBeTruthy();
+        expect(unavailable.textContent).not.toMatch(/\b0\b/);
+
+        expect(unsupported.textContent).toContain('Not reported by this driver');
+    });
+
+    it('marks every count and age of an earlier answer, and none of the driver’s answer now', () => {
+        const stale = driverStates()[1]!;
+        const age = { state: 'value' as const, value: 90_000 };
+        const marks = (rows: QueueDepth[]) => {
+            const { unmount } = renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows }, '/spinto/queues');
+            const marked = [...screen.getByRole('table', { name: 'Queues, by connection' }).querySelectorAll('[data-stale]')].map((mark) => mark.textContent);
+            unmount();
+
+            return marked;
+        };
+
+        expect(marks([{ ...stale, oldestPendingAgeMs: age }])).toEqual(['last known ≈about 1,284', 'last known ≈about 12', 'last known ≈about 40', 'last known 1m 30s']);
+        expect(marks([{ ...stale, oldestPendingAgeMs: { state: 'none' } }]).at(-1)).toBe('last known nothing pending');
+        expect(marks([{ ...driverStates()[0]!, oldestPendingAgeMs: age }])).toEqual([]);
+    });
+
+    it('reads a record from 0.1.0, which has no probe', () => {
+        const rows = depths().map(({ probe: _, ...row }) => row);
+        renderPage('Queues/Index', QueuesIndex, { table: queuesTable, pollSeconds: 0, rows }, '/spinto/queues');
+
+        expect(screen.getAllByText('Exact')).not.toHaveLength(0);
+        expect(document.querySelector('[data-probe], [data-stale]')).toBeNull();
     });
 
     it('says when no connection is configured', () => {

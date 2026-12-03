@@ -14,7 +14,9 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, tool_handler};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::contracts::evidence::ReadBound;
 use crate::contracts::{CONTRACT_VERSION, Provenance, RunFilters, Source};
+use crate::mcp::tools::{Include, whole_run};
 use crate::workflows::{Reader, ReaderError};
 
 /// What the workflow runtime records and what it doesn't. Every agent reads this in the server's
@@ -147,6 +149,8 @@ fn refusal(error: &laravel::Error) -> (&'static str, String) {
 pub(crate) struct Answer {
     pub provenance: Provenance,
     pub result: Value,
+    /// What a limit cut, for a result that has no place of its own to say it.
+    pub bounds: Vec<ReadBound>,
     pub text: String,
     /// An answer the agent should treat as a tool error, such as a run that doesn't exist.
     pub not_found: bool,
@@ -161,6 +165,7 @@ impl Answer {
         Ok(Self {
             provenance,
             result: serde_json::to_value(result)?,
+            bounds: Vec::new(),
             text,
             not_found: false,
         })
@@ -173,6 +178,10 @@ impl Answer {
             "provenance": self.provenance,
             "result": self.result,
         });
+
+        if !self.bounds.is_empty() {
+            structured["bounds"] = json!(self.bounds);
+        }
 
         // Every error result has an `error.kind`, so an agent checks one field.
         if self.not_found {
@@ -233,7 +242,7 @@ pub(crate) fn store_provenance(source: Source, key: Option<String>) -> Provenanc
 /// The longest run ID any tool or resource accepts.
 pub(crate) const MAX_ID: usize = 128;
 
-/// How many of the newest runs `resources/list` lists.
+/// How many runs a page of `resources/list` has, newest first.
 const RESOURCE_PAGE: u32 = 20;
 
 const RUN_URI: &str = "spinto://runs/";
@@ -257,11 +266,12 @@ impl ServerHandler for SpintoMcp {
 
     async fn list_resources(
         &self,
-        _request: Option<PaginatedRequestParams>,
+        request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListResourcesResult, ErrorData> {
         let filters = RunFilters {
             range: Some("all".into()),
+            cursor: request.and_then(|request| request.cursor),
             per_page: Some(RESOURCE_PAGE),
             ..RunFilters::default()
         };
@@ -269,11 +279,14 @@ impl ServerHandler for SpintoMcp {
             .scope
             .run(async move { Reader::new().runs(&filters).await })
             .await
-            .map_err(|error| {
-                ErrorData::internal_error(
+            .map_err(|error| match error.downcast_ref::<ReaderError>() {
+                Some(ReaderError::InvalidFilter(why)) => {
+                    ErrorData::invalid_params(why.clone(), None)
+                }
+                _ => ErrorData::internal_error(
                     format!("Spinto couldn't read the workflow store: {error}"),
                     None,
-                )
+                ),
             })?;
 
         let resources = page
@@ -292,10 +305,10 @@ impl ServerHandler for SpintoMcp {
             })
             .collect();
 
-        Ok(cacheable(
-            ListResourcesResult::with_all_items(resources),
-            &context,
-        ))
+        let mut result = ListResourcesResult::with_all_items(resources);
+        result.next_cursor = page.next_cursor;
+
+        Ok(cacheable(result, &context))
     }
 
     async fn list_resource_templates(
@@ -338,16 +351,15 @@ impl ServerHandler for SpintoMcp {
         let read = self
             .scope
             .run(async move {
-                let Some(detail) = Reader::new().run(&id).await? else {
-                    return Ok(None);
-                };
-                let provenance = detail.run.provenance.clone();
-
-                Ok::<_, laravel::Error>(Some(json!({
-                    "contractVersion": CONTRACT_VERSION,
-                    "provenance": provenance,
-                    "result": detail,
-                })))
+                Ok::<_, laravel::Error>(whole_run(&id, &Include::ALL).await?.map(
+                    |(detail, result)| {
+                        json!({
+                            "contractVersion": CONTRACT_VERSION,
+                            "provenance": detail.run.provenance,
+                            "result": result,
+                        })
+                    },
+                ))
             })
             .await
             .map_err(|error| {

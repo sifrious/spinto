@@ -10,9 +10,10 @@ use std::path::Path;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use spinto::contracts::evidence::{Completeness, SnapshotConsistency};
 use spinto::contracts::{
-    Capabilities, CheckOutcome, Known, Overview, Paginated, RunDetail, RunStatus, RunSummary,
-    Source, WorkflowDefinition,
+    Activity, Capabilities, CheckOutcome, Known, Overview, Paginated, RunDetail, RunStatus,
+    RunSummary, Source, WorkflowDefinition,
 };
 
 fn load<T: DeserializeOwned + Serialize>(name: &str) -> T {
@@ -77,6 +78,40 @@ fn run_details_round_trip() {
     assert_eq!(waiting.run.finished_at, Known::NotYet);
     let failed: RunDetail = load("run-detail.failed.json");
     assert_eq!(failed.run.status, RunStatus::Failed);
+}
+
+/// The fixture of the 0.1.0 release, as it shipped: JSON that was saved then still loads, and what 0.1
+/// didn't write is unknown, never a pass.
+#[test]
+fn a_run_detail_saved_by_0_1_still_loads() {
+    let json = include_str!("fixtures/0.1.0/run-detail.completed.json");
+    assert!(!json.contains("\"facts\"") && !json.contains("\"endedBy\""));
+    let detail: RunDetail = serde_json::from_str(json).expect("the contracts still read 0.1.0");
+
+    assert_eq!(detail.run.status, RunStatus::Completed);
+    assert!(detail.entries.iter().all(|entry| {
+        entry.timed_out == Some(false) && matches!(entry.ended_by, Known::Unknown { .. })
+    }));
+    let facts = &detail.facts;
+    assert_eq!(facts.execution.status, RunStatus::Unrecognized);
+    assert_eq!(facts.execution.activity, Activity::Unknown);
+    assert_eq!(facts.evidence.completeness, Completeness::Unknown);
+    assert_eq!(facts.observation.completeness, Completeness::Unknown);
+    assert_eq!(facts.reconciliation.outcome, CheckOutcome::NotRun);
+    assert_eq!(facts.snapshot.consistency, SnapshotConsistency::Unknown);
+    assert_eq!(facts.behavior.outcome, CheckOutcome::NotRun);
+    for detail in [
+        &facts.evidence.gaps[0].detail,
+        &facts.observation.detail,
+        &facts.reconciliation.detail,
+        &facts.snapshot.detail,
+        &facts.behavior.detail,
+    ] {
+        assert!(
+            detail.starts_with("Spinto 0.1 wrote this record"),
+            "{detail}"
+        );
+    }
 }
 
 #[test]

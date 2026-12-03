@@ -3,7 +3,7 @@ import recordedAttempts from '../../../../tests/fixtures/observations.job-attemp
 import recordedJob from '../../../../tests/fixtures/observations.job.json';
 import recordedRun from '../../../../tests/fixtures/observations.run.json';
 import recordedTree from '../../../../tests/fixtures/observations.attempt-tree.json';
-import type { Known, Paginated, RunDetail, Table } from '../../contracts/spinto';
+import type { Known, Paginated, ReadBound, RunDetail, Table } from '../../contracts/spinto';
 
 /*
  * Hand-built in the shape of the observation contract, provenance `fixture`. These prove how the attempt tree is drawn,
@@ -77,6 +77,19 @@ export const observed = {
 };
 
 /** The job attempts table `observed.rs` sends, with every filter unset. */
+/** The bound Spinto adds when the connection's `time_precision` is lower than the attempts' times were stored with. */
+export const coarse: ReadBound = {
+    id: 'jobAttempts',
+    label: 'Job attempts',
+    completeness: 'partial',
+    limit: 25,
+    returned: 25,
+    total: { state: 'unknown', reason: 'Spinto doesn’t count them' },
+    nextCursor: null,
+    window: 'the newest attempts',
+    reason: 'There are older ones, but the database connection\'s `time_precision` is lower than these attempts\' times were stored with, so Spinto can\'t go on from one of them without losing attempts; set it back to 6 (`DB_TIME_PRECISION` for the default connection) to page through them.',
+};
+
 export function attemptsTable(): Table {
     return {
         resource: 'job-attempts',

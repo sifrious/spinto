@@ -230,7 +230,7 @@ export function timelineRows(detail: RunDetail, now: number): ChartRow[] {
             return item.events.map((event) => ({
                 key: `${item.key}:${event.seq}`,
                 depth: 0,
-                title: eventWords[event.kind] ?? event.kind,
+                title: eventWords[event.kind] ?? event.label,
                 value: formatOffset(Date.parse(event.at) - origin),
                 segments: [],
                 marker: { at: event.at, tone: toneFor(runEventStatus[event.kind]) },

@@ -8,9 +8,12 @@ use laravel::queue::{Batch, QueueSizes};
 use laravel::time::Timestamp;
 use serde_json::json;
 use spinto::SpintoConfig;
-use spinto::contracts::queues::{BatchState, MemberStatus, PlatformKind, SizeAccuracy};
+use spinto::contracts::queues::{
+    BatchState, MemberStatus, PlatformKind, ProbeReason, ProbeState, SizeAccuracy,
+};
 use spinto::contracts::{CheckOutcome, Known, Source};
 use spinto::queues::derive;
+use spinto::queues::probes::Asked;
 use spinto::queues::rows::{BatchRow, FailedRow, QueueTarget};
 use spinto::workflows::PayloadPolicy;
 
@@ -126,15 +129,113 @@ fn a_driver_that_reports_nothing_never_shows_zero() {
         Known::Unsupported { .. }
     ));
 
-    let unreachable = derive::depth(
-        &target("redis", "redis"),
-        Err("the `redis` queue driver needs the `redis` feature".into()),
-        now,
-    );
+    let unreachable = derive::depth(&target("redis", "redis"), Err(ProbeReason::TimedOut), now);
     match &unreachable.reserved {
-        Known::Unknown { reason } => assert!(reason.contains("needs the `redis` feature")),
+        Known::Unknown { reason } => assert!(reason.contains("didn't answer within 2 seconds")),
         other => panic!("an unreachable driver shows {other:?}"),
     }
+
+    let missing = derive::depth(
+        &target("cloud", "cloud"),
+        Err(ProbeReason::NotCompiled),
+        now,
+    );
+    match &missing.reserved {
+        Known::Unsupported { reason } => assert!(reason.contains("needs its `sqs` feature")),
+        other => panic!("a driver that isn't compiled shows {other:?}"),
+    }
+}
+
+#[test]
+fn a_probe_says_whether_the_counts_are_the_drivers_answer_now() {
+    let (then, now) = (at("2026-12-01T11:58:00Z"), at("2026-12-01T12:00:00Z"));
+    let sizes = QueueSizes {
+        pending: 5,
+        oldest_pending: Some(at("2026-12-01T11:57:00Z")),
+        ..QueueSizes::default()
+    };
+    let redis = target("redis", "redis");
+    let answered = Asked {
+        asked_at: Some(then),
+        answered_at: Some(then),
+        success: Some((then, Some(sizes))),
+        failure: None,
+        fresh: true,
+    };
+    let state = |asked: &Asked| derive::probe("redis", asked).state;
+
+    assert_eq!(state(&Asked::default()), ProbeState::NotAsked);
+    assert_eq!(state(&answered), ProbeState::Fresh);
+
+    let stale = Asked {
+        asked_at: Some(now),
+        answered_at: None,
+        failure: Some(ProbeReason::TimedOut),
+        fresh: false,
+        ..answered
+    };
+    let depth = derive::asked_depth(&redis, &stale, now);
+    let probe = depth.probe.expect("a probe");
+    assert_eq!(probe.state, ProbeState::Stale);
+    assert_eq!(probe.last_success_at, Some(then));
+    assert_eq!(probe.answered_at, None);
+    assert_eq!(depth.pending, Known::value(5));
+    // The oldest job's age is what it was when the driver answered. It may be gone by now.
+    assert_eq!(depth.oldest_pending_age_ms, Known::value(60_000));
+    assert_eq!(depth.provenance.read_at, then);
+
+    let never = Asked {
+        success: None,
+        ..stale.clone()
+    };
+    let depth = derive::asked_depth(&redis, &never, now);
+    assert_eq!(depth.probe.expect("a probe").state, ProbeState::Unavailable);
+    assert!(matches!(depth.pending, Known::Unknown { .. }));
+
+    // It once answered that it doesn't count, and now it fails. There are no counts to call stale.
+    let uncounted = Asked {
+        success: Some((then, None)),
+        ..stale
+    };
+    let depth = derive::asked_depth(&redis, &uncounted, now);
+    let probe = depth.probe.expect("a probe");
+    assert_eq!(probe.state, ProbeState::Unavailable);
+    assert_eq!(probe.reason, Some(ProbeReason::TimedOut));
+    assert_eq!(probe.last_success_at, None);
+    assert!(matches!(depth.pending, Known::Unknown { .. }));
+}
+
+#[test]
+fn how_a_driver_counts_comes_from_its_kind_until_it_answers() {
+    let asked = Asked::default();
+    let accuracy =
+        |driver: &str, asked: &Asked| derive::size_support(&target(driver, driver), asked).accuracy;
+
+    assert_eq!(
+        accuracy("database", &asked),
+        Known::value(SizeAccuracy::Exact)
+    );
+    assert_eq!(
+        accuracy("cloud", &asked),
+        Known::value(SizeAccuracy::Approximate)
+    );
+    assert!(matches!(
+        accuracy("sync", &asked),
+        Known::Unsupported { .. }
+    ));
+    assert!(matches!(
+        accuracy("beanstalkd", &asked),
+        Known::Unknown { .. }
+    ));
+
+    let missing = Asked {
+        failure: Some(ProbeReason::NotCompiled),
+        ..asked
+    };
+    assert!(matches!(
+        accuracy("redis", &missing),
+        Known::Unsupported { .. }
+    ));
 }
 
 fn failed_row(payload: &str) -> FailedRow {

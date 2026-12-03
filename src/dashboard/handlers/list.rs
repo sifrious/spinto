@@ -8,6 +8,7 @@ use crate::contracts::RunFilters;
 use crate::contracts::admin::{
     Column, ColumnKind, EmptyState, Filter, FilterKind, FilterOption, Table,
 };
+use crate::observations::COARSE;
 use crate::workflows::ReaderError;
 
 /// The time ranges the overview and the list pages offer, with their short and long labels.
@@ -145,6 +146,23 @@ impl<T> Outcome<T> {
 impl ReadError {
     /// Why a read of Spinto's observation tables failed. The reader logged the cause.
     pub fn observations(what: &str, error: &laravel::Error) -> Self {
+        if let Some(ReaderError::InvalidFilter(why)) = error.downcast_ref() {
+            if why == COARSE {
+                return Self {
+                    title: "Spinto can't open this page of the list".to_owned(),
+                    hint: format!("It can't go on from here: {COARSE}."),
+                    ..Self::new(what, error)
+                };
+            }
+
+            return Self {
+                hint: "Change the filter or clear it. Time ranges are 1h, 24h, 7d, 30d and all. A \
+                       link to a later page of this list from before Spinto was upgraded doesn't \
+                       work any more: open the list again from its first page."
+                    .to_owned(),
+                ..Self::new(what, error)
+            };
+        }
         if error
             .downcast_ref::<crate::observations::Unreadable>()
             .is_none()
@@ -157,8 +175,9 @@ impl ReadError {
             title: format!("Spinto couldn't read {what}"),
             hint: "Spinto records job attempts, workers and step tries in its own tables, \
                    spinto_observations and spinto_worker_sightings, which the application's \
-                   `migrate` creates. Run it if they are missing; the application's log has the \
-                   error. This page tries again on its own."
+                   `migrate` creates. Run it if they are missing; the Environment page names a \
+                   missing column, and the application's log has the error. This page tries again \
+                   on its own."
                 .to_owned(),
             missing: Vec::new(),
         }
@@ -492,6 +511,15 @@ mod tests {
     }
 
     #[test]
+    fn a_page_a_coarser_connection_cant_open_names_the_setting() {
+        let refused = ReaderError::InvalidFilter(COARSE.into()).into_error();
+        let read = ReadError::observations("the job attempts", &refused);
+
+        assert!(read.hint.contains("`DB_TIME_PRECISION`"), "{}", read.hint);
+        assert_eq!(read.title, "Spinto can't open this page of the list");
+    }
+
+    #[test]
     fn an_unreadable_observation_table_says_to_migrate() {
         let error = laravel::Error::new(
             laravel::http::StatusCode::SERVICE_UNAVAILABLE,
@@ -516,6 +544,18 @@ mod tests {
         assert!(json.contains("page cursor"));
         assert!(!json.contains("Time ranges"));
         assert!(!json.contains("<b>"), "{json}");
+    }
+
+    #[test]
+    fn a_refused_job_history_cursor_says_to_start_from_the_first_page() {
+        let error = laravel::Error::new(
+            laravel::http::StatusCode::UNPROCESSABLE_ENTITY,
+            ReaderError::InvalidFilter("the cursor isn't from this version of Spinto".into()),
+        );
+        let read = ReadError::observations("job attempts", &error);
+
+        assert_eq!(read.kind, "invalidFilter");
+        assert!(read.hint.contains("from its first page"), "{}", read.hint);
     }
 
     #[test]

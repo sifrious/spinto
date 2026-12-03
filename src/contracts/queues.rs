@@ -25,7 +25,8 @@ pub enum SizeAccuracy {
 ///
 /// Every count shares the driver's answer: a value with [`accuracy`](Self::accuracy), or the same
 /// absence when the driver keeps no jobs (`sync`, `discard`), doesn't count them (a custom driver),
-/// or couldn't be asked. A count the driver didn't report is never 0.
+/// or couldn't be asked. A count the driver didn't report is never 0. [`probe`](Self::probe) says
+/// whether the counts are the driver's answer now or an earlier one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueDepth {
@@ -45,9 +46,68 @@ pub struct QueueDepth {
     pub reserved: Known<u64>,
     /// When the oldest pending job was dispatched. `none` when nothing is pending.
     pub oldest_pending_at: Known<Timestamp>,
-    /// Read time minus `oldestPendingAt`. Derived.
+    /// How long the oldest pending job had waited when the driver answered. Derived.
     pub oldest_pending_age_ms: Known<i64>,
+    /// When Spinto asked the driver and what came of it. Records from 0.1.0 have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<QueueProbe>,
+    /// `readAt` is when the driver gave these counts, or when Spinto asked in vain.
     pub provenance: Provenance,
+}
+
+/// Asking one queue's driver for its counts. A failure never turns into a count: the counts are the
+/// last ones the driver gave, marked stale with their time, or an absence with a reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueProbe {
+    pub state: ProbeState,
+    /// When Spinto last asked. `None` when it hasn't.
+    pub asked_at: Option<Timestamp>,
+    /// When the driver answered that, with counts or an error. `None` while it hasn't.
+    pub answered_at: Option<Timestamp>,
+    /// When the driver last gave counts, which are the ones a stale record shows.
+    pub last_success_at: Option<Timestamp>,
+    /// Why the counts are stale or missing.
+    pub reason: Option<ProbeReason>,
+    /// The reason in words. Never the driver's own error, which goes to the application's log.
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProbeState {
+    /// The driver gave these counts for this read, or at most a second before it.
+    Fresh,
+    /// The driver gave these counts earlier, and hasn't since.
+    Stale,
+    /// The driver can't be asked or doesn't answer, and Spinto has no earlier counts.
+    Unavailable,
+    /// The driver keeps no jobs, doesn't count them, or isn't compiled into the application.
+    Unsupported,
+    /// Spinto hasn't asked for this queue, or didn't have the time to wait for an answer, and has no
+    /// earlier counts.
+    NotAsked,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProbeReason {
+    /// No answer before the read's deadline. Spinto stopped waiting and cancelled the question.
+    TimedOut,
+    /// The driver couldn't be asked, or answered with an error.
+    Failed,
+    /// The read's deadline passed before Spinto got to this driver, or before it could answer.
+    OutOfTime,
+    /// The connection just failed for another queue, so Spinto leaves it alone for a while.
+    Paused,
+    /// Spinto remembers as many named queues as it can.
+    NoRoom,
+    /// The driver's Cargo feature isn't compiled into the application.
+    NotCompiled,
+    /// The `sync` and `discard` drivers keep no jobs.
+    KeepsNoJobs,
+    /// The driver keeps jobs and doesn't count them.
+    DoesNotCount,
 }
 
 /// Where Laravel Cloud shows what it manages. Cloud gives an application no organization or
@@ -199,13 +259,17 @@ pub struct BatchFilters {
     pub per_page: Option<u32>,
 }
 
-/// How one connection's driver reports queue sizes.
+/// How one connection's driver reports queue sizes: from its kind, and from its last answer when
+/// something asked it. Reading this never asks a driver.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SizeSupport {
     pub connection: String,
     pub driver: String,
     pub accuracy: Known<SizeAccuracy>,
+    /// What came of asking the driver last. Records from 0.1.0 have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<QueueProbe>,
 }
 
 /// Database tables Spinto reads, and whether they have the columns it reads.

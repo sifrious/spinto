@@ -13,6 +13,8 @@ export default defineConfig({
         emptyOutDir: false,
         cssCodeSplit: false,
         sourcemap: false,
+        // The licenses of every package whose code ends up in app.js. The crate ships it beside the bundle.
+        license: { fileName: 'THIRD-PARTY-NOTICES.md' },
         rolldownOptions: {
             input: 'resources/js/app.tsx',
             output: {
@@ -26,5 +28,7 @@ export default defineConfig({
         environment: 'jsdom',
         include: ['resources/js/**/*.test.{ts,tsx}'],
         setupFiles: ['resources/js/test/setup.ts'],
+        // A committed `.only` leaves out every other test, and the run still passes.
+        allowOnly: false,
     },
 });

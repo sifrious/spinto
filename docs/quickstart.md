@@ -4,8 +4,9 @@ Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) dura
 
 ## Requirements
 
+- Rust 1.99 or later, for the 2024 edition: `rustup update stable` gets it, and `rustc --version` says what you have.
 - Node.js 22, to build Spinto's frontend once.
-- PostgreSQL, for the example application.
+- PostgreSQL, for the example application, running on this machine with a role that can create databases.
 - For your own application: [Laravel for Rust](https://laravel.com/rust/docs) 0.1.4 or later, with the `database` workflow store.
 
 ## Get a copy
@@ -20,12 +21,20 @@ npm ci && npm run build
 
 ## Run the example
 
-The repository includes `examples/onboarding`, a Laravel for Rust application with a customer-onboarding workflow that retries, sleeps, waits for an approval and builds a welcome pack. With PostgreSQL running:
+The repository includes `examples/onboarding`, a Laravel for Rust application with a customer-onboarding workflow that retries, sleeps, waits for an approval and builds a welcome pack. Give it a database of its own:
+
+```shell
+createdb spinto_quickstart
+```
+
+The example's `.env.example` points at that database, and connects as the role named after your user, which Homebrew and Postgres.app create. With another role, or a password, set `DATABASE_URL=postgres://role:password@127.0.0.1/spinto_quickstart` in the `.env` you're about to make. If `createdb` says your role doesn't exist, `sudo -u postgres createuser --createdb --pwprompt "$USER"` creates it on most Linux distributions.
+
+Then build the example and start a run:
 
 ```shell
 cargo build
 cd examples/onboarding
-cp .env.example .env                      # then set DATABASE_URL
+cp .env.example .env
 ../../target/debug/onboarding key:generate # sets APP_KEY, which sessions need
 ../../target/debug/onboarding migrate
 ../../target/debug/onboarding db:seed      # prints the demo operator's password
@@ -34,7 +43,11 @@ cp .env.example .env                      # then set DATABASE_URL
 ../../target/debug/onboarding serve
 ```
 
-Open `http://127.0.0.1:8000/spinto` and sign in as `ops@spinto.test` with the password `db:seed` printed.
+Open `http://127.0.0.1:8000/spinto` and sign in as `ops@spinto.test` with the password `db:seed` printed. If something else already uses port 8000, serve on another one and say so in `APP_URL`, which the example's links are made from:
+
+```shell
+APP_URL=http://127.0.0.1:8080 ../../target/debug/onboarding serve --port 8080
+```
 
 The run stops at once to wait for an approval. Approve customer 1, the customer `demo:start` printed, from another terminal in `examples/onboarding`:
 
@@ -43,6 +56,13 @@ The run stops at once to wait for an approval. Approve customer 1, the customer 
 ```
 
 The run then fails to provision twice, retries, builds the welcome pack for 20 seconds, sleeps through a 10-second cooling-off period and completes.
+
+When you're done, press Ctrl-C to stop the server. The worker is still running in the background of that terminal. Stop it, and drop the database:
+
+```shell
+kill %1
+dropdb spinto_quickstart
+```
 
 ## Add Spinto to your application
 

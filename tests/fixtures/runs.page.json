@@ -1,22 +1,22 @@
 {
   "items": [
     {
-      "id": "01a234e7-5532-7ef8-b22c-9e163ea28261",
+      "id": "01a23812-7327-7995-91d1-aed65746e589",
       "workflow": "customers.onboard",
       "status": "cancelled",
       "statusRaw": "cancelled",
       "activity": "finished",
       "queue": "database:default",
-      "createdAt": "2026-12-02T03:58:25.586757Z",
+      "createdAt": "2026-12-02T18:44:22.951245Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:58:25.97375Z"
+        "value": "2026-12-02T18:44:23.322589Z"
       },
       "wakeAt": {
         "state": "none"
       },
-      "lastActivityAt": "2026-12-02T03:58:25.97375Z",
-      "durationMs": 386,
+      "lastActivityAt": "2026-12-02T18:44:23.322589Z",
+      "durationMs": 371,
       "durationIsFinal": true,
       "currentEntry": {
         "state": "value",
@@ -25,7 +25,7 @@
           "index": 4,
           "kind": "wait",
           "name": "customers.5.approval",
-          "status": "pending"
+          "status": "abandoned"
         }
       },
       "tries": {
@@ -43,36 +43,34 @@
         "phase": "awaiting-approval",
         "plan": "team"
       },
-      "waitingFor": [
-        "customers.5.approval"
-      ],
+      "waitingFor": [],
       "purged": false,
       "provenance": {
         "source": "workflowStore",
         "store": "database",
         "connection": null,
         "table": "workflow_runs",
-        "key": "id=01a234e7-5532-7ef8-b22c-9e163ea28261",
-        "readAt": "2026-12-02T03:59:36.496068Z"
+        "key": "id=01a23812-7327-7995-91d1-aed65746e589",
+        "readAt": "2026-12-02T18:45:33.643762Z"
       }
     },
     {
-      "id": "01a234e7-5517-768e-b57f-48af6de2ce56",
+      "id": "01a23812-7309-7eb1-88f2-e604d084835b",
       "workflow": "customers.onboard",
       "status": "completed",
       "statusRaw": "completed",
       "activity": "finished",
       "queue": "database:default",
-      "createdAt": "2026-12-02T03:58:25.559258Z",
+      "createdAt": "2026-12-02T18:44:22.92126Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:58:26.703169Z"
+        "value": "2026-12-02T18:44:24.068944Z"
       },
       "wakeAt": {
         "state": "none"
       },
-      "lastActivityAt": "2026-12-02T03:58:26.703169Z",
-      "durationMs": 1143,
+      "lastActivityAt": "2026-12-02T18:44:24.068944Z",
+      "durationMs": 1147,
       "durationIsFinal": true,
       "currentEntry": {
         "state": "value",
@@ -103,27 +101,27 @@
         "store": "database",
         "connection": null,
         "table": "workflow_runs",
-        "key": "id=01a234e7-5517-768e-b57f-48af6de2ce56",
-        "readAt": "2026-12-02T03:59:36.496068Z"
+        "key": "id=01a23812-7309-7eb1-88f2-e604d084835b",
+        "readAt": "2026-12-02T18:45:33.643762Z"
       }
     },
     {
-      "id": "01a234e7-54fb-7384-9989-a4b2b40ac0f0",
+      "id": "01a23812-72ea-74e3-86ca-23a952659485",
       "workflow": "customers.onboard",
       "status": "waiting",
       "statusRaw": "waiting",
       "activity": "awaitingResume",
       "queue": "database:default",
-      "createdAt": "2026-12-02T03:58:25.531134Z",
+      "createdAt": "2026-12-02T18:44:22.890586Z",
       "finishedAt": {
         "state": "notYet"
       },
       "wakeAt": {
         "state": "value",
-        "value": "2026-12-09T03:58:25.67658Z"
+        "value": "2026-12-09T18:44:23.050927Z"
       },
-      "lastActivityAt": "2026-12-02T03:58:25.67658Z",
-      "durationMs": 70964,
+      "lastActivityAt": "2026-12-02T18:44:23.050927Z",
+      "durationMs": 70753,
       "durationIsFinal": false,
       "currentEntry": {
         "state": "value",
@@ -155,27 +153,27 @@
         "store": "database",
         "connection": null,
         "table": "workflow_runs",
-        "key": "id=01a234e7-54fb-7384-9989-a4b2b40ac0f0",
-        "readAt": "2026-12-02T03:59:36.496068Z"
+        "key": "id=01a23812-72ea-74e3-86ca-23a952659485",
+        "readAt": "2026-12-02T18:45:33.643762Z"
       }
     },
     {
-      "id": "01a234e7-54df-79f7-b1b1-62340b4258e9",
+      "id": "01a23812-72cd-78f9-bc6f-7b7e4a37717f",
       "workflow": "customers.onboard",
       "status": "failed",
       "statusRaw": "failed",
       "activity": "finished",
       "queue": "database:default",
-      "createdAt": "2026-12-02T03:58:25.503601Z",
+      "createdAt": "2026-12-02T18:44:22.861214Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:59:36.094546Z"
+        "value": "2026-12-02T18:45:33.321863Z"
       },
       "wakeAt": {
         "state": "none"
       },
-      "lastActivityAt": "2026-12-02T03:59:36.094546Z",
-      "durationMs": 70590,
+      "lastActivityAt": "2026-12-02T18:45:33.321863Z",
+      "durationMs": 70460,
       "durationIsFinal": true,
       "currentEntry": {
         "state": "value",
@@ -209,27 +207,27 @@
         "store": "database",
         "connection": null,
         "table": "workflow_runs",
-        "key": "id=01a234e7-54df-79f7-b1b1-62340b4258e9",
-        "readAt": "2026-12-02T03:59:36.496068Z"
+        "key": "id=01a23812-72cd-78f9-bc6f-7b7e4a37717f",
+        "readAt": "2026-12-02T18:45:33.643762Z"
       }
     },
     {
-      "id": "01a234e7-54c4-7cff-a642-8db30aea053d",
+      "id": "01a23812-72ad-7971-8510-dba692bc92ef",
       "workflow": "customers.onboard",
       "status": "completed",
       "statusRaw": "completed",
       "activity": "finished",
       "queue": "database:default",
-      "createdAt": "2026-12-02T03:58:25.476053Z",
+      "createdAt": "2026-12-02T18:44:22.829472Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:58:54.890699Z"
+        "value": "2026-12-02T18:44:52.179273Z"
       },
       "wakeAt": {
         "state": "none"
       },
-      "lastActivityAt": "2026-12-02T03:58:54.890699Z",
-      "durationMs": 29414,
+      "lastActivityAt": "2026-12-02T18:44:52.179273Z",
+      "durationMs": 29349,
       "durationIsFinal": true,
       "currentEntry": {
         "state": "value",
@@ -260,8 +258,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_runs",
-        "key": "id=01a234e7-54c4-7cff-a642-8db30aea053d",
-        "readAt": "2026-12-02T03:59:36.496068Z"
+        "key": "id=01a23812-72ad-7971-8510-dba692bc92ef",
+        "readAt": "2026-12-02T18:45:33.643762Z"
       }
     }
   ],

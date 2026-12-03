@@ -50,7 +50,7 @@ describe('entry state', () => {
     });
 
     it('reads a timed-out wait as timed out', () => {
-        const approval = { ...waitingRun().entries[4]!, status: 'completed' as const, statusRaw: 'completed', timedOut: true };
+        const approval = { ...waitingRun().entries[4]!, status: 'completed' as const, statusRaw: 'completed', endedBy: { state: 'value' as const, value: 'timedOut' as const } };
 
         expect(entryState(approval)).toBe('timedOut');
         expect(toneFor(entryState(approval))).toBe('warning');

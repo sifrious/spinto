@@ -24,8 +24,7 @@ interrupted_step() {
   wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || return 1
   snapshot 01-waiting-for-approval
 
-  "$BIN" demo:approve "$CUSTOMER" >> "$DIR/commands.log" 2>&1
-  log "approval delivered"
+  run demo:approve "$CUSTOMER" || return 1
 
   wait_until "the first provisioning attempt fails" 60 provisioning_tried "$RUN" || return 1
   snapshot 02-first-provisioning-failure
@@ -33,7 +32,7 @@ interrupted_step() {
   wait_until "the welcome pack is being built" 120 effects_at_least "$RUN" "build welcome pack" 1 || return 1
   sleep 2
   snapshot 03-welcome-pack-running
-  stop_worker "$a" KILL
+  stop_worker "$a" KILL || return 1
   snapshot 04-after-kill
 
   sleep 5
@@ -58,4 +57,4 @@ interrupted_step() {
 provisioning_tried() { [ "$(step_tries "$1" "provision workspace")" -ge 1 ]; }
 
 run_scenario worker-interruption interrupted_step
-grep -q ' PASS ' "$OUT/verdicts.txt"
+finish_suite 1

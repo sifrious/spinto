@@ -38,10 +38,10 @@ log "starting the batch import"
 log "starting the run whose worker is killed mid-step"
 start_run --failures 2 --pack-seconds 20 --cooling-off 5 --retry-backoff 3 || exit 1
 wait_until "the run waits for approval" 60 waiting_for_token "$RUN" || exit 1
-"$BIN" demo:approve "$CUSTOMER" >> "$OUT/commands.log" 2>&1
+run demo:approve "$CUSTOMER" || exit 1
 wait_until "the welcome pack is being built" 180 effects_at_least "$RUN" "build welcome pack" 1 || exit 1
 sleep 2
-stop_worker "$first" KILL
+stop_worker "$first" KILL || exit 1
 sleep 5
 start_worker worker-b
 wait_until "the run finishes on the second worker" 240 finished "$RUN" || exit 1

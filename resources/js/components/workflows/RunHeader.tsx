@@ -6,6 +6,7 @@ import { BehaviorSummary } from '../verification/BehaviorResults';
 import { splitChecks } from '../verification/behaviors';
 import { ActivityCallout } from './ActivityCallout';
 import { ReadOnlyActions } from './ReadOnlyActions';
+import { RunFactsStrip } from './RunFacts';
 import { Duration, Identifier, KnownValue, Meta, ScheduledTime, StatusBadge, Time } from '../ui';
 import { upcomingWake } from './status';
 
@@ -125,6 +126,8 @@ export function RunHeader({ detail, runsHref, connection, onInspect }: RunHeader
                     <Callout.Text>This run was marked to purge its data when it ended, so its input, output, errors and step outputs are gone from the store.</Callout.Text>
                 </Callout>
             )}
+
+            <RunFactsStrip facts={detail.facts} />
         </header>
     );
 }

@@ -20,7 +20,7 @@ categories = ["web-programming", "development-tools"]
 # `cargo package` or `cargo publish`. build.rs stops the build with that instruction when dist/ is empty. Because git
 # ignores the built files, Cargo counts them as uncommitted: package with `--allow-dirty` from a clean checkout.
 publish = true
-include = ["/src/**", "/database/**", "/build.rs", "/resources/views/**", "/dist/app.js", "/dist/app.css", "/Cargo.toml", "/README.md", "/LICENSE.md"]
+include = ["/src/**", "/database/**", "/build.rs", "/resources/views/**", "/dist/app.js", "/dist/app.css", "/dist/THIRD-PARTY-NOTICES.md", "/Cargo.toml", "/README.md", "/LICENSE.md"]
 
 [features]
 default = ["mcp", "sqlite"]

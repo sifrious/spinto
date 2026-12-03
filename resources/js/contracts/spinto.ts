@@ -4,6 +4,7 @@
  * against these types by `npm run types:check`.
  */
 
+import type { ReadBound, RunFacts } from './evidence';
 import type { QueueCapabilities } from './queues';
 
 export * from './evidence';
@@ -121,13 +122,18 @@ export interface Entry {
     wakeAt: Known<Timestamp>;
     /** An abandoned entry's stored wake or timeout time, which stopped applying when its run ended. Never shown as upcoming. */
     lapsedWakeAt?: Timestamp;
-    timedOut: boolean;
+    /** How a wait or an inbox read ended: `notYet` while it is pending, `none` for an abandoned one and for any other entry. */
+    endedBy: Known<WaitEnd>;
+    /** Whether `endedBy` is the timeout, as Spinto 0.1 wrote it. Absent when that isn't known. */
+    timedOut?: boolean;
     output: Payload;
     error: Known<ErrorRecord>;
     durationMs: Known<number>;
     attempts: Attempt[];
     provenance: Provenance;
 }
+
+export type WaitEnd = 'resumed' | 'timedOut';
 
 export type WaitState = 'waiting' | 'resumed' | 'timedOut' | 'claimed' | 'abandoned' | 'unknown';
 
@@ -189,6 +195,7 @@ export interface EarlierEvent {
 export type GraphNodeKind = 'start' | 'step' | 'sleep' | 'wait' | 'inbox' | 'end' | 'frontier';
 
 export interface GraphNode {
+    /** An entry ID, or `run:start`, `run:end`, `run:frontier` or, for a journal longer than Spinto reads, `run:unread`. */
     id: string;
     entryIndex: number | null;
     kind: GraphNodeKind;
@@ -234,6 +241,8 @@ export interface RunDetail {
     timeline: TimelineEvent[];
     graph: ExecutionGraph;
     evidence: EvidenceCheck[];
+    /** How far the records above can be trusted. */
+    facts: RunFacts;
 }
 
 export interface Paginated<T> {
@@ -241,6 +250,8 @@ export interface Paginated<T> {
     perPage: number;
     nextCursor: string | null;
     total: Known<number>;
+    /** What a limit cut while reading this page. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface RunFilters {
@@ -276,6 +287,8 @@ export interface Overview {
     recentRuns: RunSummary[];
     workflows: WorkflowTotals[];
     aggregation: string[];
+    /** What a limit cut while counting. Absent when nothing was. */
+    bounds?: ReadBound[];
 }
 
 export interface RegisteredWorkflow {

@@ -2,6 +2,7 @@
 
 - [Introduction](#introduction)
 - [Queue Depth](#queue-depth)
+    - [Drivers That Don't Answer](#drivers-that-dont-answer)
 - [Failed Jobs](#failed-jobs)
     - [Hidden Context](#hidden-context)
     - [Laravel Cloud's Failed Jobs](#laravel-clouds-failed-jobs)
@@ -52,9 +53,64 @@ Each `QueueDepth` has `pending`, `delayed` and `reserved` counts, the `oldestPen
 | `sqs`, `cloud` | approximate, from SQS's `ApproximateNumberOf…` attributes | `unsupported`: SQS doesn't say |
 | `sync`, `discard` | `unsupported`: these drivers keep no jobs | `unsupported` |
 | A custom driver that returns `None` | `unsupported` | `unsupported` |
-| A driver that fails or takes longer than 3 seconds | `unknown`, with the redacted error | `unknown` |
+| A driver whose Cargo feature isn't compiled, such as `redis` without `redis` | `unsupported` | `unsupported` |
+| A driver that doesn't answer, and hasn't since the application started | `unknown` | `unknown` |
 
-The `sync` and `discard` connections answer `sizes` with zeros the runtime makes up, so Spinto never shows those zeros. A driver whose Cargo feature isn't compiled, such as `redis` without the `redis` feature, fails, so its counts are `unknown`.
+**A zero from SQS can be a missing count.** The `sqs` driver in `laravel-rust-queue` 0.1.4 turns an attribute that's missing from SQS's answer, or that isn't a number, into 0. Spinto gets that 0 as the driver's answer and can't tell it from a real one, so it shows it as approximate, like every SQS count. The `cloud` driver counts the same way.
+
+The `sync` and `discard` connections answer `sizes` with zeros the runtime makes up, so Spinto never asks them and never shows those zeros.
+
+<a name="drivers-that-dont-answer"></a>
+### Drivers That Don't Answer
+
+A driver that's down never takes the queues page with it. `depths()` asks every driver at once and waits 2 seconds at most, however many connections there are. What isn't answered by then is cancelled.
+
+Each `QueueDepth` says what came of asking, in `probe`:
+
+| `probe.state` | What the counts are |
+| --- | --- |
+| `fresh` | The driver's answer to this read, or one that was at most a second old when the read asked. The read ends when its slowest driver has answered, so the counts can be up to 3 seconds old by then. `lastSuccessAt` is their time |
+| `stale` | The driver's last answer. It hasn't answered since: `lastSuccessAt` says when the counts are from, `reason` why there are no newer ones |
+| `unavailable` | Nothing. The driver doesn't answer, and Spinto has no earlier counts of it |
+| `unsupported` | Nothing. The driver keeps no jobs, doesn't count them, or isn't compiled |
+| `notAsked` | Nothing. Spinto ran out of time before this one could answer, or leaves its connection alone. The next read asks, or has the answer |
+
+`askedAt` is the last question, and `answeredAt` its answer, or `null` while there is none. `reason` is one of `timedOut`, `failed`, `outOfTime`, `paused`, `noRoom`, `notCompiled`, `keepsNoJobs` and `doesNotCount`, and `detail` is that reason as a sentence. A driver's own error can name hosts, accounts and roles, so it goes to the application's log at `warn`, redacted, and never to a page, a report or an MCP answer.
+
+To keep a driver that's slow or down from being asked over and over:
+
+- Readers at the same time share one question. Two people with the queues page open don't double the calls.
+- An answer is reused for 1 second.
+- After a failure, Spinto leaves the driver alone for 5 seconds, then 10, 20 and 40, up to a minute. The next answer clears the pause.
+- The pause is the connection's. While it lasts, naming a queue Spinto hasn't asked for, in `depths_and`, `depth` or the MCP tool `list_queues`, asks nothing: that row is `notAsked` with the reason `paused`. A queue that answered last time still gets one question of its own, and so does the connection's own queue when its own pause ends.
+- One question ends a pause, however many readers there are and however many queues they name. A read waits up to a quarter of a second for it. When the driver answers it, the same read asks for the other queues, and otherwise they stay as they were.
+- An error about one queue while another one answers pauses only that queue. So a read that names a queue asks for the connection's own queue too, `depth` included, and an error waits for that answer before it counts as the connection's.
+- A driver whose last question failed is asked again in the background. A read waits a quarter of a second for it, shows what Spinto has, and the next read has the answer.
+- One read asks at most 16 drivers at once, and the others as those finish.
+- For each connection, Spinto remembers its own queue and 256 named ones. The one it asked for longest ago makes way for a new one. One that holds the last counts of a driver that's down makes way last, and only when nobody has named it for 5 minutes or the connection has answered since. When all 256 are kept, a new name is `notAsked` with the reason `noRoom`. How many names one call takes is a limit of `list_queues`, not of this.
+
+Three things follow that are worth knowing while you're looking at an outage:
+
+- A driver that has recovered can read as `stale` or `unavailable` for up to a minute, until its pause ends and it's asked again. `askedAt` says when that last was.
+- The pause starts with the first question that fails. Until then every new name is asked, and only each read has a limit, not the connection: many readers that name new queues at that moment all get their questions out.
+- The framework has no error type for a driver it was built without, so `notCompiled` is recognised from the framework's error text. A framework upgrade can change that text, and such a connection would then read as `failed`. Spinto's tests ask the framework itself and fail when that happens.
+
+The budget for the queues page is 2.5 seconds for the first read after a driver stops answering, half a second while it stays down, and for the environment page nothing at all, because it asks no driver. These are the measurements it comes from, on one Mac with a development build and stand-ins for Redis and SQS that answer, refuse or never answer. They compare versions; they don't promise what your drivers do:
+
+| Connections | Never answering | Page | 0.1.0, p50 / p95 / p99 | Now, p50 / p95 / p99 |
+| --- | --- | --- | --- | --- |
+| 1 | 0 | queues | 1.2 / 1.4 / 1.6 ms | 0.8 / 0.9 / 1.2 ms |
+| 5 | 0 | queues | 2.9 / 3.4 / 3.8 ms | 1.1 / 1.7 / 2.8 ms |
+| 10 | 0 | queues | 5.0 / 5.4 / 5.6 ms | 1.4 / 1.7 / 1.9 ms |
+| 5 | 3 | queues, first read | 7.17 / 7.17 / 7.17 s | 2.01 / 2.01 / 2.01 s |
+| 10 | 6 | queues, first read | 18.03 / 18.04 / 18.04 s | 2.02 / 2.04 / 2.04 s |
+| 5 | 3 | queues, read every 5 seconds for 2 minutes | not measured: 7.17 s is what every read takes | 7 ms / 0.26 s / 2.01 s |
+| 10 | 6 | queues, read every 5 seconds for 2 minutes | not measured: 18.03 s is what every read takes | 6 ms / 0.26 s / 2.03 s |
+| 10 | 6 | environment | 18.03 / 18.05 / 18.05 s | 2.1 / 5.5 / 5.5 ms |
+
+The rows with no driver down read back to back, so "now" mostly reuses an answer. A driver that answers in half a second was asked 210 times by 10 people reading 20 times each. The same reads now reach it twice.
+
+Spinto keeps the last answer for each connection and queue in the process's memory: at most 256 of each connection besides its own queue, one set per application, gone when it stops. Nothing is written to a table or a cache store, so two server processes each ask for themselves.
 
 <a name="failed-jobs"></a>
 ## Failed Jobs
@@ -123,11 +179,11 @@ Spinto is read-only. Each record lists the Artisan-style commands that apply as 
 
 | Field | Meaning |
 | --- | --- |
-| `sizes` | Each connection's driver and its `accuracy`, read the same way as [Queue Depth](#queue-depth) |
+| `sizes` | Each connection's driver and how it counts. No driver is asked: `accuracy` comes from the driver's kind, or from its last answer when the queues have been read, and `probe` says which. A driver that hasn't been asked since the application started is `notAsked`, and `stale` without a `reason` only means its answer is more than a second old |
 | `failedJobs` | The failed job table and its schema check, or `unsupported` for `FailedJobs::Discard` |
 | `cloudFailedJobs` | The Laravel Cloud link when there is a `cloud` connection |
 | `batches` | The batch tables and their schema check |
-| `jobHistory` | Whether Spinto's `spinto_observations` table exists. No driver keeps a job after it succeeds, so job history needs Spinto's observer |
+| `jobHistory` | Whether Spinto's own tables exist with the columns this version reads: `spinto_observations`, which job history comes from, and `spinto_worker_sightings`. Job history is `unsupported` only when the first one is missing or lacks a column; the schema check names what either lacks. No driver keeps a job after it succeeds, so job history needs Spinto's observer |
 | `tracing` | The OpenTelemetry endpoint variable that configures a trace exporter, from `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT`, unless `OTEL_SDK_DISABLED=true` or `OTEL_TRACES_EXPORTER=none`. Spinto can't see whether the application was compiled with the `opentelemetry` feature |
 | `platform` | `laravelCloud` when `LARAVEL_CLOUD=1` is set or a `cloud` connection exists, which is what Laravel Cloud's managed queues add, and `selfHosted` otherwise. `signals` lists what was seen |
 
@@ -138,7 +194,7 @@ The queue tools are read-only and redact exactly as the pages do. They read what
 
 | Tool | Reads |
 | --- | --- |
-| `list_queues` | Every connection's own queue with its counts. `queues` adds others as `connection:queue`, such as `database:emails` |
+| `list_queues` | Every connection's own queue with its counts. `queues` adds up to 20 others as `connection:queue`, such as `database:emails`. Each answer carries `probe`, and the text marks a stale count `STALE` with its time |
 | `list_failed_jobs` | Failed jobs, filtered by `connection` and `queue`, paged by `cursor` and `limit`. Payloads are left out unless `payloads` is `true` |
 | `inspect_batch` | One batch by `batch_id`, with its members, commands and evidence checks |
 

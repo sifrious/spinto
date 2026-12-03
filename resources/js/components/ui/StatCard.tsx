@@ -70,7 +70,7 @@ export function StatCard({ label, value, counts, tone = 'neutral', href, classNa
 export function StatCardSkeleton({ label }: { label: ReactNode }) {
     return (
         <div className="rounded-xl border border-zinc-200 bg-white px-4 py-3.5 dark:border-zinc-700 dark:bg-zinc-900" aria-hidden="true">
-            <span className="block text-sm font-medium text-zinc-400 dark:text-zinc-500">{label}</span>
+            <span className="block text-sm font-medium text-zinc-500 dark:text-zinc-400">{label}</span>
             <Skeleton className="mt-3 h-7 w-16" />
         </div>
     );

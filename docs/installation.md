@@ -4,12 +4,15 @@
 - [Adding Spinto to an application](#adding-spinto)
 - [Letting people in](#letting-people-in)
 - [Configuration](#configuration)
+- [Upgrading](#upgrading)
+- [Rolling back](#rolling-back)
 - [Trying it with the example application](#example-application)
 
 <a name="requirements"></a>
 ## Requirements
 
-- A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.1.4 or later.
+- Rust 1.99 or later, for the 2024 edition.
+- A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.1.4. The [compatibility table](compatibility/laravel-rust.md#supported-versions) says what was checked against what.
 - The `database` workflow store. Spinto lists runs by reading its tables; with the `memory` store it can still open one run by its ID.
 - Node.js 22 only if you build Spinto from a clone. The published crate already includes the frontend.
 
@@ -90,36 +93,49 @@ Spinto reads its settings from the environment:
 
 Spinto refuses to boot with a setting it can't follow, such as an unknown payload policy, a path without a leading `/`, or a Cloud URL that isn't `https`, and says which one. It warns when the MCP token is short enough to guess.
 
+<a name="upgrading"></a>
+## Upgrading
+
+Read the new version's section of [CHANGELOG.md](../CHANGELOG.md). Then put the clone at that version, build its frontend, build your application and run its migrations:
+
+```shell
+cd ../spinto
+git fetch --tags && git checkout v0.2.0
+npm ci && npm run build
+cd ../your-app
+cargo build
+cargo run -- migrate
+```
+
+Deploy the way you always do: run the migrations, then start the new servers and workers. The worker records Spinto's observations, so restart your workers too, with `queue:restart` if something supervises them. A worker that's still running the earlier version keeps recording what that version records, and its runs show up like the others.
+
+Upgrading changes Spinto's own tables at most. It never touches a run, a job or a batch.
+
+<a name="rolling-back"></a>
+## Rolling back
+
+Put the clone back at the earlier version, build, and restart the servers and workers:
+
+```shell
+cd ../spinto
+git checkout v0.1.0
+npm ci && npm run build
+cd ../your-app
+cargo build
+```
+
+Leave the database as it is. Laravel for Rust's migrations only go forward, and the earlier version ignores a column or a table it doesn't know. Every record it wrote and every record the newer version wrote stays readable. A release that can't be rolled back this way says so in its changelog.
+
+[`scripts/verify/fresh-host.sh`](verification/release.md#new-application) does exactly this before a release: it installs the last release in an application, runs a workflow and a batch, upgrades, runs them again, rolls back and runs them once more, all on one database, and checks every record on each side.
+
 <a name="example-application"></a>
 ## Trying it with the example application
 
-The repository includes `examples/onboarding`, a Laravel for Rust application with a customer-onboarding workflow that retries, sleeps, waits for an approval and builds a welcome pack. With PostgreSQL running:
+The [Quickstart](quickstart.md#run-the-example) runs `examples/onboarding`, a Laravel for Rust application with a customer-onboarding workflow that retries, sleeps, waits for an approval and builds a welcome pack. `demo:approve 1 --reject` rejects the customer instead of approving it.
+
+To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It takes everything but `DATABASE_URL` from the example's `.env`, `APP_KEY` included. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
 
 ```shell
-npm ci && npm run build
-cargo build
-cd examples/onboarding
-cp .env.example .env                      # then set DATABASE_URL
-../../target/debug/onboarding key:generate # sets APP_KEY, which sessions need
-../../target/debug/onboarding migrate
-../../target/debug/onboarding db:seed      # prints the demo operator's password
-../../target/debug/onboarding queue:work &
-../../target/debug/onboarding demo:start --failures 2 --pack-seconds 20
-../../target/debug/onboarding serve
-```
-
-Open `http://127.0.0.1:8000/spinto` and sign in as `ops@spinto.test` with the password `db:seed` printed.
-
-The run stops at once to wait for an approval. Approve customer 1, the customer `demo:start` printed, from another terminal in `examples/onboarding`:
-
-```shell
-../../target/debug/onboarding demo:approve 1
-```
-
-The run then fails to provision twice, retries, builds the welcome pack for 20 seconds, sleeps through a 10-second cooling-off period and completes. `demo:approve 1 --reject` rejects the customer instead.
-
-To fill a database of its own with every state Spinto shows (a run in each status, a batch import with a failing part, and a run whose worker is killed mid-step), run one script from the repository root. It takes everything but `DATABASE_URL` from the example's `.env` above, `APP_KEY` included. It migrates and seeds the database, leaves the evidence in the directory you name, and serves the dashboard until you press Ctrl-C:
-
-```shell
+createdb spinto_demo
 DATABASE_URL=postgres://127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo
 ```

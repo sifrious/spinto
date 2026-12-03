@@ -36,7 +36,7 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
     }
 
     const state: WaitState =
-        entry.status === 'pending' ? 'waiting' : entry.status === 'abandoned' ? 'abandoned' : entry.timedOut ? 'timedOut' : 'resumed';
+        entry.status === 'pending' ? 'waiting' : entry.status === 'abandoned' ? 'abandoned' : entry.endedBy.state === 'value' ? entry.endedBy.value : 'unknown';
 
     return {
         token: entry.name,
@@ -48,7 +48,9 @@ export function waitFor(entry: Entry, waits: WaitCondition[]): ResolvedWait {
                 ? entry.finishedAt
                 : state === 'waiting'
                   ? { state: 'notYet' }
-                  : { state: 'none' },
+                  : state === 'unknown'
+                    ? (entry.endedBy as Known<never>)
+                    : { state: 'none' },
         from: 'journal',
         source: entry.provenance.source,
         table: entry.provenance.table,

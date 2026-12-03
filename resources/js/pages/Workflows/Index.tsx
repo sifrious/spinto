@@ -1,12 +1,12 @@
 import { Tooltip } from '../../kit';
-import { ReadErrorCallout, ResourceTable, useLiveReload, type Outcome } from '../../components/admin';
+import { BoundsNotice, ReadErrorCallout, ResourceTable, useLiveReload, type Outcome } from '../../components/admin';
 import { ConnectionStatus, EmptyState, Mono, PageHeader, StatusCounts } from '../../components/ui';
-import type { Table, WorkflowDefinition } from '../../contracts/spinto';
+import type { ReadBound, Table, WorkflowDefinition } from '../../contracts/spinto';
 
 export type WorkflowsPageProps = {
     table: Table;
     pollSeconds: number;
-    rows: Outcome<WorkflowDefinition[]>;
+    rows: Outcome<{ items: WorkflowDefinition[]; bounds: ReadBound[] }>;
 };
 
 /** Each workflow the store has runs of: how many, how they ended, and the steps its runs reached. Listed as Definitions under Workflows. */
@@ -24,21 +24,24 @@ export default function WorkflowsIndex({ table, pollSeconds, rows }: WorkflowsPa
             {rows.state === 'error' ? (
                 <ReadErrorCallout error={rows.error} />
             ) : (
-                <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label="Workflows">
-                    {rows.value.length > 0 ? (
-                        <ResourceTable
-                            table={table}
-                            rows={rows.value}
-                            caption="Workflows, by name"
-                            cells={{
-                                byStatus: (workflow) => <StatusCounts counts={workflow.byStatus} />,
-                                observedEntries: (workflow) => <ObservedSteps steps={workflow.observedEntries} />,
-                            }}
-                        />
-                    ) : (
-                        <EmptyState heading={table.emptyState.heading} body={table.emptyState.body} />
-                    )}
-                </section>
+                <div className="space-y-6">
+                    <BoundsNotice bounds={rows.value.bounds} />
+                    <section className="overflow-hidden rounded-xl border border-zinc-200 bg-white px-4 [--ui-bleed:1rem] dark:border-zinc-700 dark:bg-zinc-900" aria-label="Workflows">
+                        {rows.value.items.length > 0 ? (
+                            <ResourceTable
+                                table={table}
+                                rows={rows.value.items}
+                                caption="Workflows, by name"
+                                cells={{
+                                    byStatus: (workflow) => <StatusCounts counts={workflow.byStatus} />,
+                                    observedEntries: (workflow) => <ObservedSteps steps={workflow.observedEntries} />,
+                                }}
+                            />
+                        ) : (
+                            <EmptyState heading={table.emptyState.heading} body={table.emptyState.body} />
+                        )}
+                    </section>
+                </div>
             )}
         </>
     );

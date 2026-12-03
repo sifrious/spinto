@@ -2,7 +2,7 @@ import type { KeyboardEvent, Ref } from 'react';
 import type { Entry, Tone } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
 import { describeStatus, formatDuration, StatusWord, toneText } from '../ui';
-import { entryState, formatTries, kindLabel } from '../workflows/status';
+import { UNREAD, entryState, formatTries, kindLabel } from '../workflows/status';
 import type { PlacedNode } from './graphLayout';
 
 const accentBorder: Record<Tone, string> = {
@@ -73,7 +73,11 @@ export function WorkflowNode({ placed, entry, runTone, selected, focusable, chan
         return (
             <button
                 {...common}
-                aria-label={`${node.label}. The runtime records a step only when a try ends, and Spinto doesn't guess what comes next.`}
+                aria-label={
+                    node.id === UNREAD
+                        ? `${node.label}. The journal is longer than Spinto reads.`
+                        : `${node.label}. The runtime records a step only when a try ends, and Spinto doesn't guess what comes next.`
+                }
                 className={`${base} ${ring} ${motion} flex items-center gap-2 rounded-lg border border-dashed border-zinc-300 bg-transparent px-3 text-xs text-zinc-500 hover:border-zinc-400 dark:border-zinc-600 dark:text-zinc-400 dark:hover:border-zinc-500`}
             >
                 <KindIcon kind="frontier" className="size-4 shrink-0" />

@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import killedWorker from '../../../../tests/fixtures/observations.run.json';
-import type { Entry, RunDetail } from '../../contracts/spinto';
+import type { Entry, Known, RunDetail } from '../../contracts/spinto';
 import { entryBar } from './bars';
 import { lastRecorded, replayStops, runAt } from './replay';
-import { completedRun, failedRun, waitingRun } from './testing/fixtures';
+import { checkedRun, completedRun, failedRun, into, waitingRun } from './testing/fixtures';
 
 const at = (iso: string) => Date.parse(iso);
+
+/** The time a `Known` holds. */
+const valueOf = (known: Known<string>) => (known.state === 'value' ? known.value : '');
 
 describe('a replay of a run (SPEC R90)', () => {
     it('stops only at recorded times: the run’s creation, each event, and its end', () => {
@@ -13,7 +16,8 @@ describe('a replay of a run (SPEC R90)', () => {
         const stops = replayStops(detail);
 
         expect(stops[0]).toBe(at(detail.run.createdAt));
-        expect(stops.at(-1)).toBe(at('2026-12-02T03:58:54.890699Z'));
+        expect(detail.run.finishedAt).toEqual({ state: 'value', value: expect.any(String) });
+        expect(stops.at(-1)).toBe(at(valueOf(detail.run.finishedAt)));
         expect(stops).toEqual([...new Set(stops)].sort((a, b) => a - b));
         expect(stops.slice(1, -1).every((stop) => detail.timeline.some((event) => event.kind !== 'scheduled' && at(event.at) === stop))).toBe(true);
     });
@@ -30,16 +34,18 @@ describe('a replay of a run (SPEC R90)', () => {
     });
 
     it('shows a step as running from its reach to its finish, without its later tries, ending or output', () => {
-        const detail = completedRun();
-        const moment = runAt(detail, at('2026-12-02T03:58:30Z'));
+        // Spinto didn't observe this run's tries.
+        const detail = checkedRun();
+        const during = new Date(at(detail.entries.find((entry) => entry.id === 'step:provision workspace')!.startedAt) + 3000).toISOString();
+        const moment = runAt(detail, at(during));
         const provision = moment.entries.find((entry) => entry.id === 'step:provision workspace')!;
 
         expect(moment.entries.map((entry) => entry.id)).not.toContain('step:build welcome pack');
         expect(provision).toMatchObject({ status: 'pending', tries: 1, finishedAt: { state: 'notYet' }, output: { state: 'notYet' }, error: { state: 'notYet' } });
         expect(moment.entries.find((entry) => entry.id === 'wait:customers.1.approval')!.status).toBe('completed');
         expect(moment.run).toMatchObject({ status: 'running', finishedAt: { state: 'notYet' } });
-        expect(moment.run.provenance.readAt).toBe('2026-12-02T03:58:30.000Z');
-        expect(moment.timeline.every((event) => at(event.at) <= at('2026-12-02T03:58:30Z'))).toBe(true);
+        expect(moment.run.provenance.readAt).toBe(during);
+        expect(moment.timeline.every((event) => at(event.at) <= at(during))).toBe(true);
 
         const frontier = moment.graph.nodes.at(-1)!;
 
@@ -50,11 +56,13 @@ describe('a replay of a run (SPEC R90)', () => {
     });
 
     it('says the run waits while a wait is open', () => {
-        const waiting = runAt(completedRun(), at('2026-12-02T03:58:26Z'));
+        const detail = checkedRun();
+        const open = at(detail.entries.find((entry) => entry.kind === 'wait')!.startedAt) + 500;
+        const waiting = runAt(detail, open);
 
         expect(waiting.run.status).toBe('waiting');
         expect(waiting.graph.frontier.kind).toBe('suspended');
-        expect(lastRecorded(completedRun(), at('2026-12-02T03:58:26Z'))?.label).toBe('Waiting for customers.1.approval');
+        expect(lastRecorded(detail, open)?.label).toBe('Waiting for customers.1.approval');
     });
 
     it('doesn’t show a failure before it happened', () => {
@@ -128,7 +136,7 @@ describe('a replay at the edges', () => {
 
         const before = runAt(detail, stops.at(-2)!);
 
-        expect(entryAt(before, wait)).toMatchObject({ status: 'pending', wakeAt: { state: 'value', value: '2026-12-09T03:58:25.67658Z' } });
+        expect(entryAt(before, wait)).toMatchObject({ status: 'pending', wakeAt: { state: 'value', value: valueOf(entryAt(detail, wait)!.wakeAt) } });
         expect(before.run.status).toBe('waiting');
     });
 });
@@ -138,16 +146,16 @@ describe('a frame holds only what was known at its moment', () => {
         const detail = structuredClone(killedWorker) as unknown as RunDetail;
         const cut = detail.timeline.find((event) => event.kind === 'tryInterrupted')!;
 
-        // As the reader derives it: the job's next attempt started the step again at 05:32:19.176.
-        cut.earlier = { until: '2026-12-02T05:32:19.176404Z', kind: 'tryStarted', label: 'Started build welcome pack (try 1)', detail: 'Started. The try hasn’t ended.' };
+        // The job's next attempt started the step again.
+        const again = cut.earlier!.until;
 
-        const during = runAt(detail, at('2026-12-02T05:31:30Z')).timeline.find((event) => event.seq === cut.seq)!;
+        const during = runAt(detail, at(cut.at) + 1000).timeline.find((event) => event.seq === cut.seq)!;
 
         expect(during).toMatchObject({ kind: 'tryStarted', label: 'Started build welcome pack (try 1)' });
         expect(during.detail).not.toContain('cut short');
-        expect(lastRecorded(detail, at('2026-12-02T05:31:30Z'))?.label).toBe('Started build welcome pack (try 1)');
+        expect(lastRecorded(detail, at(cut.at) + 1000)?.label).toBe('Started build welcome pack (try 1)');
 
-        const after = runAt(detail, at('2026-12-02T05:32:20Z')).timeline.find((event) => event.seq === cut.seq)!;
+        const after = runAt(detail, at(again) + 1000).timeline.find((event) => event.seq === cut.seq)!;
 
         expect(after.kind).toBe('tryInterrupted');
     });
@@ -156,19 +164,20 @@ describe('a frame holds only what was known at its moment', () => {
         const detail = waitingRun();
         const wait = entryAt(detail, 'wait:customers.3.approval')!;
         const reached = detail.timeline.find((event) => event.entryId === wait.id && event.kind === 'entryReached')!;
-        const endedAt = '2026-12-02T03:59:00Z';
+        const endedAt = into(detail, 34.5);
+        const timeout = valueOf(wait.wakeAt);
 
         // As the reader reads a run cancelled while it waited.
         Object.assign(detail.run, { status: 'cancelled', statusRaw: 'cancelled', finishedAt: { state: 'value', value: endedAt } });
-        Object.assign(wait, { status: 'abandoned', wakeAt: { state: 'none' }, lapsedWakeAt: '2026-12-09T03:58:25.67658Z', durationMs: { state: 'value', value: at(endedAt) - at(wait.startedAt) } });
+        Object.assign(wait, { status: 'abandoned', wakeAt: { state: 'none' }, lapsedWakeAt: timeout, durationMs: { state: 'value', value: at(endedAt) - at(wait.startedAt) } });
         detail.timeline = detail.timeline.filter((event) => event.kind !== 'scheduled');
         reached.earlier = { until: endedAt, kind: 'entryReached', label: reached.label, detail: reached.detail };
         reached.detail = 'Abandoned: the run ended while this entry was pending, so its scheduled time no longer applies.';
 
-        const before = runAt(detail, at('2026-12-02T03:58:50Z'));
+        const before = runAt(detail, at(into(detail, 24.5)));
 
-        expect(entryAt(before, wait.id)).toMatchObject({ status: 'pending', wakeAt: { state: 'value', value: '2026-12-09T03:58:25.67658Z' } });
-        expect(before.timeline.find((event) => event.seq === reached.seq)?.detail).toBe('Times out at 2026-12-09T03:58:25.67658Z.');
+        expect(entryAt(before, wait.id)).toMatchObject({ status: 'pending', wakeAt: { state: 'value', value: timeout } });
+        expect(before.timeline.find((event) => event.seq === reached.seq)?.detail).toBe(`Times out at ${timeout}.`);
         expect(before.run.status).toBe('waiting');
         expect(runAt(detail, at(endedAt))).toBe(detail);
     });
@@ -176,6 +185,7 @@ describe('a frame holds only what was known at its moment', () => {
     it('counts only the tries started by the moment, and shows a retry while it is ahead', () => {
         const detail = completedRun();
         const provision = entryAt(detail, 'step:provision workspace')!;
+        const { startedAt: _, ...unseen } = provision.attempts[2]!;
         const failedTry = (number: number, finishedAt: string, retryAt: string) => ({
             number,
             outcome: 'failed' as const,
@@ -185,12 +195,12 @@ describe('a frame holds only what was known at its moment', () => {
             source: 'observation' as const,
         });
 
-        provision.attempts = [failedTry(1, '2026-12-02T03:58:30Z', '2026-12-02T03:58:33Z'), failedTry(2, '2026-12-02T03:58:36Z', '2026-12-02T03:58:39Z'), provision.attempts[2]!];
+        provision.attempts = [failedTry(1, into(detail, 4.5), into(detail, 7.5)), failedTry(2, into(detail, 10.5), into(detail, 13.5)), unseen];
 
-        const waitingToRetry = entryAt(runAt(detail, at('2026-12-02T03:58:37Z')), provision.id)!;
+        const waitingToRetry = entryAt(runAt(detail, at(into(detail, 11.5))), provision.id)!;
 
-        expect(waitingToRetry).toMatchObject({ status: 'pending', tries: 2, wakeAt: { state: 'value', value: '2026-12-02T03:58:39Z' }, error: { state: 'value', value: { firstLine: '503 on try 2' } } });
-        expect(entryAt(runAt(detail, at('2026-12-02T03:58:40Z')), provision.id)).toMatchObject({ tries: 3, wakeAt: { state: 'notYet' } });
+        expect(waitingToRetry).toMatchObject({ status: 'pending', tries: 2, wakeAt: { state: 'value', value: into(detail, 13.5) }, error: { state: 'value', value: { firstLine: '503 on try 2' } } });
+        expect(entryAt(runAt(detail, at(into(detail, 14.5))), provision.id)).toMatchObject({ tries: 3, wakeAt: { state: 'notYet' } });
     });
 
     it('counts the tries the observer saw start, and guesses no retry time it didn’t record', () => {
@@ -208,23 +218,24 @@ describe('a frame holds only what was known at its moment', () => {
         });
 
         provision.attempts = [
-            observed(1, '2026-12-02T03:58:26.701945Z', '2026-12-02T03:58:30Z', 'failed'),
-            observed(2, '2026-12-02T03:58:33Z', '2026-12-02T03:58:36Z', 'failed'),
-            observed(3, '2026-12-02T03:58:39Z', '2026-12-02T03:58:41.827048Z', 'succeeded'),
+            observed(1, provision.startedAt, into(detail, 4.5), 'failed'),
+            observed(2, into(detail, 7.5), into(detail, 10.5), 'failed'),
+            observed(3, into(detail, 13.5), valueOf(provision.finishedAt), 'succeeded'),
         ];
 
-        const between = entryAt(runAt(detail, at('2026-12-02T03:58:37Z')), provision.id)!;
+        const between = entryAt(runAt(detail, at(into(detail, 11.5))), provision.id)!;
 
         expect(between).toMatchObject({ status: 'pending', tries: 2, error: { state: 'value', value: { firstLine: '503 on try 2' } } });
         expect(between.wakeAt.state).not.toBe('value');
-        expect(entryBar(between, '2026-12-02T03:58:37.000Z', at('2026-12-02T03:58:37Z')).caption).toBe('Try 3 hasn’t started; when it’s due isn’t recorded');
-        expect(entryAt(runAt(detail, at('2026-12-02T03:58:31Z')), provision.id)).toMatchObject({ tries: 1 });
-        expect(entryAt(runAt(detail, at('2026-12-02T03:58:34Z')), provision.id)).toMatchObject({ tries: 2, wakeAt: { state: 'notYet' }, error: { state: 'notYet' } });
-        expect(entryAt(runAt(detail, at('2026-12-02T03:58:40Z')), provision.id)).toMatchObject({ tries: 3 });
+        expect(entryBar(between, into(detail, 11.5), at(into(detail, 11.5))).caption).toBe('Try 3 hasn’t started; when it’s due isn’t recorded');
+        expect(entryAt(runAt(detail, at(into(detail, 5.5))), provision.id)).toMatchObject({ tries: 1 });
+        expect(entryAt(runAt(detail, at(into(detail, 8.5))), provision.id)).toMatchObject({ tries: 2, wakeAt: { state: 'notYet' }, error: { state: 'notYet' } });
+        expect(entryAt(runAt(detail, at(into(detail, 14.5))), provision.id)).toMatchObject({ tries: 3 });
     });
 
     it('calls a sleeping run waiting, as the live view does', () => {
-        const sleeping = runAt(completedRun(), at('2026-12-02T03:58:50Z'));
+        const detail = completedRun();
+        const sleeping = runAt(detail, at(into(detail, 24.5)));
 
         expect(sleeping.run).toMatchObject({ status: 'waiting', activity: 'sleeping' });
         expect(sleeping.graph.frontier.kind).toBe('suspended');

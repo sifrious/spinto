@@ -211,7 +211,10 @@ fn assert_matches_cli(detail: &RunDetail, shown: &Value) {
         let wake_at =
             timestamp(&step["wake_at"]).filter(|_| entry.status != EntryStatus::Abandoned);
         assert_eq!(wake_at, entry.wake_at.as_value().copied());
-        assert_eq!(step["timed_out"], entry.timed_out);
+        // The store deleted what would tell of a purged wait, for the runtime's flag too.
+        if let Some(timed_out) = entry.timed_out {
+            assert_eq!(step["timed_out"], timed_out);
+        }
     }
     for (name, value) in shown["attributes"].as_object().expect("attributes") {
         assert_eq!(
