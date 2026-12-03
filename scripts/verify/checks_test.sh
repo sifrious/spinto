@@ -518,12 +518,13 @@ sandbox() {
   ( cd "$WORK/$name/repo" && if [ -n "${BEFORE:-}" ]; then eval "$BEFORE" && git add -A && git commit -qm more; fi && eval "${AFTER:-}" )
 }
 # run_in <name> <script> runs one of the scripts in a sandbox and keeps what it said and its exit code. EXPORTED is what
-# else is exported there, and GIT a program that stands in for git.
+# else is exported there, and GIT a program that stands in for git. A sandbox whose home/ has settings of git is at home.
 EXPORTED=()
 run_in() {
-  local box="$WORK/$1"
+  local box="$WORK/$1" home="$HOME"
+  [ ! -e "$box/home/.gitconfig" ] || home="$box/home"
   if [ -n "${GIT:-}" ]; then printf '#!/bin/bash\nBOX="%s"\nREAL="%s"\n%s\n' "$box" "$(command -v git)" "$GIT" > "$box/bin/git" && chmod +x "$box/bin/git"; fi
-  ( cd "$box/repo" && env ${EXPORTED[@]+"${EXPORTED[@]}"} PATH="$box/bin:$PATH" TMPDIR="$box/tmp" HOME="$box/home" \
+  ( cd "$box/repo" && env ${EXPORTED[@]+"${EXPORTED[@]}"} PATH="$box/bin:$PATH" TMPDIR="$box/tmp" HOME="$home" \
       bash -c 'echo $$ > "$2/pid"; exec "scripts/verify/$1" "$2/out"' - "$2" "$box" > "$box/said" 2>&1; echo $? > "$box/exit" ) 2> /dev/null
 }
 gate() { sandbox "$@"; run_in "$1" release.sh & }
@@ -548,36 +549,36 @@ wait
 # Everything the scripts call by a name of their own is exported, and a setting of Cargo's home is above the clone.
 EXPORTED=(APPLICATION=minimal CARGO_HOME="$WORK/g-exported/.cargo")
 for name in $names; do case " APPLICATION CARGO_TARGET_DIR FROM ONLY POSTGRES " in *" $name "*) ;; *) EXPORTED+=("$name=x") ;; esac; done
-AFTER='mkdir ../.cargo && touch ../.cargo/config.toml' gate g-exported 'cargo clippy --locked --workspace.*=elsewhere'
+AFTER='mkdir ../.cargo && touch ../.cargo/config.toml' ONLY="npm-ci frontend clippy" gate g-exported 'cargo clippy --locked --workspace.*=elsewhere'
 EXPORTED=()
 # The developer's git has filters, hooks, a template for new repositories and line ends of its own.
 AFTER='cd ../home && mkdir -p hooks template/info && printf "#!/bin/sh\ntouch hooked\n" | tee hooks/post-checkout > hooks/post-merge && chmod +x hooks/* &&
   echo "*.log" > template/info/exclude && echo "version filter=other" > attributes && mkdir -p .config/git && cp attributes .config/git/ &&
   printf "[core]\nattributesFile = %s/attributes\nhooksPath = %s/hooks\nautocrlf = true\n[filter \"other\"]\nsmudge = sed s/new/other/\nclean = cat\n[init]\ntemplateDir = %s/template\n" "$PWD" "$PWD" "$PWD" > .gitconfig' \
-  gate g-git
+  ONLY="npm-ci frontend clippy" gate g-git
 AFTER='mkdir ../.cargo && touch ../.cargo/config.toml' gate g-above
 # Somebody commits to the checkout while it's being cloned.
-GIT='case "$*" in "clone "*) cd "$BOX/repo" && echo later > version && "$REAL" commit -qam later ;; esac; exec "$REAL" "$@"' gate g-later
+GIT='case "$*" in "clone "*) cd "$BOX/repo" && echo later > version && "$REAL" commit -qam later ;; esac; exec "$REAL" "$@"' ONLY="npm-ci frontend clippy" gate g-later
 # The clone gets a file that git doesn't show.
 GIT='"$REAL" "$@" || exit; case "$*" in *spinto-release*"checkout "*) mkdir -p "$2/.git/info" && echo extra > "$2/.git/info/exclude" && echo x > "$2/extra" ;; esac' gate g-extra
 GIT='case "$*" in "clone "*) kill -TERM "$(cat "$BOX/pid")" ;; esac; exec "$REAL" "$@"' gate g-cloning
 wait
 gate g-stops 'app demo:start.* 600.*=stops'
-gate g-killed 'cargo fmt.*=killed'
-gate g-behind 'dropdb.*=1' 'npm ci.*=locks'
+ONLY=fmt gate g-killed 'cargo fmt.*=killed'
+ONLY="npm-ci postgres real-pagination" gate g-behind 'dropdb.*=1' 'npm ci.*=locks'
 # What origin/main means depends on the clone.
-AFTER='git update-ref refs/remotes/origin/main v0.1.0' FROM=origin/main gate g-from
+AFTER='git update-ref refs/remotes/origin/main v0.1.0' FROM=origin/main ONLY="npm-ci frontend since-release postgres minimal-host" gate g-from
 wait
 # The run whose worker was killed keeps its lease, and 180 seconds are 2 here.
 BEFORE="sed -i.bak 's/utc.\" 180$/utc'\"'\"'\" 2/' scripts/verify/release.sh && rm scripts/verify/release.sh.bak" AFTER='git tag -d v0.1.0 > /dev/null' \
-  gate g-more 'app migrate.*=1' 'cargo package --locked --allow-dirty -p spinto @.*=1' 'psql .*leased_until.*=1'
-gate g-dies 'app queue:work.*=3'
+  ONLY="npm-ci frontend build package since-release postgres recovery sqlite demo lapsed-run minimal-host" gate g-more 'app migrate.*=1' 'cargo package --locked --allow-dirty -p spinto @.*=1' 'psql .*leased_until.*=1'
+ONLY="npm-ci frontend build postgres sqlite demo lapsed-run" gate g-dies 'app queue:work.*=3'
 # A clone that a killed run left, with somebody's work in it and beside it.
 left="$(echo "$WORK"/g-killed/tmp/spinto-release.*)"
 mkdir "$WORK/g-killed/tmp/spinto-release.mine" && echo mine | tee "$left/work" > "$WORK/g-killed/tmp/spinto-release.mine/work"
 : > "$WORK/g-killed/fates"
 (
-  export PATH="$WORK/g-killed/bin:$PATH" TMPDIR="$WORK/g-killed/tmp" HOME="$WORK/g-killed/home"
+  export ONLY=fmt PATH="$WORK/g-killed/bin:$PATH" TMPDIR="$WORK/g-killed/tmp"
   cd "$left/spinto" && git checkout -q -- . && rm -rf target dist node_modules
   scripts/verify/release.sh "$WORK/g-killed/out-2" "${left##*.}" > "$WORK/g-killed/said-2" 2>&1; echo $? > "$WORK/g-killed/exit-2"
   rm -rf "$WORK/g-killed/out-2"
@@ -632,11 +633,11 @@ expect "without the release's tag there's nothing to compare with" "$(saw g-more
 expect "a worker that ends by itself fails"            "$(saw g-dies 'r["sqlite"], r["lapsed-run"]') $(grep -ho 'ended by itself.*' "$WORK"/g-dies/out/logs/{sqlite,lapsed-run}.log | paste -sd, -)" \
   "('fail', 'fail') ended by itself, with status 3,ended by itself, with status 3"
 
-expect "with every name of the scripts exported, it passes" "$(cat "$WORK/g-exported/exit") $(saw g-exported 's["verdict"], s.get("application")')" "0 ('pass', None)"
+expect "with every name of the scripts exported, it does the same" "$(cat "$WORK/g-exported/exit") $(saw g-exported 's["counts"]["pass"], s["counts"]["fail"], s.get("application")')" "2 (5, 0, None)"
 expect "and works in its own clone"                    "$(sed -E 's/[.].*//' "$WORK/g-exported/linted")" "new in tmp/spinto-release"
-expect "the developer's git changes no file of the clone" "$(cat "$WORK/g-git/exit") $(saw g-git 's["verdict"]') $(grep -c '@other' "$WORK/g-git/calls")" "0 pass 0"
+expect "the developer's git changes no file of the clone" "$(cat "$WORK/g-git/exit") $(saw g-git 's["counts"]["pass"], s["counts"]["fail"]') $(grep -c '@other' "$WORK/g-git/calls")" "2 (5, 0) 0"
 expect "a setting of Cargo's above the clone ends the run, and is named" "$(cat "$WORK/g-above/exit") $(grep -c "^$WORK/g-above/.cargo/config.toml would" "$WORK/g-above/said") $(ls "$WORK/g-above/out" "$WORK/g-above/tmp" | grep -v :)" "1 1 "
-expect "a commit that's made while it clones isn't in it" "$(cat "$WORK/g-later/exit") $(saw g-later 's["verdict"]') $(grep -c '@later' "$WORK/g-later/calls")" "0 pass 0"
+expect "a commit that's made while it clones isn't in it" "$(cat "$WORK/g-later/exit") $(saw g-later 's["counts"]["pass"], s["counts"]["fail"]') $(grep -c '@later' "$WORK/g-later/calls")" "2 (5, 0) 0"
 expect "a file in the clone that git doesn't show ends the run" "$(cat "$WORK/g-extra/exit") $(grep -c 'not in the commit: extra' "$WORK/g-extra/said")$(ls "$WORK/g-extra/out" "$WORK/g-extra/tmp" | grep -v :)" "1 1"
 expect "stopped while it clones, it leaves nothing"    "$(cat "$WORK/g-cloning/exit") $(ls "$WORK/g-cloning/out" "$WORK/g-cloning/tmp" | grep -v :)" "130 "
 # databases <name>: how many were made and not dropped. running <name>: how many of its workers and servers still run.
@@ -646,7 +647,7 @@ expect "stopped later, it leaves no database, worker or clone" "$(cat "$WORK/g-s
 expect "nor when it ends"                              "$(databases g-pass) $(running g-pass)" "0 0"
 expect "a database or a clone it can't remove is a failure" "$(cat "$WORK/g-behind/exit") $(saw g-behind 's["verdict"], len(s["leftBehind"]) == '"$(grep -c '^createdb' "$WORK/g-behind/calls")"' + 1, s["leftBehind"][-1][:17]')" "1 ('fail', True, \"couldn't remove /\")"
 expect "a name that isn't a tag is what it is in the checkout" "$(saw g-from 'r["since-release"], r["minimal-host"]') $(head -1 "$WORK/g-from/out/since-release.txt" | cut -c1-12)" "('pass', 'pass') From $(git -C "$WORK/g-from/repo" rev-parse v0.1.0 | cut -c1-7)"
-expect "a clone an earlier run left is nobody's own"   "$(cat "$WORK/g-killed/exit" "$WORK/g-killed/exit-2" "$WORK/g-killed/exit-3" | paste -sd' ' -) $(what "$WORK/g-killed/out-2/summary.json" 's["verdict"]')" "137 1 0 pass"
+expect "a clone an earlier run left is nobody's own"   "$(cat "$WORK/g-killed/exit" "$WORK/g-killed/exit-2" "$WORK/g-killed/exit-3" | paste -sd' ' -) $(what "$WORK/g-killed/out-2/summary.json" 's["verdict"], r["fmt"]')" "137 1 2 ('incomplete', 'pass')"
 expect "and stays, with what's in it and beside it"    "$(cat "$left/work" "$WORK/g-killed/tmp/spinto-release.mine/work" | paste -sd' ' -) $(ls "$WORK/g-killed/tmp" | grep -c .) $(cat "$left/spinto/version")" "mine mine 2 new"
 
 expect "uncommitted changes stop it before a check"    "$(cat "$WORK/g-dirty/exit") $(ls "$WORK/g-dirty/out" "$WORK/g-dirty/tmp" | grep -v :)" "1 "
