@@ -89,9 +89,10 @@ To keep a driver that's slow or down from being asked over and over:
 - One read asks at most 16 drivers at once, and the others as those finish.
 - For each connection, Spinto remembers its own queue and 256 named ones. The one it asked for longest ago makes way for a new one. One that holds the last counts of a driver that's down makes way last, and only when nobody has named it for 5 minutes or the connection has answered since. When all 256 are kept, a new name is `notAsked` with the reason `noRoom`. How many names one call takes is a limit of `list_queues`, not of this.
 
-Two things follow that are worth knowing while you're looking at an outage:
+Three things follow that are worth knowing while you're looking at an outage:
 
 - A driver that has recovered can read as `stale` or `unavailable` for up to a minute, until its pause ends and it's asked again. `askedAt` says when that last was.
+- The pause starts with the first question that fails. Until then every new name is asked, and only each read has a limit, not the connection: many readers that name new queues at that moment all get their questions out.
 - The framework has no error type for a driver it was built without, so `notCompiled` is recognised from the framework's error text. A framework upgrade can change that text, and such a connection would then read as `failed`. Spinto's tests ask the framework itself and fail when that happens.
 
 The budget for the queues page is 2.5 seconds for the first read after a driver stops answering, half a second while it stays down, and for the environment page nothing at all, because it asks no driver. These are the measurements it comes from, on one Mac with a development build and stand-ins for Redis and SQS that answer, refuse or never answer. They compare versions; they don't promise what your drivers do:

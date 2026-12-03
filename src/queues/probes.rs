@@ -610,4 +610,101 @@ mod tests {
         assert!(matches!(turn, Turn::Refuse(ProbeReason::OutOfTime)));
         assert!(probes.lock().queues.is_empty());
     }
+
+    #[test]
+    fn questions_that_fail_together_are_one_failure_of_their_connection() {
+        let began = Instant::now();
+        let mut connection = Connection::default();
+        for _ in 0..20 {
+            connection.settle(began, Some(ProbeReason::Failed), false);
+        }
+        assert_eq!(connection.failures, 1);
+
+        connection.settle(Instant::now(), Some(ProbeReason::Failed), false);
+        assert_eq!(connection.failures, 2);
+    }
+
+    /// The connection of [`target`], with `default` as its own queue and a driver that has no jobs.
+    fn host() -> laravel::Application {
+        laravel::Application::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([("APP_ENV", "testing"), ("CACHE_STORE", "memory")])
+            .with_config(|config, _| {
+                let connection = laravel::config::queue::ConnectionConfig::Sync;
+                config.queue.add_connection("jobs", connection);
+            })
+            .create()
+    }
+
+    #[laravel::test]
+    async fn the_question_that_ends_a_pause_stays_the_one_until_it_settles() {
+        host()
+            .scope(async || {
+                let probes = Arc::new(Probes::default());
+                let trial = Arc::new(Question::default());
+                let failing = Connection {
+                    failures: 1,
+                    trial: Some(Arc::clone(&trial)),
+                    ..Connection::default()
+                };
+                probes.lock().connections.insert("jobs".into(), failing);
+                let is_trial = |question: &Arc<Question>| {
+                    let memory = probes.lock();
+                    let trial = memory.connections["jobs"].trial.as_ref();
+                    trial.is_some_and(|trial| Arc::ptr_eq(trial, question))
+                };
+
+                // The connection's own queue is asked beside it.
+                let own = target("default");
+                assert!(matches!(probes.turn(&own), Turn::Wait(_)));
+                assert!(is_trial(&trial));
+
+                // So is another queue, and its failure says nothing about the trial.
+                let mut asking = Asking {
+                    probes: Arc::clone(&probes),
+                    target: target("emails"),
+                    question: Arc::default(),
+                    began: Instant::now(),
+                };
+                probes.settle(&asking, Err(ProbeReason::Failed));
+                assert!(is_trial(&trial));
+
+                asking.question = Arc::clone(&trial);
+                probes.settle(&asking, Err(ProbeReason::Failed));
+                assert!(!is_trial(&trial));
+            })
+            .await;
+    }
+
+    #[laravel::test]
+    async fn a_queue_is_remembered_with_when_it_was_named_and_when_it_settled() {
+        host()
+            .scope(async || {
+                let probes = Arc::new(Probes::default());
+                let emails = target("emails");
+                let started = Instant::now();
+                let later = started + FORGOTTEN_AFTER;
+                let entry = Remembered {
+                    next: Some(later),
+                    ..Remembered::default()
+                };
+                probes.lock().queues.insert(key(&emails), entry);
+
+                // Spinto shows what it has and asks nothing, and the queue counts as named.
+                assert!(matches!(probes.turn(&emails), Turn::Rest));
+                let named = probes.lock().queues[&key(&emails)].named;
+                assert!(named.is_some_and(|named| named >= started));
+
+                let asking = Asking {
+                    probes: Arc::clone(&probes),
+                    target: emails.clone(),
+                    question: Arc::default(),
+                    began: started,
+                };
+                probes.settle(&asking, Err(ProbeReason::Failed));
+                let settled = probes.lock().queues[&key(&emails)].settled;
+                assert!(settled.is_some_and(|settled| settled >= started));
+            })
+            .await;
+    }
 }
