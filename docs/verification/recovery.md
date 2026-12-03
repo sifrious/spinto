@@ -49,7 +49,7 @@ Each scenario writes a directory named after it:
 | File | Contents |
 | --- | --- |
 | `NN-<stage>.jsonl` | The run's row, its steps, its queued jobs and its side effects, as JSON lines, taken at that stage |
-| `reader/NN-<stage>.*` | At the same moment: what Spinto's reader returned (`.json`), the rows and `workflow:show --json` it was compared with, and the result (`.compare.txt`) |
+| `reader/NN-<stage>.*` | At the same moment: what Spinto's reader returned (`.json`), the rows before and after it and the `workflow:show --json` it was compared with, and the result (`.compare.txt`). A second read's files have `-read-2` in their name |
 | `checks.txt` | Each expectation, `ok` or `FAIL`, and the side-effect and `tries` counts |
 | `verdict.txt` | One line: `VERDICT <scenario> PASS|BLOCKED|FAIL run=<id> reader=<match|blocked|mismatch|not run>` |
 | `workflow-show.txt`, `workflow-show.json` | The runtime's own view of the finished run |
@@ -62,9 +62,11 @@ At every snapshot, the scripts also run `demo:reader <run>`, which prints `Reade
 
 - the run's status against its row and against `workflow:show --json`
 - every entry's status, tries and timeout against the rows and `workflow:show`
-- that none of the reader's own evidence checks failed or was blocked
+- that the reader's own evidence checks `runtime-agreement`, `schema` and `observations` are there, and that each of its checks says `pass`
 
-It also records what Spinto would show at that moment: the run's activity, the graph's frontier and the current entry. A worker keeps running between the reads, so a disagreement is read again twice before it counts. `reader` is the worst of the scenario's snapshots, and a later one never makes it better. A mismatch at any stage fails the scenario. When the reader couldn't read at a stage, when one of its own checks was blocked, or when nothing was compared at all, the scenario is `BLOCKED`: what the worker did held, and nothing is known about what Spinto showed of it.
+It also records what Spinto would show at that moment: the run's activity, the graph's frontier and the current entry. Spinto's observer writes every two seconds, so a snapshot first waits until it has written about the run.
+
+The first read counts. A worker keeps running meanwhile, so the rows are read before and after the reader: only when they moved in between, and nothing but the rows disagrees, the snapshot reads again, up to five times, and keeps every read's files. `reader` is the worst of the scenario's snapshots, and a later one never makes it better. A mismatch, or a failed check of the reader's own, at any stage fails the scenario. When the reader couldn't read at a stage, when one of its own checks was `blocked` or `notRun` or wasn't there, when the rows moved during every read, or when nothing was compared at all, the scenario is `BLOCKED`: what the worker did held, and nothing is known about what Spinto showed of it.
 
 <a name="results"></a>
 ## What the runs showed

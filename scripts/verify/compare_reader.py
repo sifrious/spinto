@@ -1,16 +1,34 @@
 """Compare Spinto's reader output for one run with the store's rows and with `workflow:show --json`.
 
-    python3 -I compare_reader.py <reader.json> <rows.jsonl> <cli.json>
+    python3 -I compare_reader.py <reader.json> <rows.jsonl> <cli.json> <rows before.jsonl>
 
-Prints MATCH, BLOCKED or MISMATCH on the first line, then what Spinto shows. Exits 1 on a mismatch, and 77 when
-nothing disagrees but one of the reader's own evidence checks is blocked.
+Prints MATCH, MOVED, BLOCKED or MISMATCH on the first line, then what Spinto shows. A match is also a pass of each of
+the reader's own evidence checks: the three in CHECKS have to be there, and one that says anything but `pass` isn't one.
+
+It exits 0 on a match, 1 on a mismatch, 77 when nothing disagrees but one of the reader's own checks didn't pass, and
+75 when only the rows disagree and they changed while the reader read them, so it's worth reading again.
 """
 
 import json
 import sys
 
-detail = json.load(open(sys.argv[1]))
-rows = [json.loads(line) for line in open(sys.argv[2]) if line.strip()]
+CHECKS = ("runtime-agreement", "schema", "observations")
+
+
+def lines(path):
+    return [json.loads(line) for line in open(path) if line.strip()]
+
+
+def end(code, *said):
+    print("\n".join(said))
+    sys.exit(code)
+
+
+try:
+    detail = json.load(open(sys.argv[1]))
+except ValueError as error:
+    end(1, "MISMATCH", f"the reader's answer isn't JSON: {error}")
+rows, before = lines(sys.argv[2]), lines(sys.argv[4])
 try:
     cli = json.load(open(sys.argv[3]))
 except (OSError, ValueError):
@@ -47,31 +65,23 @@ else:
             if entry[field] != step[shown]:
                 problems.append(f"{step['name']!r} {shown}: reader {entry[field]!r}, workflow:show {step[shown]!r}")
 
-blocked = []
-for check in detail.get("evidence", []):
-    if check["outcome"] == "fail":
-        problems.append(f"the reader's own check {check['id']!r} failed: {check['detail']}")
-    elif check["outcome"] == "blocked":
-        blocked.append(f"the reader's own check {check['id']!r} is blocked: {check['detail']}")
+evidence = detail.get("evidence", [])
+failed = [f"the reader's own check {check['id']!r} failed: {check['detail']}" for check in evidence if check["outcome"] == "fail"]
+blocked = [f"the reader's own check {check['id']!r} is {check['outcome']}: {check['detail']}" for check in evidence if check["outcome"] not in ("pass", "fail")]
+blocked += [f"the reader's answer has no check {name!r}" for name in CHECKS if name not in {check["id"] for check in evidence}]
 
 current = detail["run"]["currentEntry"]
 summary = (
     f"status {detail['run']['statusRaw']}, activity {detail['run']['activity']}, "
     f"frontier {detail['graph']['frontier']['kind']}, "
     f"current entry {current.get('value', {}).get('name', current['state'])}, "
-    f"{len(entries)} entries, evidence {', '.join(f'{c['id']}={c['outcome']}' for c in detail.get('evidence', []))}"
+    f"{len(entries)} entries, evidence {', '.join(f'{c['id']}={c['outcome']}' for c in evidence)}"
 )
 
-if problems:
-    print("MISMATCH")
-    print("\n".join(problems))
-    print(summary)
-    sys.exit(1)
-
+if problems and not failed and not blocked and rows != before:
+    end(75, "MOVED: the rows changed during this read", *problems, summary)
+if problems or failed:
+    end(1, "MISMATCH", *problems, *failed, *blocked, summary)
 if blocked:
-    print("BLOCKED")
-    print("\n".join(blocked))
-    print(summary)
-    sys.exit(77)
-
+    end(77, "BLOCKED", *blocked, summary)
 print(f"MATCH: {summary}")

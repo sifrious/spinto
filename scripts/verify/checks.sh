@@ -11,6 +11,9 @@
 # A check's status is its worst row: nothing recorded later can undo a failed, blocked or notRun row. So a
 # folder holds one run. To try again, name a new folder. Until the run ends, summary.json says `unfinished`.
 #
+# A check's command stands before `||`, where bash ignores `set -e`. So each command in a check says itself what
+# happens when it fails, such as `|| exit 1`.
+#
 # <evidence> says what a pass proves: `static` reads the source, `fixture` uses recorded or synthetic
 # props, `live` uses a real database, worker or host. A check is never left out of the summary: one in
 # REQUIRED without a row fails, and with ONLY set to some names, the others are recorded as notRun.
@@ -19,13 +22,14 @@
 # the database server, and how much a build writes, and the last line is what the scripts themselves ask for.
 KEPT=" PWD OLDPWD SHLVL HOME PATH USER LOGNAME SHELL TMPDIR LANG LC_ALL TERM RUSTUP_HOME CARGO_HOME PLAYWRIGHT_BROWSERS_PATH \
 HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy SSL_CERT_FILE SSL_CERT_DIR \
-PGHOST PGPORT PGUSER PGPASSWORD PGPASSFILE PGSSLMODE PGSSLROOTCERT \
+NODE_EXTRA_CA_CERTS CARGO_HTTP_CAINFO DEVELOPER_DIR SDKROOT PKG_CONFIG_PATH \
+PGHOST PGPORT PGUSER PGPASSWORD PGPASSFILE PGSERVICE PGSERVICEFILE PGSSLMODE PGSSLROOTCERT PGSSLCERT PGSSLKEY \
 CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_PROFILE_TEST_DEBUG CARGO_BUILD_JOBS CARGO_TARGET_DIR \
 POSTGRES ONLY LARAVEL_CLI FROM APPLICATION "
 for name in $(compgen -e); do
   case "$KEPT" in *" $name "*) ;; *) unset "$name" ;; esac
 done
-for name in $(declare -Fx | cut -d' ' -f3); do unset -f "$name"; done
+for name in $(declare -F | cut -d' ' -f3); do unset -f "$name"; done
 
 REPO="$(cd "$REPO" && pwd -P)" || exit 1
 mkdir -p "$OUT" && OUT="$(cd "$OUT" && pwd -P)" || exit 1
@@ -39,10 +43,15 @@ if [ -n "$(ls -A "$OUT")" ]; then
   exit 1
 fi
 
-SHA="$(git -C "$REPO" rev-parse HEAD)" || exit 1
-if [ -n "$(git -C "$REPO" status --porcelain)" ]; then
+# What differs from the commit, also what a setting of git hides: untracked files, and files it was told to skip.
+changes() {
+  git -C "$REPO" status --porcelain --untracked-files=all && git -C "$REPO" ls-files -v | sed -n '/^H /!s/^/hidden from git status: /p'
+}
+
+SHA="$(git -C "$REPO" rev-parse HEAD)" && changed="$(changes)" || exit 1
+if [ -n "$changed" ]; then
   echo "Commit or remove these first: the evidence names one commit." >&2
-  git -C "$REPO" status --short >&2
+  echo "$changed" >&2
   exit 1
 fi
 
@@ -53,6 +62,21 @@ REQUIRED=" $(echo $REQUIRED $ENDING) "
 for name in ${ONLY:-}; do
   [[ "$REQUIRED" = *" $name "* ]] || { echo "ONLY names $name, which isn't a check" >&2; exit 1; }
 done
+
+# A script that sets OWN_CLONE goes on in a clone of the commit, in a folder of this run's own: what somebody does to
+# this checkout meanwhile changes nothing a check reads. The script removes the folder, which is $CLONE, when it ends.
+CLONE=""
+if [ -e "$REPO/../clone-for-one-run" ]; then
+  CLONE="$(dirname "$REPO")"
+  [ -z "${OWN_CLONE:-}" ] || trap 'rm -rf "$CLONE"' EXIT
+elif [ -n "${OWN_CLONE:-}" ]; then
+  CLONE="$(mktemp -d -t spinto-release)" || exit 1
+  if git clone -q "$REPO" "$CLONE/spinto" && git -C "$CLONE/spinto" checkout -q --detach "$SHA" && : > "$CLONE/clone-for-one-run"; then
+    exec "$CLONE/spinto/scripts/verify/$(basename "$0")" "$OUT"
+  fi
+  rm -rf "$CLONE"
+  exit 1
+fi
 
 mkdir "$OUT/logs" && : > "$OUT/checks.jsonl" || exit 1
 printf '{"verdict":"unfinished","commit":"%s"}\n' "$SHA" > "$OUT/summary.json" || exit 1
@@ -73,6 +97,18 @@ PY
   printf '%-8s %-24s %4ss  %s\n' "$3" "$1" "$4" "$7" >&2
 }
 
+# Leaves the password in a URL out of a log. The log is written again as a whole, so one that's gone, can't be read or
+# was cut by a full disk fails its check.
+scrub() {
+  python3 -I - "$1" <<'PY'
+import os, re, sys
+log = open(sys.argv[1], "rb").read()
+with open(sys.argv[1] + ".partial", "wb") as scrubbed:
+    scrubbed.write(re.sub(rb"(://[^:/@\s]*:)[^@\s]+@", rb"\1[password]@", log))
+os.replace(sys.argv[1] + ".partial", sys.argv[1])
+PY
+}
+
 left_out_by_only() { [ -n "${ONLY:-}" ] && [[ " $ONLY $ENDING" != *" $1 "* ]]; }
 
 # Runs a check. A command that exits 77 found something it needs missing: that's blocked, not a failure,
@@ -90,7 +126,7 @@ check() {
     return 1
   fi
   "$@" >> "$log" 2>&1 || code=$?
-  perl -pi -e 's{(://[^:/\@\s]*:)[^\@\s]+\@}{$1\[password\]\@}g' "$log" || code=1
+  scrub "$log" || code=1
   note="$(tail -1 "$log")"
   case $code in
     0) case "$note" in "note: "*) note="${note#note: }" ;; *) note="" ;; esac ;;
@@ -118,20 +154,27 @@ ran() { local rows; rows="$(rows_of "$1")" && ! grep -vqE '"status":"(pass|fail)
 # The commit, the tree and the program the checks used are the ones they were when the run started.
 same_commit() {
   local head changed
-  head="$(git -C "$REPO" rev-parse HEAD)" && changed="$(git -C "$REPO" status --porcelain)" || return 1
+  head="$(git -C "$REPO" rev-parse HEAD)" && changed="$(changes)" || return 1
   echo "started at $SHA, ended at $head"
   [ "$head" = "$SHA" ] || return 1
   [ -z "$changed" ] || { echo "$changed"; return 1; }
   [ ! -e "$OUT/under-test.sha256" ] || shasum -a 256 -c "$OUT/under-test.sha256"
 }
 
-# No file of the evidence holds the password in POSTGRES.
+# No file of the evidence holds the password in POSTGRES or PGPASSWORD, as it's written there, decoded or by itself.
+# By itself, a password this repository has in its own files, such as `postgres`, would be in every log.
 clean_evidence() {
-  python3 -I - "$OUT" <<'PY'
-import os, pathlib, re, sys
-url = re.match(r"\w+://([^/@]*:[^@]+@)", os.environ.get("POSTGRES", ""))
-found = [path for path in pathlib.Path(sys.argv[1]).rglob("*") if url and path.is_file() and os.fsencode(url[1]) in path.read_bytes()]
-print("\n".join(f"{path} holds the password in POSTGRES" for path in found) or "none does")
+  python3 -I - "$OUT" "$REPO" <<'PY'
+import os, pathlib, re, subprocess, sys, urllib.parse
+
+url = re.match(r"\w+://([^/@]*:([^@]+)@)|.*[?&]password=([^&]+)", os.environ.get("POSTGRES", ""))
+written = {part for part in (url.groups() if url else ()) if part} | {os.environ.get("PGPASSWORD", "")} - {""}
+secrets = set()
+for secret in written | {urllib.parse.unquote(secret) for secret in written}:
+    ours = subprocess.run(["git", "-C", sys.argv[2], "grep", "-qF", "-f", "-"], input=os.fsencode(secret)).returncode == 0
+    secrets |= set() if ours else {os.fsencode(secret)}
+found = [path for path in pathlib.Path(sys.argv[1]).rglob("*") if path.is_file() and any(secret in path.read_bytes() for secret in secrets)]
+print("\n".join(f"{path} holds the password of the database server" for path in found) or "none does")
 sys.exit(bool(found))
 PY
 }

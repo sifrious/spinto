@@ -12,8 +12,10 @@
 #   FROM       the release to compare with and to upgrade from (default: v0.1.0)
 #   LARAVEL_CLI   passed on to fresh-host.sh
 #
-# checks.sh, the recorder, drops every other environment variable, such as RUSTFLAGS and FORCE_COLOR, and it
-# ends the run as a failure when the commit or the tree moved while it ran.
+# The checks run in a clone of the commit, in a temporary folder with a target/ of its own, so nothing done to this
+# checkout meanwhile changes a result. It takes about 8 GB, and the folder is removed when the run ends. checks.sh,
+# the recorder, drops every other environment variable, such as RUSTFLAGS and FORCE_COLOR, and it ends the run as a
+# failure when the clone's commit or tree moved while it ran.
 #
 # Evidence is kept apart: fixture/ holds pages drawn from recorded or synthetic props, live/ what a real
 # worker, database and host did. It exits 0 when every check passed, 1 when one failed, and 2 when none
@@ -27,6 +29,7 @@ REQUIRED="gate toolchain npm-ci frontend types vitest fmt clippy build test feat
   audit-crate audit-workspace audit-example since-release
   postgres real-mcp_runtime real-observations_postgres real-pagination real-queues_postgres real-reader_postgres recovery sqlite
   browser preview preview-axe demo lapsed-run app exports app-axe mcp read-only laravel-new minimal-host"
+OWN_CLONE=yes
 # shellcheck source=scripts/verify/checks.sh
 source "$(dirname "$0")/checks.sh"
 cd "$REPO" || exit 1
@@ -35,7 +38,7 @@ export FROM="${FROM:-v0.1.0}"
 mkdir "$OUT/live" "$OUT/fixture" || exit 1
 
 APP="$REPO/examples/onboarding"
-# This checkout's own, so no other one puts its build where a check looks.
+# The clone's own, so no other checkout puts its build where a check looks.
 export CARGO_TARGET_DIR="$REPO/target"
 BIN="$CARGO_TARGET_DIR/debug/onboarding"
 DATABASES=() PIDS=()
@@ -46,6 +49,7 @@ clean_up() {
   for item in ${DATABASES[@]+"${DATABASES[@]}"}; do
     dropdb --if-exists --maintenance-db "$PG/postgres" "$item" || echo "couldn't drop $item" >&2
   done
+  rm -rf "${CLONE:?}"
 }
 trap clean_up EXIT
 trap 'exit 130' INT TERM HUP
@@ -178,6 +182,18 @@ package() {
   [ -z "$other" ] || { echo "the package shouldn't hold $other"; return 1; }
 }
 
+# Every unit test. Vitest passes when one was skipped, and this doesn't: it names the ones that didn't run.
+vitest() {
+  npx vitest run --reporter=default --reporter=json --outputFile.json="$OUT/logs/vitest.json" || return 1
+  python3 -I - "$OUT/logs/vitest.json" <<'PY'
+import json, sys
+tests = [test for file in json.load(open(sys.argv[1]))["testResults"] for test in file["assertionResults"]]
+left = [f"{test['status']}: {test['fullName']}" for test in tests if test["status"] != "passed"]
+print(f"{len(tests) - len(left)} passed", *left, sep="\n")
+sys.exit(bool(left) or not tests)
+PY
+}
+
 # Known advisories for what a host gets with the crate, for everything the workspace builds and tests with, and
 # for the example application. The advisory lists are fetched; nothing of this repository is sent but the names
 # and versions npm asks about.
@@ -194,14 +210,14 @@ check toolchain static toolchain
 check npm-ci static npm ci
 needing npm-ci frontend static npm run build
 needing npm-ci types static npx tsc --noEmit
-needing npm-ci vitest fixture npx vitest run
+needing npm-ci vitest fixture vitest
 check fmt static cargo fmt --check
 needing frontend clippy static cargo clippy --locked --workspace --all-targets -- -D warnings
 needing frontend build static build
 needing build test fixture cargo test --locked --workspace --no-fail-fast
 needing frontend features static features
 needing frontend package static package
-check audit-crate static audit crate
+needing frontend audit-crate static audit crate
 needing npm-ci audit-workspace static audit workspace
 check audit-example static audit example
 check since-release static since_release

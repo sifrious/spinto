@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests what release.sh and fresh-host.sh would say. Nothing of Spinto is built or run, and no database is touched:
-# the recorder's rows are made up, and the two scripts run in a throwaway copy with stand-ins for cargo, npm, git,
-# psql and the other programs they call. It takes about half a minute.
+# the recorder's rows are made up, and the two scripts run in a throwaway repository with stand-ins for cargo, npm,
+# psql and the other programs they call. Git, curl and the scripts themselves are the real ones. It takes two minutes.
 set -uo pipefail
 VERIFY="$(cd "$(dirname "$0")" && pwd -P)"
 WORK="$(mktemp -d -t spinto-checks-test)"
@@ -27,7 +27,13 @@ PY
 # A repository with one commit, for the recorder to be about.
 mkdir "$WORK/repo"
 git -C "$WORK/repo" init -q
-commit() { git -C "$WORK/repo" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m "$1"; }
+# What the commands below may call. The recorder removes every function there is when it starts.
+cat > "$WORK/commands" <<S
+commit() { git -C "$WORK/repo" -c user.name=test -c user.email=test@example.com commit -q --allow-empty -m "\$1"; }
+exits() { return "\$1"; }
+rows() { local row; for row in "\$@"; do record thing live "\$row" 1 "" "" ""; done; passed thing && echo passed; ran thing && echo ran; }
+S
+source "$WORK/commands"
 commit one
 
 # recorded <folder> <names> <commands...>: runs the commands with the recorder sourced, for checks with these names,
@@ -38,12 +44,12 @@ recorded() {
   (
     OUT="$out" REPO="$WORK/repo" REQUIRED="$names"
     source "$VERIFY/checks.sh"
+    source "$WORK/commands"
     for command in "$@"; do eval "$command"; done
     finish_checks
   ) > "$out.said" 2>&1
   echo "$? $(what "$out/summary.json" 's["verdict"]')"
 }
-exits() { return "$1"; }
 
 expect "a check that exits 0 passes"          "$(recorded exit-0 thing 'check thing live true')"        "0 pass"
 expect "one that exits 1 fails"               "$(recorded exit-1 thing 'check thing live exits 1')"     "1 fail"
@@ -55,7 +61,6 @@ expect "one that exits 78 wasn't run"         "$(recorded exit-78 thing 'check t
 expect "and its row says notRun"              "$(what "$WORK/exit-78/summary.json" 'r["thing"]')"       "notRun"
 expect "a program that isn't there fails"     "$(recorded no-program thing 'check thing live /none')"   "1 fail"
 
-rows() { local row; for row in "$@"; do record thing live "$row" 1 "" "" ""; done; passed thing && echo passed; ran thing && echo ran; }
 expect "a failure before a pass"              "$(recorded r-1 thing 'rows fail pass')"     "1 fail"
 expect "a failure after a pass"               "$(recorded r-2 thing 'rows pass fail')"     "1 fail"
 expect "a block before a pass"                "$(recorded r-3 thing 'rows blocked pass')"  "2 incomplete"
@@ -89,14 +94,23 @@ expect "a folder in the repository is refused" "$(refused "$WORK/repo/evidence")
 # The commit and the tree.
 touch "$WORK/repo/file"
 expect "uncommitted changes are refused"      "$(refused "$WORK/dirty")" "1"
-rm "$WORK/repo/file"
-expect "another commit by the end fails"      "$(recorded moved thing 'check thing live true' 'commit two')" "1 fail"
+git -C "$WORK/repo" config status.showUntrackedFiles no
+expect "and ones git is set not to show"      "$(refused "$WORK/dirty-hidden")" "1"
+git -C "$WORK/repo" config --unset status.showUntrackedFiles
+git -C "$WORK/repo" add file && commit two && git -C "$WORK/repo" update-index --assume-unchanged file && echo changed > "$WORK/repo/file"
+expect "and one git was told not to look at"  "$(refused "$WORK/dirty-assumed")" "1"
+git -C "$WORK/repo" update-index --no-assume-unchanged file && git -C "$WORK/repo" rm -qf file && commit three
+mv "$WORK/repo/.git/index" "$WORK/index" && echo broken > "$WORK/repo/.git/index"
+expect "and a tree git can't look at"         "$(refused "$WORK/dirty-unknown")" "1"
+mv "$WORK/index" "$WORK/repo/.git/index"
+expect "another commit by the end fails"      "$(recorded moved thing 'check thing live true' 'commit six')" "1 fail"
 expect "and a changed file"                   "$(recorded changed thing 'check thing live true' 'touch "$REPO/file"')" "1 fail"
 rm "$WORK/repo/file"
 expect "and another program under test"       "$(recorded program thing 'check thing live true' 'echo 1 > "$WORK/program-file"; shasum -a 256 "$WORK/program-file" > "$OUT/under-test.sha256"; echo 2 > "$WORK/program-file"')" "1 fail"
 
 # What can't be written down.
 expect "a log that can't be written fails"    "$(recorded no-log thing 'mkdir "$OUT/logs/thing.log"' 'check thing live true')" "1 fail"
+expect "and one that's gone, or can't be read" "$(recorded gone-log thing 'gone() { rm "$OUT/logs/thing.log"; }' 'check thing live gone') $(recorded shut-log thing 'shut() { chmod a-rw "$OUT/logs/thing.log"; }' 'check thing live shut')" "1 fail 1 fail"
 expect "a row that can't be written ends the run" "$(recorded no-row thing 'chmod a-w "$OUT/checks.jsonl"' 'check thing live exits 1' 'chmod u+w "$OUT/checks.jsonl"')" "1 unfinished"
 expect "a last line that isn't text is kept"  "$(recorded bytes thing 'bytes() { printf "a\\377b\\n"; exits 77; }' 'check thing live bytes')" "2 incomplete"
 bash -c "OUT='$WORK/killed' REPO='$WORK/repo' REQUIRED=thing; source '$VERIFY/checks.sh'; check thing live true; kill -KILL \$\$" > /dev/null 2>&1 &
@@ -106,12 +120,24 @@ expect "a run killed halfway says unfinished" "$(what "$WORK/killed/summary.json
 # What a developer has set.
 expect "a variable the scripts don't know is gone" \
   "$(RUSTFLAGS=a FORCE_COLOR=1 SPINTO_PAYLOADS=hidden CARGO_INCREMENTAL=0 recorded environment thing 'seen() { echo "note: ${RUSTFLAGS:-}${FORCE_COLOR:-}${SPINTO_PAYLOADS:-}${CARGO_INCREMENTAL:-}"; }' 'check thing static seen')$(what "$WORK/environment/summary.json" '[row["note"] for row in s["checks"]][0]')" "0 pass0"
-hidden="$(printf 'can%s' ary)"
+false() { :; }
+export -f false
+echo 'false() { :; }' > "$WORK/defines"
+expect "a function of theirs that's called false isn't" "$(recorded functions thing 'check thing live false')" "1 fail"
+unset -f false
+expect "nor one from BASH_ENV"                \
+  "$(BASH_ENV="$WORK/defines" bash -c "OUT='$WORK/bash-env' REPO='$WORK/repo' REQUIRED=thing; source '$VERIFY/checks.sh'; check thing live false; finish_checks" > /dev/null 2>&1; echo $?)" "1"
+hidden="$(printf 'can%s' ary%40)"
 URL="postgres://user:$hidden@127.0.0.1/db"
 expect "a password in a URL is in no row and no log" \
   "$(POSTGRES="$URL" recorded password thing 'says() { echo "no server at $1"; exits 77; }' 'check thing live says "$POSTGRES"')$(grep -rl "$hidden" "$WORK/password")" "2 incomplete"
 expect "and one that reaches another file fails" \
   "$(POSTGRES="$URL" recorded leak thing 'check thing live true' 'echo "$POSTGRES" > "$OUT/other.txt"')" "1 fail"
+expect "by itself, decoded too"               \
+  "$(POSTGRES="$URL" recorded leak-alone thing 'check thing live true' "echo 'it is $hidden' > \"\$OUT/other.txt\"") $(POSTGRES="$URL" recorded leak-decoded thing 'check thing live true' "echo 'it is ${hidden/\%40/@}' > \"\$OUT/other.txt\"")" "1 fail 1 fail"
+expect "and the one in PGPASSWORD"            "$(PGPASSWORD="$hidden" recorded leak-pg thing 'check thing live true' 'echo "$PGPASSWORD" > "$OUT/other.txt"')" "1 fail"
+echo 'the role postgres' > "$WORK/repo/words" && git -C "$WORK/repo" add words && commit four
+expect "but not one this repository says itself" "$(PGPASSWORD=postgres recorded leak-word thing 'check thing live true' 'echo "a postgres server" > "$OUT/other.txt"')" "0 pass"
 
 # A check that is a run of its own: its rows, its verdict, its commit and its exit code have to agree.
 outer() { local code="$1"; shift; ( OUT="$(mktemp -d "$WORK/outer-XXXXXX")" REPO="$WORK/repo" REQUIRED=; source "$VERIFY/checks.sh"; nested "$code" "$@" > /dev/null 2>&1; echo $? ) 2> /dev/null; }
@@ -140,7 +166,7 @@ expect "a nested pass whose script failed"                 "$(outer 1 "$WORK/n-p
 expect "a nested failure whose script says it passed"      "$(outer 0 "$WORK/n-fail")"                    "1"
 expect "a nested run that never finished"                  "$(outer 0 "$WORK/killed")"                    "1"
 expect "a nested run that left no summary"                 "$(outer 0 "$WORK/nothing")"                   "1"
-commit three
+commit five
 expect "a nested run of another commit"                    "$(outer 0 "$WORK/n-pass")"                    "1"
 
 # --- The recovery scripts: what the reader said at each snapshot, and the suite's verdict
@@ -149,31 +175,46 @@ mkdir -p "$WORK/recovery/examples/onboarding" "$WORK/recovery/bin"
 cp -R "$VERIFY/.." "$WORK/recovery/scripts"
 cat > "$WORK/recovery/bin/app" <<'S'
 #!/bin/bash
-# One answer of the reader for each snapshot: match, blocked, mismatch or check-blocked.
+# One answer of the reader for each time it's asked, the first line of $ANSWERS. Once there's none, it agrees.
 case "$1" in
   demo:reader)
-    answer="$(cat "$ANSWER")" status=completed evidence=""
-    [ "$answer" = blocked ] && { echo "can't read" >&2; exit 1; }
-    [ "$answer" = mismatch ] && status=failed
-    [ "$answer" = check-blocked ] && evidence='{"id":"runtime-agreement","outcome":"blocked","detail":"why"}'
-    echo "{\"run\":{\"statusRaw\":\"$status\",\"activity\":\"a\",\"currentEntry\":{\"state\":\"none\"}},\"entries\":[],\"graph\":{\"frontier\":{\"kind\":\"none\"}},\"evidence\":[$evidence]}" ;;
+    answer="$(head -1 "$ANSWERS")" status=completed id=observations outcome=pass
+    sed -i.bak 1d "$ANSWERS"
+    case "$answer" in
+      blocked) echo "can't read" >&2; exit 1 ;;
+      mismatch) status=failed ;;
+      moved) status=failed; echo moved > "$ANSWERS.rows" ;;
+      garbage) echo "not json"; exit ;;
+      without) id=another ;;
+      check-*) outcome="${answer#check-}" ;;
+    esac
+    checks='{"id":"runtime-agreement","outcome":"pass","detail":"d"},{"id":"schema","outcome":"pass","detail":"d"}'
+    echo "{\"run\":{\"statusRaw\":\"$status\",\"activity\":\"a\",\"currentEntry\":{\"state\":\"none\"}},\"entries\":[],\"graph\":{\"frontier\":{\"kind\":\"none\"}},\"evidence\":[$checks,{\"id\":\"$id\",\"outcome\":\"$outcome\",\"detail\":\"d\"}]}" ;;
   workflow:show) echo '{"status":"completed","steps":[]}' ;;
 esac
 S
 chmod +x "$WORK/recovery/bin/app"
-# suite <how many scenarios there should be> <the reader's answers in each scenario...>
+# suite <how many scenarios there should be> <the reader's answers at each scenario's snapshots, a comma between two
+# answers at one snapshot...>
 suite() {
   local wanted="$1" out
   shift
   out="$(mktemp -d "$WORK/suite-XXXXXX")"
   (
-    export DATABASE_URL=none ANSWER="$out/answer" OUT="$out"
+    export DATABASE_URL=none ANSWERS="$out/answers" OUT="$out"
     source "$WORK/recovery/scripts/verify/lib.sh"
-    q() { case "$1" in *workflow_runs*) echo '{"status":"completed"}' ;; esac; }
+    # The rows change after the reader's read when its answer was `moved`.
+    q() { case "$1" in *workflow_runs*) echo "{\"status\":\"completed\"$(sed 's/.*/,"then":"&"/' "$ANSWERS.rows" 2> /dev/null; rm -f "$ANSWERS.rows")}" ;; esac; }
     BIN="$WORK/recovery/bin/app"
     : > "$OUT/verdicts.txt"
-    scenario() { RUN=r; local answer; for answer in $ANSWERS; do echo "$answer" > "$ANSWER"; compare_reader "$answer"; done; expect "it holds" "${HOLDS:-true}"; }
-    for ANSWERS in "$@"; do run_scenario "one" scenario; done
+    scenario() {
+      RUN=r
+      local answers
+      for answers in $SNAPSHOTS; do tr , '\n' <<< "$answers" > "$ANSWERS"; compare_reader "$answers"; done
+      expect "it holds" "${HOLDS:-true}"
+      return "${STOPS:-0}"
+    }
+    for SNAPSHOTS in "$@"; do run_scenario "one" scenario; done
     finish_suite "$wanted"
   ) > "$out/said" 2>&1
   echo "$? $(tail -1 "$out/said")"
@@ -184,46 +225,83 @@ expect "a match, then blocked"                      "$(suite 1 "match blocked")"
 expect "a mismatch, then a match"                   "$(suite 1 "mismatch match")"                    "1 SUITE FAIL 0/1"
 expect "a mismatch, then blocked"                   "$(suite 1 "mismatch blocked")"                  "1 SUITE FAIL 0/1"
 expect "the reader's own check is blocked"          "$(suite 1 "check-blocked match")"               "77 SUITE BLOCKED 0/1"
+expect "or failed"                                  "$(suite 1 "check-fail match")"                  "1 SUITE FAIL 0/1"
+expect "or wasn't run, or says something else"      "$(suite 1 "check-notRun") $(suite 1 "check-unsupported")" "77 SUITE BLOCKED 0/1 77 SUITE BLOCKED 0/1"
+expect "or isn't there"                             "$(suite 1 "without")"                           "77 SUITE BLOCKED 0/1"
+expect "the same, and the next read would match"    "$(suite 1 "check-blocked,match") $(suite 1 "check-fail,match") $(suite 1 "mismatch,match") $(suite 1 "blocked,match")" \
+  "77 SUITE BLOCKED 0/1 1 SUITE FAIL 0/1 1 SUITE FAIL 0/1 77 SUITE BLOCKED 0/1"
+expect "an answer that isn't JSON"                  "$(suite 1 "garbage,match")"                     "1 SUITE FAIL 0/1"
+expect "the rows moved while the reader read, then a match" "$(suite 1 "moved,match") $(cat "$WORK"/suite-*/one/reader/moved,match.compare.txt | head -1)" \
+  "0 SUITE PASS 1/1 MOVED: the rows changed during this read"
+expect "the rows moved during every read"           "$(suite 1 "moved,moved,moved,moved,moved")"     "77 SUITE BLOCKED 0/1"
 expect "the reader was never compared"              "$(suite 1 "")"                                  "77 SUITE BLOCKED 0/1"
 expect "an expectation that doesn't hold"           "$(HOLDS=false suite 1 "match")"                 "1 SUITE FAIL 0/1"
+expect "a scenario that stopped early"              "$(STOPS=1 suite 1 "match")"                     "1 SUITE FAIL 0/1"
 expect "one blocked scenario of two"                "$(suite 2 "blocked" "match")"                   "77 SUITE BLOCKED 1/2"
 expect "a scenario without a verdict"               "$(suite 2 "match")"                             "1 SUITE FAIL 1/2"
 expect "no scenario at all"                         "$(suite 0)"                                     "1 SUITE FAIL 0/0"
 
-# --- release.sh and fresh-host.sh, with stand-ins
+# --- release.sh, fresh-host.sh and the recovery scripts, with stand-ins
 
-# One program stands in for all of them, under the name it was started by. $BOX/fates holds lines of `<pattern>=<what>`:
-# a call that matches exits with <what>, when that's a number, or answers with it.
+# One program stands in for all of them, under the name it was started by. Each sandbox has a TMPDIR of its own, which
+# is how the stand-in finds it. Its file `fates` holds lines of `<pattern>=<what>`: a call that matches exits with
+# <what>, when that's a number, or does what the word says. A call is the program, its arguments and the version of
+# the checkout it's about: `npm ci @new`.
 cat > "$WORK/stand-in" <<'S'
 #!/bin/bash
-case "$0" in
-  /*) BOX="${0%/bin/*}" BOX="${BOX%/repo/*}" ;;
-  *) BOX="${PWD%/repo*}" ;;
-esac
-name="${0#"$BOX"/}"
-name="${name#bin/}" name="${name#repo/}"
-call="${name/target\/debug\/onboarding/app} $*"
+BOX="${TMPDIR%/tmp}"
+name="$(basename "$0")"
+case "$name" in onboarding) name=app ;; spinto-host) name=host ;; esac
+version="$(cat version ../spinto/version 2> /dev/null | head -1)"
+call="$name $* @$version"
 what=""
 while IFS= read -r line; do
   if [[ "$call" =~ ^${line%=*}$ ]]; then what="${line##*=}"; break; fi
 done < "$BOX/fates"
+echo "$call" >> "$BOX/calls"
 case "$what" in "" | *[!0-9]*) ;; *) echo "stand-in: $call"; exit "$what" ;; esac
+case "$what" in
+  nothing) exit ;;
+  # Somebody works in the checkout the run was started from.
+  elsewhere) git -C "$BOX/repo" checkout -q v0.1.0; cat version > "$BOX/linted"; git -C "$BOX/repo" checkout -q - ;;
+esac
 case "$call" in
-  "cargo package"*--list*) printf '%s\n' dist/app.js dist/app.css dist/THIRD-PARTY-NOTICES.md LICENSE.md README.md build.rs src/lib.rs $what ;;
+  "cargo build --locked"*) [ "$CARGO_TARGET_DIR" = "$PWD/target" ] && mkdir -p target/debug && ln -sf "$BOX/bin/app" target/debug/onboarding ;;
+  "cargo build"*) mkdir -p "$CARGO_TARGET_DIR/debug" && cp ../spinto/dist/app.js "$BOX/served.js" && ln -s "$BOX/bin/app" "$CARGO_TARGET_DIR/debug/spinto-host" ;;
+  "cargo package"*--list*)
+    for file in dist/app.js dist/app.css dist/THIRD-PARTY-NOTICES.md LICENSE.md README.md build.rs src/lib.rs; do
+      [ "$what" = "no-$file" ] || echo "$file"
+    done
+    case "$what" in "" | no-*) ;; *) echo "$what" ;; esac ;;
+  "cargo audit"*)
+    [ "$what" != finds ] || found='{"package":{"name":"spinto","version":"0.1.0"},"advisory":{"id":"R","title":"t"}}'
+    echo "{\"lockfile\":{\"dependency-count\":1},\"vulnerabilities\":{\"list\":[${found:-}]}}" ;;
+  "cargo tree"*) echo "$(sed -E 's/.* -p ([a-z]+) .*/\1/' <<< "$call") v0.1.0 (/x)" ;;
+  "npm audit"*)
+    [ "$what" != finds ] || found='"tailwindcss":{"severity":"high","range":"*","via":[{"title":"t"}]}'
+    [[ "$call" = *"--no-offline --registry=https://"* ]] && echo "{\"vulnerabilities\":{${found:-}},\"metadata\":{\"dependencies\":{\"total\":2}}}" ;;
   "cargo test"*--ignored*)
     file="$(sed -E 's/.*--test ([a-z_]+).*/\1/' <<< "$call")" tests=0
-    [ -n "$what" ] || tests="$(grep -c '#\[ignore' "$BOX/repo/tests/$file.rs")"
+    [ -n "$what" ] || tests="$(grep -c '#\[ignore' "tests/$file.rs")"
     echo "test result: ok. $tests passed" ;;
-  "git -C "*" status --porcelain") [ -z "$what" ] || echo " M $what" ;;
-  "git "*"^{commit}") echo "${what:-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb}" ;;
-  "git "*rev-parse*) echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa ;;
-  "psql "*rolcreatedb*) echo t ;;
-  "psql "*md5*) echo "table 1 abc" ;;
-  "psql "*) echo 1 ;;
-  "laravel --version") echo "${what:-Laravel CLI 1.0.0}" ;;
+  "npm run build"*)
+    mkdir -p dist
+    echo "the frontend of $version" | tee dist/app.js > dist/app.css
+    printf '## react - 1 (MIT)\n\n## tailwindcss - 1 (MIT)\n' > dist/THIRD-PARTY-NOTICES.md
+    [ "$what" != touches ] || echo touched >> README.md ;;
+  "laravel --version"*) echo "${what:-Laravel CLI 1.0.0}" ;;
+  "laravel new"*)
+    mkdir -p "$2/src" "$2/database/migrations"
+    printf '[dependencies]\n' > "$2/Cargo.toml"
+    printf 'mod app;\n' > "$2/src/lib.rs"
+    [ "$what" = another ] && echo 'another application' > "$2/src/app.rs" || printf 'Application::configure()\n' > "$2/src/app.rs" ;;
+  "npx vitest"*)
+    [ "$what" != skips ] || more=',{"status":"skipped","fullName":"a page"}'
+    echo "{\"testResults\":[{\"assertionResults\":[{\"status\":\"passed\",\"fullName\":\"another\"}${more:-}]}]}" > "$(sed -E 's/.*--outputFile.json=([^ ]+) .*/\1/' <<< "$call")" ;;
   "npx playwright"*)
     mkdir -p "$SPINTO_EVIDENCE"
-    echo '{"violations":[]}' > "$SPINTO_EVIDENCE/a.axe.json"
+    case "$what" in violations) violations='{}' ;; esac
+    [ "$what" = no-page ] || echo "{\"violations\":[${violations:-}]}" > "$SPINTO_EVIDENCE/a.axe.json"
     python3 -I - "$PLAYWRIGHT_JSON_OUTPUT_FILE" "${what:-none}" <<'PY'
 import json, sys
 kind = sys.argv[2]
@@ -232,6 +310,11 @@ spec = {"title": "a page at 390px", "tests": [{"status": kind}]}
 json.dump({"suites": [{"specs": [], "suites": [{"specs": [spec]}]}], "errors": [], "stats": stats}, open(sys.argv[1], "w"))
 PY
     ;;
+  "psql "*rolcreatedb*) echo t ;;
+  "psql "*md5*) echo "table 1 $([ "$what" = moves ] && echo "$RANDOM" || echo abc)" ;;
+  "psql "*spinto_observations*) wc -l < "$BOX/calls" ;;
+  "psql "*workflow_runs*job_batches*) echo "completed true" ;;
+  "psql "*) echo 1 ;;
   "app migrate"*)
     case "$DATABASE_URL" in sqlite:*) python3 -I - "$DATABASE_URL" ;; esac <<'PY'
 import re, sqlite3, sys
@@ -241,76 +324,178 @@ insert into workflow_runs values ('00000000-0000-0000-0000-000000000001', 'compl
 insert into job_batches values ('00000000-0000-0000-0000-000000000002', 1, 1);""")
 PY
     ;;
-  "app queue:work"* | "app serve"*) exec sleep 600 ;;
+  "app queue:work"* | "host queue:work"*) exec sleep 600 ;;
   "app demo:start"*) echo "run 00000000-0000-0000-0000-000000000001 for customer 1" ;;
   "app demo:batch"*) echo "batch 00000000-0000-0000-0000-000000000002" ;;
   "app demo:approve"*) echo "Delivered the decision" ;;
+  "host verify:start"*) echo "run=r batch=b" ;;
+  "app serve"* | "host serve"*) exec python3 -I "${BOX%/*}/server.py" "$3" "$BOX/served.js" "${what:-none}" ;;
 esac
+exit 0
 S
 chmod +x "$WORK/stand-in"
+# What an application serves: its JavaScript, pages, and its MCP endpoint's word that the tables are fine.
+cat > "$WORK/server.py" <<'S'
+import http.server, json, pathlib, sys
 
-# sandbox <folder>: a copy of the scripts that reaches no real program but bash, python3, perl and the like.
+port, script, what = int(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3]
+FINE = {"schema": {"outcome": "pass"}, "queues": {"jobHistory": {"state": "value", "value": {"schema": {"outcome": "pass"}}}}}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *arguments):
+        pass
+
+    def answer(self, status, body):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.answer(500 if what == "breaks" and "workers" in self.path else 200, script.read_bytes() if "app.js" in self.path else b"page")
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.answer(200, json.dumps({"result": {"structuredContent": {"result": FINE}}}).encode())
+
+
+http.server.HTTPServer(("127.0.0.1", port), Handler).serve_forever()
+S
+
+# A repository with a release, v0.1.0, and one commit after it. The scripts the gate starts that start real programs,
+# and this test itself, are the stand-in.
+mkdir -p "$WORK/template/repo/docs" "$WORK/template/repo/tests" "$WORK/template/repo/database/migrations" "$WORK/template/repo/examples/onboarding" "$WORK/template/bin" "$WORK/template/tmp"
+(
+  cd "$WORK/template/repo" || exit 1
+  cp -R "$VERIFY/.." scripts && cp -R "$VERIFY/../../docs/compatibility" docs/
+  cp $(grep -l '#\[ignore' "$VERIFY"/../../tests/*.rs) tests/
+  cp "$VERIFY/../../Cargo.lock" "$VERIFY/../../package-lock.json" .
+  for name in scripts/verify/recovery-suite.sh scripts/demo/launch.sh scripts/verify/checks_test.sh; do ln -sf "$WORK/stand-in" "$name"; done
+  for name in compare_surfaces mcp_sweep; do : > "scripts/verify/$name.py"; done
+  printf 'dist/\ntarget/\nnode_modules/\n' > .gitignore
+  echo old > version
+  echo a | tee README.md database/migrations/one.rs > examples/onboarding/keep
+  for name in cargo npm npx node psql createdb dropdb laravel app; do ln -s "$WORK/stand-in" "../bin/$name"; done
+  git init -q && git config user.name test && git config user.email test@example.com
+  git add -A && git commit -qm old && git tag v0.1.0
+  echo new > version
+  git commit -qam new
+)
+
+# sandbox <name> <fates...>: a copy of the repository. BEFORE is committed on top of it, and AFTER isn't.
 sandbox() {
-  local box="$WORK/$1" name
-  mkdir -p "$box/repo/tests" "$box/repo/docs/compatibility" "$box/repo/examples/onboarding" "$box/repo/target/debug" "$box/bin"
-  cp -R "$VERIFY/.." "$box/repo/scripts"
-  cp "$VERIFY"/../../tests/*.rs "$box/repo/tests/"
-  cp "$VERIFY/../../Cargo.lock" "$VERIFY/../../package-lock.json" "$box/repo/"
-  cp "$VERIFY/../../docs/compatibility/laravel-rust.md" "$box/repo/docs/compatibility/"
-  for name in cargo npm npx node psql createdb dropdb curl git laravel host; do ln -s "$WORK/stand-in" "$box/bin/$name"; done
-  # The scripts the gate calls that start real programs, and this test itself.
-  for name in scripts/verify/recovery-suite.sh scripts/demo/launch.sh scripts/verify/checks_test.sh target/debug/onboarding; do
-    ln -sf "$WORK/stand-in" "$box/repo/$name"
-  done
-  for name in compare_surfaces mcp_sweep audit since_release; do : > "$box/repo/scripts/verify/$name.py"; done
-  # fresh-host.sh keeps its recorder, its first checks and its steps. What a step runs is a stand-in.
-  python3 -I - "$box" <<'PY'
-import sys
-box = sys.argv[1]
-path = f"{box}/repo/scripts/verify/fresh-host.sh"
-head, tail = open(path).read().split("# One step after another: the first that doesn't pass blocks the rest.")
-steps = ["clone", "minimal_host", "add_spinto", "install", "work", "browse"]
-stubs = "\n".join(f'{step}() ( "{box}/bin/host" {step} "$@"; )' for step in steps)
-open(path, "w").write(head.replace('  "$cli" new spinto-host --rust --no-interaction\n  mv spinto-host "$HOST_DIR"\n', "") + stubs + "\n# One step" + tail)
-PY
-}
-
-# gate <name> <fates...>: runs release.sh in a sandbox of its own, in the background.
-gate() {
   local name="$1"
   shift
-  sandbox "$name"
+  cp -R "$WORK/template" "$WORK/$name"
   printf '%s\n' "$@" > "$WORK/$name/fates"
-  ( PATH="$WORK/$name/bin:$PATH" "$WORK/$name/repo/scripts/verify/release.sh" "$WORK/$name/out" > "$WORK/$name/said" 2>&1; echo $? > "$WORK/$name/exit" ) &
+  ( cd "$WORK/$name/repo" && if [ -n "${BEFORE:-}" ]; then eval "$BEFORE" && git add -A && git commit -qm more; fi && eval "${AFTER:-}" )
 }
-gate g-pass
-gate g-words 'npx vitest.*=1' 'scripts/verify/recovery-suite.sh.*=77' 'laravel --version=Laravel Installer 5' 'host browse rollback.*=1' 'npx playwright test --project app.*=skipped' 'npx playwright test --project preview.*=flaky'
-gate g-build 'cargo build.*=1' 'cargo package.*--list=.env' 
-gate g-tests 'cargo test .*--test reader_postgres.*=none' 'npx playwright test --project exports.*=empty' 'git .*v0.1.0.*=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-gate g-dirty 'git .* status --porcelain=src/lib.rs'
+# run_in <name> <script> runs one of the scripts in a sandbox and keeps what it said and its exit code.
+run_in() {
+  ( cd "$WORK/$1/repo" && PATH="$WORK/$1/bin:$PATH" TMPDIR="$WORK/$1/tmp" "scripts/verify/$2" "$WORK/$1/out" > "$WORK/$1/said" 2>&1; echo $? > "$WORK/$1/exit" )
+}
+gate() { sandbox "$@"; run_in "$1" release.sh & }
+# host <name> <fates...>: fresh-host.sh alone, with an application an earlier run left in the target directory.
+host() {
+  sandbox "$@"
+  mkdir -p "$WORK/$1/target/debug" && ln -s "$WORK/stand-in" "$WORK/$1/target/debug/spinto-host" && echo "the frontend of new" > "$WORK/$1/served.js"
+  CARGO_TARGET_DIR="$WORK/$1/target" run_in "$1" fresh-host.sh &
+}
+saw() { what "$WORK/$1/out/summary.json" "$2"; }
+
+CARGO_TARGET_DIR="$WORK/another" gate g-pass 'cargo clippy --locked --workspace.*=elsewhere'
+gate g-words 'npx vitest.*=1' 'recovery-suite.sh.*=77' 'laravel --version.*=Laravel Installer 5' 'host migrate --force @old=1' 'npx playwright test --project app.*=skipped' 'npx playwright test --project preview.*=flaky' 'npm audit.*=1'
+gate g-build 'cargo build --locked.*=1' 'cargo package.*--list.*=.env' 'cargo audit.*=finds'
+FROM=HEAD gate g-tests 'cargo test .*--test reader_postgres.*=none' 'npx playwright test --project exports.*=empty' 'npx vitest.*=skips' 'npm audit.*=finds'
+wait
+BEFORE="echo 'no version' > docs/compatibility/laravel-rust.md; echo b > database/migrations/one.rs" \
+  gate g-rules 'cargo clippy .*--features postgres .*=1' 'cargo package.*--list.*=no-README.md' 'npx playwright test --project app.*=violations' 'npx playwright test --project preview.*=no-page' 'psql .*md5.*=moves'
+AFTER='echo c > version' gate g-dirty
+export APPLICATION=minimal
+host h-pass
+host h-page 'host serve.*=breaks'
+host h-program 'cargo build.* @new=nothing'
 wait
 
-saw() { what "$WORK/$1/out/summary.json" "$2"; }
 expect "every stand-in is fine: exit code and verdict" "$(cat "$WORK/g-pass/exit") $(saw g-pass 's["verdict"]')" "0 pass"
-expect "with a row for every check there is"           "$(saw g-pass 'len(r) == len(set(r)) and {"real-mcp_runtime", "recovery", "minimal-host", "same-commit", "audit-example"} <= set(r)')" "True"
+names="$(sed -n '/^REQUIRED="/,/"$/p' "$VERIFY/release.sh" | sed 's/REQUIRED=//' | tr -d '"')"
+expect "with one row for every check in the list"      "$(saw g-pass "sorted(row['check'] for row in s['checks']) == sorted(\"$(echo $names) same-commit clean-evidence\".split())")" "True"
+expect "what's done to the checkout meanwhile changes nothing" "$(cat "$WORK/g-pass/linted")" "new"
+expect "and nothing is left of the run's own clone"    "$(ls "$WORK/g-pass/tmp")" ""
 
 expect "a failure decides the exit code and verdict"   "$(cat "$WORK/g-words/exit") $(saw g-words 's["verdict"], r["vitest"]')" "1 ('fail', 'fail')"
 expect "another program called laravel isn't the Laravel CLI" "$(saw g-words 'r["laravel-new"]')" "blocked"
 expect "a step of fresh-host.sh that fails is the check's failure" "$(saw g-words 'r["minimal-host"]')" "fail"
-expect "and blocks the steps after it, which never ran" "$(what "$WORK/g-words/out/live/minimal/summary.json" 'r["rollback-browse"], r["rollback-run"]')" "('fail', 'pass')"
+expect "and blocks the steps after it, which never ran" "$(what "$WORK/g-words/out/live/minimal/summary.json" '[r[name] for name in ("install", "install-browse", "upgrade-from", "upgrade-from-run", "upgrade", "rollback-browse")]')" "['pass', 'pass', 'fail', 'blocked', 'blocked', 'blocked']"
 expect "a blocked recovery suite is a blocked check"   "$(saw g-words 'r["recovery"]')" "blocked"
 expect "browser tests that skipped themselves are named" "$(saw g-words 'r["app"], notes["app-left-out"]')" "('pass', '1 tests had nothing to look at: a page')"
 expect "one that needed a second try is in the note"   "$(saw g-words '[row["note"] for row in s["checks"] if row["check"] == "preview"]')" "['1 of 3 passed on a second try: a page']"
+expect "advisories that can't be fetched are a block"  "$(saw g-words 'r["audit-crate"], r["audit-workspace"], r["audit-example"]')" "('blocked', 'blocked', 'blocked')"
 
 expect "what needs the build is blocked without it"    "$(saw g-build 'r["build"], r["test"], r["real-mcp_runtime"], r["recovery"], r["sqlite"], r["demo"], r["app"]')" "('fail', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked', 'blocked')"
 expect "a file the package shouldn't hold fails"       "$(saw g-build 'r["package"]')" "fail"
-
+expect "an advisory for the crate isn't the example's" "$(saw g-build 'r["audit-crate"], r["audit-workspace"], r["audit-example"]')" "('fail', 'fail', 'pass')"
 expect "and so is what needs those"                    "$(saw g-build 'r["app-axe"], r["read-only"]')" "('blocked', 'blocked')"
+
 expect "ignored tests that don't run fail"             "$(saw g-tests 'r["real-reader_postgres"], r["real-mcp_runtime"]')" "('fail', 'pass')"
 expect "a project without a test fails"                "$(saw g-tests 'r["exports"]')" "fail"
+expect "a unit test that's skipped fails, and is named" "$(saw g-tests 'r["vitest"]') $(grep skipped "$WORK/g-tests/out/logs/vitest.log")" "fail skipped: a page"
+expect "an advisory for what the frontend bundles is the crate's" "$(saw g-tests 'r["audit-crate"], r["audit-workspace"], r["audit-example"]')" "('fail', 'fail', 'fail')"
 expect "an upgrade from the commit itself is blocked"  "$(saw g-tests 'r["minimal-host"], r["laravel-new"]')" "('blocked', 'blocked')"
 
-expect "uncommitted changes stop it before a check"    "$(cat "$WORK/g-dirty/exit") $(ls "$WORK/g-dirty/out")" "1 "
+expect "a runtime the compatibility table lacks fails" "$(saw g-rules 'r["toolchain"]')" "fail"
+expect "and a combination of features that doesn't compile" "$(saw g-rules 'r["clippy"], r["features"]')" "('pass', 'fail')"
+expect "and a package without its README"              "$(saw g-rules 'r["package"]')" "fail"
+expect "and a migration the release shipped, changed"  "$(saw g-rules 'r["since-release"]')" "fail"
+expect "and axe with a violation, or without a page"   "$(saw g-rules 'r["app"], r["app-axe"], r["preview"], r["preview-axe"]')" "('pass', 'fail', 'pass', 'fail')"
+expect "and rows that moved"                           "$(saw g-rules 'r["read-only"]')" "fail"
+
+expect "uncommitted changes stop it before a check"    "$(cat "$WORK/g-dirty/exit") $(ls "$WORK/g-dirty/out" "$WORK/g-dirty/tmp" | grep -v :)" "1 "
+expect "a test that's committed with .only fails"      "$(grep -c 'forbidOnly: true,\|allowOnly: false,' "$VERIFY/../../playwright.config.ts" "$VERIFY/../../vite.config.ts" | cut -d: -f2 | paste -sd, -)" "1,1"
+
+# fresh-host.sh: a command in the middle of a step that fails, or does nothing, is the step's failure.
+host h-npm-ci 'npm ci @old=1'
+host h-npm-build 'npm run build @old=1'
+host h-frontend 'npm run build @old=nothing'
+host h-touches 'npm run build @new=touches'
+host h-cargo 'cargo build.* @new=1'
+host h-migrate 'host migrate --force @old=1'
+wait
+export APPLICATION=laravel-new
+host h-new 'laravel new.*=1'
+host h-new-nothing 'laravel new.*=nothing'
+host h-new-other 'laravel new.*=another'
+host h-start 'host verify:start.*=1'
+host h-real
+wait
+unset APPLICATION
+# step <name>: the step that failed, and what's changed in the repository under test.
+step() { echo "$(saw "$1" '[name for name in r if r[name] == "fail"]')$(git -C "$WORK/$1/repo" status --porcelain)$(ls "$WORK/$1/tmp")"; }
+expect "a new application, when nothing fails"         "$(cat "$WORK/h-real/exit") $(saw h-real 's["verdict"], s["counts"]["pass"]')" "0 ('pass', 17)"
+expect "a small one, which isn't laravel-new"          "$(cat "$WORK/h-pass/exit") $(saw h-pass 's["verdict"], s["counts"]["pass"], notes')" "2 ('incomplete', 17, {'laravel-new': 'APPLICATION=minimal: the application is one this script writes'})"
+expect "npm ci fails at the release"                   "$(step h-npm-ci)"      "['upgrade-from']"
+expect "the release's frontend doesn't build"          "$(step h-npm-build)"   "['upgrade-from']"
+expect "nor does it, and npm says it did"              "$(step h-frontend)"    "['upgrade-from']"
+expect "the build changes a file of the source"        "$(step h-touches)"     "['install']"
+expect "the commit doesn't compile, and an earlier application is there" "$(step h-cargo)" "['install']"
+expect "nor does it, and cargo says it did"            "$(step h-program)"     "['install']"
+expect "a migration fails at the release"              "$(step h-migrate)"     "['upgrade-from']"
+expect "a page that isn't 200"                         "$(step h-page)"        "['install-browse']"
+expect "a run that doesn't start"                      "$(step h-start)"       "['install-run']"
+expect "laravel new fails, and nothing is written anywhere else" "$(step h-new)" "['laravel-new']"
+expect "it says it's done, and made nothing"           "$(step h-new-nothing)" "['laravel-new']"
+expect "it made an application Spinto can't be added to" "$(step h-new-other)" "['add-spinto']"
+expect "no check relies on set -e, which does nothing there" "$(grep -lE '^ +set -[a-z]*e' "$VERIFY"/*.sh "$VERIFY"/../demo/*.sh)" ""
+
+# The recovery scripts themselves, with a run that never starts: what they say is their exit code.
+for script in recovery-suite worker-interruption; do
+  sandbox "$script" 'app demo:start.*=1'
+  ( cd "$WORK/recovery" && PATH="$WORK/$script/bin:$PATH" TMPDIR="$WORK/$script/tmp" DATABASE_URL=none SPINTO_VERIFY_BIN="$WORK/$script/bin/app" \
+      "scripts/verify/$script.sh" "$WORK/$script/out" > "$WORK/$script/said" 2>&1; echo $? > "$WORK/$script/exit" ) &
+done
+wait
+expect "a suite whose runs never start fails"          "$(cat "$WORK/recovery-suite/exit") $(tail -1 "$WORK/recovery-suite/out/verdicts.txt")" "1 SUITE FAIL 0/5"
+expect "and so does the other one"                     "$(cat "$WORK/worker-interruption/exit") $(tail -1 "$WORK/worker-interruption/out/verdicts.txt")" "1 SUITE FAIL 0/1"
 
 [ "$FAILED" = 0 ] && echo "the gate holds"
 exit "$FAILED"

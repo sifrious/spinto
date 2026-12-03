@@ -28,5 +28,7 @@ export default defineConfig({
         environment: 'jsdom',
         include: ['resources/js/**/*.test.{ts,tsx}'],
         setupFiles: ['resources/js/test/setup.ts'],
+        // A committed `.only` leaves out every other test, and the run still passes.
+        allowOnly: false,
     },
 });

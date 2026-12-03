@@ -110,6 +110,7 @@ record_stall() {
 
 run_status() { q "select status from workflow_runs where id = '$1'"; }
 status_is() { [ "$(run_status "$1")" = "$2" ]; }
+observed() { [ "$(q "select count(*) from spinto_observations where subject = '$1'")" -ge 1 ]; }
 finished() { run_status "$1" | grep -qE '^(completed|failed|cancelled)$'; }
 waiting_for_token() { [ "$(q "select count(*) from workflow_steps where run_id = '$1' and kind = 'wait' and status = 'pending'")" -ge 1 ]; }
 step_status_is() { [ "$(q "select status from workflow_steps where run_id = '$1' and name = '$2'")" = "$3" ]; }
@@ -146,6 +147,8 @@ snapshot() {
     q "select row_to_json(e) from (select step, attempt, created_at from side_effects where run_id = '$RUN' order by id) e"
   } > "$DIR/$name.jsonl"
   log "snapshot $name"
+  # Spinto's observer writes every two seconds. Before that, the reader has no observation of the run to check.
+  wait_until "Spinto's observer has written about the run" 10 observed "$RUN" || true
   compare_reader "$name"
 }
 
@@ -164,41 +167,49 @@ reader_was() {
   esac
 }
 
+# The rows the reader is compared with: the run's, and one for each of its steps.
+reader_rows() {
+  q "select row_to_json(r) from (select status from workflow_runs where id = '$RUN') r" \
+    && q "select row_to_json(s) from (select kind, name, status, tries from workflow_steps where run_id = '$RUN' order by id) s"
+}
+
 # Compares the reader's spinto.v1 detail with the rows and with `workflow:show --json`, the way the
 # reader's own PostgreSQL test does, and with what the reader's evidence checks say themselves.
-# The worker keeps going while this runs, so a disagreement is read again twice before it counts.
-# Updates READER: match, blocked (the reader couldn't read, or one of its checks was blocked) or mismatch.
+# The worker keeps going while this runs, so the rows are read before and after. Only when they moved in between is
+# a disagreement about them read again, and every read's files are kept. Anything else counts the first time.
+# Updates READER: match, blocked (the reader couldn't read, one of its checks didn't pass or wasn't there, or the rows
+# moved every time) or mismatch.
 compare_reader() {
-  local stage="$1" code attempt
-  local prefix="$DIR/reader/$stage"
+  local stage="$1" code attempt said prefix
   mkdir -p "$DIR/reader"
 
-  for attempt in 1 2 3; do
+  for attempt in 1 2 3 4 5; do
+    prefix="$DIR/reader/$stage"
+    [ "$attempt" -eq 1 ] || prefix="$prefix-read-$attempt"
     code=0
+    reader_rows > "$prefix.before.jsonl" || code=$?
     "$BIN" demo:reader "$RUN" > "$prefix.json" 2> "$prefix.stderr" || code=$?
+    "$BIN" workflow:show "$RUN" --json > "$prefix.cli.json" 2>/dev/null || true
+    reader_rows > "$prefix.rows.jsonl" || code=$?
     if [ "$code" -ne 0 ]; then
-      echo "READER BLOCKED: demo:reader exited $code: $(tr '\n' ' ' < "$prefix.stderr")" > "$prefix.compare.txt"
+      echo "READER BLOCKED: the rows or demo:reader couldn't be read: exit $code: $(tr '\n' ' ' < "$prefix.stderr")" > "$prefix.compare.txt"
       log "reader at $stage: blocked (exit $code)"
       reader_was blocked
       return 0
     fi
-    "$BIN" workflow:show "$RUN" --json > "$prefix.cli.json" 2>/dev/null || true
-    {
-      q "select row_to_json(r) from (select status from workflow_runs where id = '$RUN') r"
-      q "select row_to_json(s) from (select kind, name, status, tries from workflow_steps where run_id = '$RUN' order by id) s"
-    } > "$prefix.rows.jsonl"
 
-    python3 -I "$REPO_DIR/scripts/verify/compare_reader.py" "$prefix.json" "$prefix.rows.jsonl" "$prefix.cli.json" > "$prefix.compare.txt" || code=$?
-    if [ "$code" -eq 0 ]; then
-      log "reader at $stage: $(head -1 "$prefix.compare.txt")"
-      reader_was match
-      return 0
-    fi
-    sleep 0.5
+    python3 -I "$REPO_DIR/scripts/verify/compare_reader.py" "$prefix.json" "$prefix.rows.jsonl" "$prefix.cli.json" "$prefix.before.jsonl" > "$prefix.compare.txt" || code=$?
+    said="$(tr '\n' ' ' < "$prefix.compare.txt")"
+    log "reader at $stage, read $attempt: $said"
+    case "$code" in
+      0) reader_was match; return 0 ;;
+      75) sleep 0.5 ;;
+      77) reader_was blocked; return 0 ;;
+      *) reader_was mismatch; return 0 ;;
+    esac
   done
-
-  log "reader at $stage: $(tr '\n' ' ' < "$prefix.compare.txt")"
-  if [ "$code" -eq 77 ]; then reader_was blocked; else reader_was mismatch; fi
+  log "reader at $stage: the rows moved during all $attempt reads"
+  reader_was blocked
 }
 
 # Checks one expectation of the current scenario and records it.

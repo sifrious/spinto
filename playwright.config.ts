@@ -16,6 +16,8 @@ const previewPort = process.env.SPINTO_PREVIEW_PORT ?? '5199';
 export default defineConfig({
     testDir: 'tests/browser',
     fullyParallel: true,
+    // A committed `.only` leaves out every other test, and the run still passes.
+    forbidOnly: true,
     reporter: 'list',
     // Vite's dev server may reload the preview once while it first compiles the stylesheet.
     retries: 1,

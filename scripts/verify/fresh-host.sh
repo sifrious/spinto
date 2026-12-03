@@ -35,7 +35,7 @@ VERIFY="$REPO/scripts/verify"
 FROM="${FROM:-v0.1.0}"
 PG="${POSTGRES:-postgres://127.0.0.1}"
 
-WORK="$(mktemp -d -t spinto-fresh-host)"
+WORK="$(mktemp -d -t spinto-fresh-host)" && WORK="$(cd "$WORK" && pwd -P)" || exit 1
 HOST_DIR="$WORK/host"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$WORK/target}"
 BIN="$CARGO_TARGET_DIR/debug/spinto-host"
@@ -61,6 +61,8 @@ trap clean_up EXIT
 trap 'exit 130' INT TERM HUP
 
 missing() { echo "$1"; exit 77; }
+# Goes into a folder of this run's own, or ends the step. Nothing a step writes ever lands anywhere else.
+enter() { cd "$1" && [[ "$(pwd -P)/" = "$WORK/"* ]] || { echo "$1 isn't a folder of this run"; exit 1; }; }
 
 prerequisites() (
   psql "$PG/postgres" -tAc 'select version()' || missing "no PostgreSQL server at $PG"
@@ -71,14 +73,12 @@ prerequisites() (
 
 # `laravel new <name> --rust`, the way a newcomer starts.
 laravel_new() (
-  set -e
   local cli="${LARAVEL_CLI:-laravel}" version
   version="$("$cli" --version 2>/dev/null | head -1)" || version="nothing"
   [[ "$version" = "Laravel CLI"* ]] \
     || missing "the Laravel CLI for Rust isn't installed: \`$cli --version\` says ${version:-nothing}, and it should start with Laravel CLI"
-  cd "$WORK"
-  "$cli" new spinto-host --rust --no-interaction
-  mv spinto-host "$HOST_DIR"
+  enter "$WORK"
+  "$cli" new spinto-host --rust --no-interaction && mv spinto-host "$HOST_DIR" || exit 1
   echo "note: $version, at $(command -v "$cli")"
 )
 
@@ -86,10 +86,9 @@ laravel_new() (
 clone() { git clone -q "$REPO" "$WORK/spinto"; }
 
 minimal_host() (
-  set -e
-  mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations"
-  cd "$HOST_DIR"
-  cat > Cargo.toml <<'TOML'
+  mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations" || exit 1
+  enter "$HOST_DIR"
+  cat > Cargo.toml <<'TOML' || exit 1
 [package]
 name = "spinto-host"
 version = "0.1.0"
@@ -105,9 +104,9 @@ name = "app"
 laravel-rust = { version = "0.1.4", features = ["database-postgres", "database-sqlite"] }
 serde = { version = "1", features = ["derive"] }
 TOML
-  printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs
-  printf 'fn main() -> std::process::ExitCode {\n    app::configure().run()\n}\n' > src/main.rs
-  cat > src/app.rs <<'RUST'
+  printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs || exit 1
+  printf 'fn main() -> std::process::ExitCode {\n    app::configure().run()\n}\n' > src/main.rs || exit 1
+  cat > src/app.rs <<'RUST' || exit 1
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
@@ -116,36 +115,36 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(laravel::db::migrations!("database/migrations"))
 }
 RUST
-  echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs
+  echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs || exit 1
   echo 'laravel::queue::tables!();' > database/migrations/0001_01_01_000002_create_jobs_table.rs
 )
 
 # What the installation guide has you add: the provider, who may look, and the workflow store's tables.
 add_spinto() (
-  set -e
-  cd "$HOST_DIR"
-  cp "$VERIFY/host/verify_spinto.rs" src/verify_spinto.rs
+  enter "$HOST_DIR"
+  cp "$VERIFY/host/verify_spinto.rs" src/verify_spinto.rs || exit 1
   perl -pi -e 's|^\[dependencies\]$|[dependencies]\nspinto = { path = "../spinto" }|' Cargo.toml
   perl -0pi -e 's/^mod app;/mod app;\nmod verify_spinto;/m' src/lib.rs
   perl -0pi -e 's/Application::configure\(\)\n/Application::configure()\n        .with_providers(|providers| {\n            providers.add(spinto::Spinto::new().authorize(crate::verify_spinto::SpintoAccess));\n        })\n/' src/app.rs
-  ls database/migrations | grep -q workflow || echo 'laravel::workflow::tables!();' > database/migrations/2026_01_01_000000_create_workflow_tables.rs
-  grep -q '^spinto = ' Cargo.toml && grep -q 'with_providers' src/app.rs && grep -q 'mod verify_spinto;' src/lib.rs
+  ls database/migrations | grep -q workflow || echo 'laravel::workflow::tables!();' > database/migrations/2026_01_01_000000_create_workflow_tables.rs || exit 1
   cat Cargo.toml src/app.rs
+  # Perl says nothing when it finds nothing to change.
+  grep -q '^spinto = ' Cargo.toml && grep -q 'spinto::Spinto::new()' src/app.rs && grep -q 'mod verify_spinto;' src/lib.rs
 )
 
-# Puts the clone at a version, builds it into the application and runs the migrations: installing,
-# upgrading and rolling back are the same four commands.
+# Puts the clone at a version, builds it into the application and runs the migrations: installing, upgrading and
+# rolling back are the same four commands. The frontend and the application that were there before are removed first,
+# so neither can stand in for one that isn't built.
 install() (
-  set -e
-  cd "$WORK/spinto"
-  git -c advice.detachedHead=false checkout -q "$1"
+  enter "$WORK/spinto"
+  rm -f dist/app.js dist/app.css && git checkout -q --detach "$1" || exit 1
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse "$1^{commit}")" ] || { echo "the clone isn't at $1"; exit 1; }
   git log -1 --format='%H %s'
-  npm ci
-  npm run build
-  cd "$HOST_DIR"
-  cargo build --bin spinto-host
-  "$BIN" migrate --force
-  "$BIN" migrate:status
+  npm ci && npm run build && [ -s dist/app.js ] && [ -s dist/app.css ] || exit 1
+  [ -z "$(git status --porcelain)" ] || { echo "the build changed the source:"; git status --short; exit 1; }
+  enter "$HOST_DIR"
+  rm -f "$BIN" && cargo build --bin spinto-host && [ -x "$BIN" ] || exit 1
+  "$BIN" migrate --force && "$BIN" migrate:status
 )
 
 new_database() {
@@ -180,7 +179,7 @@ work() {
   echo "$line"
   echo "$line" | sed -E 's/run=([^ ]*) batch=([^ ]*)/\1 \2/' > "$WORK/$1"
   local run batch
-  read -r run batch < "$WORK/$1"
+  read -r run batch < "$WORK/$1" && [ -n "$batch" ] || { echo "the run and the batch didn't start"; stop_all; return 1; }
   until [ "$(psql "$DATABASE_URL" -tAc "select (select status from workflow_runs where id = '$run') || ' ' || (select pending_jobs = failed_jobs from job_batches where id = '$batch')")" = "completed true" ]; do
     sleep 0.5
     waited=$((waited + 1))
