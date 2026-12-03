@@ -87,7 +87,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | definitions | distinct workflow names with counts, first and last seen, observed entry names | R16 |
 | redacted payloads | stored payloads with credential paths replaced, `hidden_context` removed and size cut | R2, R3 |
 | queue depth now | the driver's sizes for each configured connection and queue, given for the read or at most a second before it, or its last answer marked stale | R20, R120 |
-| last driver answer | per connection and queue, in the process's memory only: when it was asked, when it answered, its last sizes, the last failure's reason and when to ask again. At most 256, lost when the process stops | R120, R121 |
+| last driver answer | per connection and queue, in the process's memory only: when it was asked, when it answered, its last sizes, the last failure's reason and when to ask again. At most 256 of a connection besides its own queue, lost when the process stops | R120, R121 |
 | batch progress | total, pending, failed and finished counts from the batch record | R22 |
 | run history | Observation rows for a run merged with the derived timeline, with gaps where no observation covers a span of time | R18, R19 |
 | job history | `job-attempt` and `job-failed` observations for one job, in attempt order | R23 |

@@ -39,6 +39,8 @@ enum Does {
 struct Backend {
     does: Arc<Mutex<BTreeMap<String, Does>>>,
     asked: Arc<AtomicUsize>,
+    /// How often each queue was asked for, by `connection:queue`.
+    each: Arc<Mutex<BTreeMap<String, usize>>>,
     cancelled: Arc<AtomicUsize>,
 }
 
@@ -57,6 +59,10 @@ impl Backend {
 
     fn asked(&self) -> usize {
         self.asked.load(Ordering::SeqCst)
+    }
+
+    fn asked_for(&self, queue: &str) -> usize {
+        self.each.lock().unwrap().get(queue).copied().unwrap_or(0)
     }
 }
 
@@ -103,6 +109,8 @@ impl Driver for ProbeDriver {
 
     async fn sizes(&self, queue: &str) -> laravel::Result<Option<QueueSizes>> {
         self.backend.asked.fetch_add(1, Ordering::SeqCst);
+        let name = format!("{}:{queue}", self.name);
+        *self.backend.each.lock().unwrap().entry(name).or_default() += 1;
         let mut cancelled = Cancelled(Arc::clone(&self.backend.cancelled), false);
         let does = {
             let does = self.backend.does.lock().unwrap();
@@ -214,9 +222,13 @@ fn named(connection: &str, from: usize, count: usize) -> Vec<(String, String)> {
 }
 
 async fn list_queues(app: &Application, queues: &[String]) -> Value {
+    call(app, "list_queues", json!({ "queues": queues })).await
+}
+
+async fn call(app: &Application, tool: &str, arguments: Value) -> Value {
     let call = json!({
         "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "list_queues", "arguments": { "queues": queues } },
+        "params": { "name": tool, "arguments": arguments },
     });
     let answer = app
         .post("/spinto/mcp")
@@ -494,6 +506,146 @@ async fn one_queue_that_fails_doesnt_stop_the_others_on_its_connection() {
     .await;
 }
 
+/// The connection's own queue says whether a failure is the driver's, so it's asked beside a named one.
+#[laravel::test]
+async fn a_name_that_doesnt_exist_hides_no_queue_beside_it_or_after_it() {
+    let slow = Does::AnswerAfter(Duration::from_millis(100), 4);
+    let backend = Backend::new(&[("jobs", slow), ("jobs:missing", Does::Fail)]);
+    host(&backend)
+        .scope(async || {
+            let mut names = vec![("jobs".to_owned(), "missing".to_owned())];
+            names.extend(named("jobs", 0, 19));
+            let depths = Queues::new().depths_and(&names).await.unwrap();
+            for row in depths.iter().filter(|row| row.connection == "jobs") {
+                let expected = if row.queue == "missing" {
+                    (ProbeState::Unavailable, Some(ProbeReason::Failed))
+                } else {
+                    (ProbeState::Fresh, None)
+                };
+                assert_eq!(state(row), expected, "{}", row.queue);
+            }
+        })
+        .await;
+
+    let backend = Backend::new(&[("jobs", Does::Answer(4)), ("jobs:missing", Does::Fail)]);
+    host(&backend)
+        .scope(async || {
+            let queues = Queues::new();
+            queues.depth("jobs", "missing").await.unwrap();
+            let next = queues.depth("jobs", "emails").await.unwrap();
+            assert_eq!(state(&next), (ProbeState::Fresh, None));
+        })
+        .await;
+}
+
+/// When a pause ends, one question finds out whether the driver is back, however many readers there
+/// are and whatever they name. When it is, the same read asks for the rest.
+#[laravel::test]
+async fn one_question_ends_a_pause() {
+    for failing in [Does::Fail, Does::Stall] {
+        let backend = Backend::new(&[("jobs", Does::Answer(4))]);
+        let app = host(&backend);
+        app.scope(async || {
+            let queues = Queues::new();
+            queues.depths().await;
+            backend.set("jobs", failing);
+            tokio::time::sleep(probes::FRESH_FOR + Duration::from_millis(50)).await;
+            queues.depths().await;
+            tokio::time::sleep(probes::FIRST_PAUSE + Duration::from_millis(50)).await;
+
+            let asked = backend.asked();
+            let started = Instant::now();
+            let names: Vec<_> = (0..6).map(|n| named("jobs", n * 20, 20)).collect();
+            let (a, b, c, d, e, f) = tokio::join!(
+                queues.depths_and(&names[0]),
+                queues.depths_and(&names[1]),
+                queues.depths_and(&names[2]),
+                queues.depths_and(&names[3]),
+                queues.depths_and(&names[4]),
+                queues.depths_and(&names[5]),
+            );
+            assert_eq!(backend.asked(), asked + 1, "{failing:?}");
+            assert!(started.elapsed() < Duration::from_secs(1));
+            for depths in [a, b, c, d, e, f] {
+                let depths = depths.unwrap();
+                assert_eq!(state(depth(&depths, "jobs")).0, ProbeState::Stale);
+                assert_eq!(
+                    state(depths.last().unwrap()),
+                    (ProbeState::NotAsked, Some(ProbeReason::Paused))
+                );
+            }
+
+            backend.set("jobs", Does::Answer(5));
+            // A driver that never answers settles when the question is cancelled.
+            let settles = Duration::from_secs(SIZES_TIMEOUT_SECONDS.unsigned_abs());
+            tokio::time::sleep(settles + 2 * probes::FIRST_PAUSE + Duration::from_millis(100))
+                .await;
+            let depths = queues.depths_and(&names[0]).await.unwrap();
+            for row in depths.iter().filter(|row| row.connection == "jobs") {
+                assert_eq!(state(row), (ProbeState::Fresh, None), "{}", row.queue);
+            }
+        })
+        .await;
+    }
+}
+
+/// During its connection's pause, a queue that answered last time has one question of its own, and
+/// none when that failed.
+#[laravel::test]
+async fn a_queue_that_answered_is_asked_once_during_its_connections_pause() {
+    let backend = Backend::new(&[("jobs", Does::Answer(4))]);
+    let app = host(&backend);
+    app.scope(async || {
+        let queues = Queues::new();
+        let emails = [("jobs".to_owned(), "emails".to_owned())];
+        queues.depths_and(&emails).await.unwrap();
+        backend.set("jobs", Does::Fail);
+        tokio::time::sleep(probes::FRESH_FOR + Duration::from_millis(50)).await;
+        queues.depths().await;
+        tokio::time::sleep(probes::FIRST_PAUSE + Duration::from_millis(50)).await;
+        // The second pause of the connection: 10 seconds. The queue's own first one is 5.
+        queues.depths().await;
+
+        queues.depths_and(&emails).await.unwrap();
+        assert_eq!(backend.asked_for("jobs:emails"), 2);
+        tokio::time::sleep(probes::FIRST_PAUSE + Duration::from_millis(50)).await;
+        queues.depths_and(&emails).await.unwrap();
+        assert_eq!(backend.asked_for("jobs:emails"), 2);
+    })
+    .await;
+}
+
+/// 256 named queues hold the last counts of a driver that's down. They take no other connection's
+/// room, and once the driver answers they make way for a new name.
+#[laravel::test]
+async fn queues_that_failed_once_make_way_when_their_driver_is_back() {
+    let backend = Backend::new(&[("jobs", Does::Answer(4)), ("other", Does::Answer(2))]);
+    let app = host(&backend);
+    app.scope(async || {
+        let queues = Queues::new();
+        let names = named("jobs", 0, probes::MAX_REMEMBERED);
+        queues.depths_and(&names).await.unwrap();
+        backend.set("jobs", Does::Fail);
+        tokio::time::sleep(probes::FRESH_FOR + Duration::from_millis(50)).await;
+        let depths = queues.depths_and(&names).await.unwrap();
+        assert!(
+            depths
+                .iter()
+                .all(|row| row.connection != "jobs" || row.pending == Known::value(4))
+        );
+
+        let other = queues.depth("other", "emails").await.unwrap();
+        assert_eq!(state(&other), (ProbeState::Fresh, None));
+
+        backend.set("jobs", Does::Answer(5));
+        tokio::time::sleep(probes::FIRST_PAUSE + Duration::from_millis(50)).await;
+        let new = queues.depth("jobs", "new").await.unwrap();
+        assert_eq!(state(&new), (ProbeState::Fresh, None));
+        assert_eq!(new.pending, Known::value(5));
+    })
+    .await;
+}
+
 #[laravel::test]
 async fn naming_queues_costs_no_other_queue_its_last_counts() {
     let backend = Backend::new(&[
@@ -515,12 +667,11 @@ async fn naming_queues_costs_no_other_queue_its_last_counts() {
             queues.depth(&connection, &queue).await.unwrap();
         }
         // Spinto remembers only so many: the first of them is asked again, and the last isn't.
-        let asked = backend.asked();
         let last = format!("queue{}", many - 1);
         queues.depth("busy", &last).await.unwrap();
-        assert_eq!(backend.asked(), asked);
+        assert_eq!(backend.asked_for(&format!("busy:{last}")), 1);
         queues.depth("busy", "queue0").await.unwrap();
-        assert_eq!(backend.asked(), asked + 1);
+        assert_eq!(backend.asked_for("busy:queue0"), 2);
 
         // `idle` was asked before all of them, and goes down only now.
         backend.set("idle", Does::Fail);
@@ -639,6 +790,30 @@ async fn an_agents_text_marks_counts_from_an_earlier_answer() {
         .unwrap();
     assert!(line.contains("4 pending"), "{line}");
     assert!(line.contains("STALE: these counts are from"), "{line}");
+}
+
+#[laravel::test]
+async fn an_agents_text_says_that_a_driver_is_being_asked() {
+    let backend = Backend::new(&[("jobs", Does::Stall)]);
+    let app = host(&backend);
+    let sizes = async || {
+        let answer = call(&app, "get_runtime_capabilities", json!({})).await;
+        let text = answer["content"][0]["text"].as_str().unwrap().to_owned();
+        text.lines()
+            .find(|line| line.starts_with("Queue sizes:"))
+            .unwrap()
+            .to_owned()
+    };
+    assert!(sizes().await.contains("not asked yet"));
+
+    let asking = app.scope(async || Queues::new().depths().await);
+    let during = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        sizes().await
+    };
+    let (_, during) = tokio::join!(asking, during);
+    assert!(during.contains("being asked now"), "{during}");
+    assert!(!during.contains("not asked yet"), "{during}");
 }
 
 #[laravel::test]

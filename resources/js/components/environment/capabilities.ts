@@ -89,7 +89,9 @@ function sizes(size: SizeSupport): CapabilityRow {
               : `${driver} estimates its counts, so they are marked approximate.`;
 
     if (probe?.state === 'notAsked') {
-        return row({ ...fields, status: 'notAsked', detail: `${counts} Spinto hasn’t asked it since the application started: opening Queues does.` });
+        const asked = probe.askedAt ? 'Spinto is asking it, and has no answer yet.' : 'Spinto hasn’t asked it since the application started: opening Queues does.';
+
+        return row({ ...fields, status: 'notAsked', detail: `${counts} ${asked}` });
     }
     if (probe?.reason && (probe.state === 'stale' || probe.state === 'unavailable')) {
         return row({ ...fields, status: 'unavailable', detail: probe.state === 'stale' ? `${counts} Spinto shows its last answer, marked stale.` : counts, reason: probe.detail });

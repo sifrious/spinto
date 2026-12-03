@@ -82,10 +82,12 @@ To keep a driver that's slow or down from being asked over and over:
 - Readers at the same time share one question. Two people with the queues page open don't double the calls.
 - An answer is reused for 1 second.
 - After a failure, Spinto leaves the driver alone for 5 seconds, then 10, 20 and 40, up to a minute. The next answer clears the pause.
-- The pause is the connection's. While it lasts, naming a queue Spinto hasn't asked for, in `depths_and`, `depth` or the MCP tool `list_queues`, asks nothing: that row is `notAsked` with the reason `paused`. A queue that answered last time still gets its own question, and so does the connection's own queue when its own pause ends. An error about one queue while another one answers pauses only that queue.
+- The pause is the connection's. While it lasts, naming a queue Spinto hasn't asked for, in `depths_and`, `depth` or the MCP tool `list_queues`, asks nothing: that row is `notAsked` with the reason `paused`. A queue that answered last time still gets one question of its own, and so does the connection's own queue when its own pause ends.
+- One question ends a pause, however many readers there are and however many queues they name. A read waits up to a quarter of a second for it. When the driver answers it, the same read asks for the other queues, and otherwise they stay as they were.
+- An error about one queue while another one answers pauses only that queue. So a read that names a queue asks for the connection's own queue too, `depth` included, and an error waits for that answer before it counts as the connection's.
 - A driver whose last question failed is asked again in the background. A read waits a quarter of a second for it, shows what Spinto has, and the next read has the answer.
 - One read asks at most 16 drivers at once, and the others as those finish.
-- Spinto remembers each connection's own queue, and 256 named ones. The one it asked for longest ago makes way for a new one, but never one that holds the last counts of a driver that's down. When all 256 do, a new name is `notAsked` with the reason `noRoom`. How many names one call takes is a limit of `list_queues`, not of this.
+- For each connection, Spinto remembers its own queue and 256 named ones. The one it asked for longest ago makes way for a new one. One that holds the last counts of a driver that's down makes way last, and only when nobody has named it for 5 minutes or the connection has answered since. When all 256 are kept, a new name is `notAsked` with the reason `noRoom`. How many names one call takes is a limit of `list_queues`, not of this.
 
 Two things follow that are worth knowing while you're looking at an outage:
 
@@ -107,7 +109,7 @@ The budget for the queues page is 2.5 seconds for the first read after a driver 
 
 The rows with no driver down read back to back, so "now" mostly reuses an answer. A driver that answers in half a second was asked 210 times by 10 people reading 20 times each. The same reads now reach it twice.
 
-Spinto keeps the last answer for each connection and queue in the process's memory: at most 256 of them, one set per application, gone when it stops. Nothing is written to a table or a cache store, so two server processes each ask for themselves.
+Spinto keeps the last answer for each connection and queue in the process's memory: at most 256 of each connection besides its own queue, one set per application, gone when it stops. Nothing is written to a table or a cache store, so two server processes each ask for themselves.
 
 <a name="failed-jobs"></a>
 ## Failed Jobs

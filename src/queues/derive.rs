@@ -187,7 +187,7 @@ pub fn probe_detail(driver: &str, reason: ProbeReason) -> String {
             "the `{driver}` driver just failed for another queue on this connection, so Spinto isn't asking it for more queues yet"
         ),
         ProbeReason::NoRoom => format!(
-            "Spinto remembers at most {MAX_REMEMBERED} named queues, and all of them are being asked or hold the last counts of a driver that's down"
+            "Spinto remembers at most {MAX_REMEMBERED} named queues of a connection, and all of this one's are being asked or hold the last counts of a driver that's down"
         ),
         ProbeReason::NotCompiled => format!(
             "the `{driver}` driver isn't compiled into the application: `laravel-rust` needs its `{}` feature",

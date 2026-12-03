@@ -85,11 +85,17 @@ impl Queues {
     }
 
     /// One named queue on a configured connection, such as a queue the connection's workers serve
-    /// besides its own.
+    /// besides its own. The connection's own queue is asked too, so a name that fails is told from a
+    /// driver that does.
     pub async fn depth(&self, connection: &str, queue: &str) -> laravel::Result<QueueDepth> {
         let target = target(connection, queue)?;
+        let own = own_queues()
+            .into_iter()
+            .filter(|own| own.connection == connection && own.queue != queue);
+        let targets: Vec<QueueTarget> = own.chain([target]).collect();
+        let mut depths = self.ask(&targets).await;
 
-        Ok(self.ask(std::slice::from_ref(&target)).await.remove(0))
+        Ok(depths.remove(depths.len() - 1))
     }
 
     async fn ask(&self, targets: &[QueueTarget]) -> Vec<QueueDepth> {

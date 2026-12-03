@@ -434,6 +434,9 @@ pub(crate) fn capabilities_text(capabilities: &QueueCapabilities) -> String {
                     other => known(&strip(other)),
                 },
                 match &size.probe {
+                    Some(probe)
+                        if probe.state == ProbeState::NotAsked && probe.asked_at.is_some() =>
+                        " by its kind, being asked now",
                     Some(probe) if probe.state == ProbeState::NotAsked =>
                         " by its kind, not asked yet (list_queues asks it)",
                     _ => "",

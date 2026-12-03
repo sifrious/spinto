@@ -8,6 +8,7 @@ import { renderPage } from '../../test/render';
 import { CloudOwned, CloudPointer } from '../platform/Cloud';
 import type { Platform } from '../platform/types';
 import { driverSizes } from '../queues/testing';
+import { labelFor } from '../ui/tone';
 import { capabilityGroups, flag } from './capabilities';
 
 // The reader's output for the onboarding example's Postgres store.
@@ -80,6 +81,13 @@ describe('capability rows', () => {
 
         expect(rowOf(value, 'sizes:database')).toMatchObject({ status: 'notAsked', reason: null });
         expect(rowOf(value, 'sizes:database').detail).toContain('opening Queues does');
+
+        const sizes = driverSizes().map((size, index) => (index === 0 ? { ...size, probe: { ...size.probe!, askedAt: '2026-12-02T12:00:00Z' } } : size));
+        const asking = { ...value, queues: { ...value.queues, sizes } };
+
+        expect(rowOf(asking, 'sizes:database').detail).toContain('Spinto is asking it, and has no answer yet.');
+        expect(rowOf(asking, 'sizes:database').detail).not.toContain('since the application started');
+        expect(labelFor('notAsked')).toBe('No answer yet');
         expect(rowOf(value, 'sizes:sqs')).toMatchObject({ status: 'unavailable', reason: "the `sqs` driver didn't answer within 2 seconds" });
         expect(rowOf(value, 'sizes:sqs').detail).toContain('marked stale');
         expect(rowOf(value, 'sizes:cloud')).toMatchObject({ status: 'unavailable' });
