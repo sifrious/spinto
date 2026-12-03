@@ -22,6 +22,8 @@ mod queue_schema {
     laravel::queue::tables!();
 }
 
+const TOKEN: &str = "drift-test-token-0123456789abcdef-0123456789";
+
 struct Anyone;
 
 impl spinto::Authorize for Anyone {
@@ -56,6 +58,7 @@ async fn host(
             ("SESSION_DRIVER", "memory"),
             ("QUEUE_CONNECTION", "database"),
             ("WORKFLOW_STORE", "database"),
+            ("SPINTO_MCP_TOKEN", TOKEN),
         ])
         .with_config(move |config, _| {
             config.database.default = "primary".into();
@@ -185,5 +188,24 @@ async fn worker_check_ins_that_cant_be_read_arent_no_workers() {
     assert!(
         environment.contains("spinto_worker_sightings.queues"),
         "the environment names it: {environment}"
+    );
+
+    // An agent that reads only the text is told too.
+    let agent = app
+        .post("/spinto/mcp")
+        .header("host", "localhost")
+        .header("authorization", format!("Bearer {TOKEN}"))
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .header("mcp-protocol-version", "2025-06-18")
+        .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_runtime_capabilities","arguments":{}}}"#)
+        .await;
+    agent.assert_ok();
+    let text = agent.json()["result"]["content"][0]["text"].clone();
+    assert!(
+        text.as_str()
+            .unwrap()
+            .contains("Missing: spinto_worker_sightings.queues."),
+        "its text names it: {text}"
     );
 }
