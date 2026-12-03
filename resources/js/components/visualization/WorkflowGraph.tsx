@@ -28,7 +28,7 @@ export const WorkflowGraph = memo(function WorkflowGraph({ graph, entries, runTo
     const [focused, setFocused] = useState<string | null>(null);
     const hint = useId();
 
-    const frontier = graph.nodes.find((node) => node.kind === 'frontier')?.id ?? null;
+    const frontier = graph.nodes.find((node) => node.id === 'run:frontier')?.id ?? null;
     const tabStop = [focused, selected, frontier, layout.nodes[0]?.node.id].find(
         (id): id is string => typeof id === 'string' && layout.nodes.some((placed) => placed.node.id === id),
     );

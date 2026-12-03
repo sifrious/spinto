@@ -24,8 +24,8 @@ export function WaitIndicator({ wait, now, title = 'Wait' }: { wait: ResolvedWai
                     </span>
                 </Fact>
                 <Fact label="State">
-                    {/* A purged run's wait has ended, and the store no longer says whether a resume or its timeout ended it. */}
-                    <StatusWord status={wait.state} label={wait.state === 'unknown' ? 'Ended, how is unknown' : undefined} />
+                    {/* The store deletes what ended a purged run's wait. Otherwise a record of the token wasn't read. */}
+                    <StatusWord status={wait.state} label={wait.state === 'unknown' && wait.resumedAt.state === 'unavailable' ? 'Ended, how is unknown' : undefined} />
                 </Fact>
                 <Fact label="Since">
                     <KnownValue value={wait.since} reason="below">

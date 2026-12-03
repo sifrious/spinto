@@ -31,7 +31,7 @@ use laravel::queue::events::{JobFailed, JobProcessed};
 use laravel::time::Timestamp;
 use laravel::workflow::events::{RunCancelled, RunCompleted, RunFailed};
 
-pub(crate) use self::read::observe;
+pub(crate) use self::read::{COARSE, observe};
 pub use self::read::{JobFilters, Unreadable};
 pub use self::record::{CAPACITY, flush, pending, record};
 use self::rows::{JOB_ATTEMPT, JOB_FAILED, ObservationRow, RUN_ENDED, SIGHTINGS};

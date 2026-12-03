@@ -7,16 +7,20 @@ use laravel::time::Timestamp;
 use super::CHECK_IN_EVERY;
 use super::derive::{self, retained_since};
 use super::rows::{OBSERVATIONS, SIGHTINGS};
-use super::store::{self, AttemptQuery};
+use super::store::{self, AttemptKey, AttemptQuery, MAX_GROUPS, MAX_WORKERS};
 use crate::config::SpintoConfig;
+use crate::contracts::evidence::ReadBound;
 use crate::contracts::observations::{AttemptTree, JobAttempt, JobHistory, JobThroughput, Workers};
 use crate::contracts::{
     Activity, AttemptOutcome, CheckOutcome, EntryKind, EvidenceCheck, Known, Paginated, Provenance,
     RunDetail, Source,
 };
-use crate::workflows::reader::{DEFAULT_PER_PAGE, DURATION_SAMPLE, MAX_PER_PAGE, since};
+use crate::cursor;
+use crate::workflows::reader::{
+    DEFAULT_PER_PAGE, DURATION_SAMPLE, MAX_PER_PAGE, sampled_durations, since,
+};
 use crate::workflows::redaction::{Names, redact_text};
-use crate::workflows::{Reader, ReaderError};
+use crate::workflows::{Reader, ReaderError, facts};
 
 /// The filters of the job history, as an agent or a page passes them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -38,6 +42,26 @@ fn given(value: Option<&String>) -> Option<String> {
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
 }
+
+/// The bounds that cut something.
+fn cut(bounds: impl IntoIterator<Item = ReadBound>) -> impl Iterator<Item = ReadBound> {
+    bounds.into_iter().filter(|bound| bound.reason.is_some())
+}
+
+/// Whether the default connection can send `at` back to the database as it is stored. One whose
+/// `time_precision` was lowered after the observation was written drops the rest of the time.
+fn carries(at: Timestamp) -> bool {
+    let database = &laravel::config().database;
+    let precision = database
+        .connections
+        .get(&database.default)
+        .map_or(6, |connection| u32::from(connection.time_precision.min(6)));
+
+    at.as_microsecond() % 10_i64.pow(6 - precision) == 0
+}
+
+/// Why the job history can't be paged past a time the connection can't send.
+pub(crate) const COARSE: &str = "the database connection's `time_precision` is lower than these attempts' times were stored with, so Spinto can't go on from one of them without losing attempts; set it back to 6 (`DB_TIME_PRECISION` for the default connection) to page through them";
 
 /// The trace viewer URL template and how many days observations are kept.
 fn settings() -> (Option<String>, u64) {
@@ -83,19 +107,28 @@ impl Reader {
             return Ok(None);
         }
         let now = self.now();
-        let rows = store::for_job(job).await.map_err(unreadable)?;
+        let found = store::for_job(job).await.map_err(unreadable)?;
         let (template, _) = settings();
-
-        Ok(derive::job_history(
+        let mut history = derive::job_history(
             job,
-            &rows,
+            &found.rows,
             template.as_deref(),
             &Self::policy(),
             provenance(OBSERVATIONS, Some(format!("subject={job}")), now),
-        ))
+        );
+        if let Some(history) = &mut history {
+            history
+                .bounds
+                .extend(cut([found.bound("observations", "the job")]));
+        }
+
+        Ok(history)
     }
 
-    /// Job attempts that ended, newest first.
+    /// Job attempts that ended, newest first. Every attempt in the table when the first page was
+    /// read is on exactly one page, as long as it is still there when its page is read and the
+    /// range still reaches it. An attempt the observer writes later is on the page its time
+    /// belongs to, if that page is still to come.
     pub async fn job_attempts(
         &self,
         filters: &JobFilters,
@@ -110,26 +143,27 @@ impl Reader {
             Some(range) => since(range, now)?,
             None => None,
         };
-        let before = match given(filters.cursor.as_ref()) {
-            Some(cursor) => Some(cursor.parse::<Timestamp>().map_err(|_| {
-                ReaderError::InvalidFilter(format!(
-                    "`{cursor}` isn't a cursor from the previous page"
-                ))
-                .into_error()
-            })?),
-            None => None,
-        };
+        let after = given(filters.cursor.as_ref())
+            .map(|cursor| {
+                cursor::decode::<AttemptKey>(&cursor, |(at, job, _)| {
+                    *at >= Timestamp::UNIX_EPOCH && !job.contains('\0')
+                })
+            })
+            .transpose()?;
+        if after.as_ref().is_some_and(|(at, _, _)| !carries(*at)) {
+            return Err(ReaderError::InvalidFilter(COARSE.into()).into_error());
+        }
         let query = AttemptQuery {
             name: given(filters.name.as_ref()),
             queue: given(filters.queue.as_ref()),
             outcome: given(filters.outcome.as_ref()),
             since,
-            before,
+            after,
             limit: u64::from(per_page) + 1,
         };
         // Job names show through the value patterns, so a name they'd change matches nothing:
         // otherwise the filter would confirm a guess at a credential the list hides.
-        let rows = if query
+        let mut attempts = if query
             .name
             .as_deref()
             .is_some_and(|name| redact_text(name) != name)
@@ -138,26 +172,44 @@ impl Reader {
         } else {
             store::job_attempts(&query).await.map_err(unreadable)?
         };
-        let (template, _) = settings();
-
-        let mut items = derive::job_attempt_list(&rows, template.as_deref(), &Self::policy());
-        let next_cursor = if items.len() > per_page as usize {
-            items.truncate(per_page as usize);
-            items
-                .last()
-                .and_then(|attempt| attempt.finished_at.as_value())
-                .map(ToString::to_string)
+        // The rows say where the next page starts, never the records made from them.
+        let mut bounds = Vec::new();
+        let next_cursor = if attempts.len() > per_page as usize {
+            attempts.truncate(per_page as usize);
+            let last = attempts.last().filter(|last| carries(last.at));
+            if last.is_none() {
+                bounds.push(ReadBound::cut(
+                    "jobAttempts",
+                    "Job attempts",
+                    u64::from(per_page),
+                    u64::from(per_page),
+                    Known::unknown("Spinto didn't count them"),
+                    format!("There are older ones, but {COARSE}."),
+                ));
+            }
+            last.map(|last| cursor::encode(&(last.at, &last.subject, last.attempt)))
         } else {
             None
         };
+        let around = store::around(&attempts).await.map_err(unreadable)?;
+        let (template, _) = settings();
 
         Ok(Paginated {
-            items,
+            items: derive::job_attempt_list(
+                &attempts,
+                &around.rows,
+                template.as_deref(),
+                &Self::policy(),
+            ),
             per_page,
             next_cursor,
             total: Known::unsupported(
                 "Spinto doesn't count job attempts; follow nextCursor to page through them",
             ),
+            bounds: bounds
+                .into_iter()
+                .chain(cut([around.bound("observations", "this page's jobs")]))
+                .collect(),
         })
     }
 
@@ -178,14 +230,18 @@ impl Reader {
             asked.unwrap_or(retained)
         };
 
-        let counts = store::attempt_counts(Some(since))
+        let (mut counts, names_cut) = store::attempt_counts(Some(since))
             .await
             .map_err(unreadable)?;
-        let durations = store::attempt_durations(Some(since), DURATION_SAMPLE)
+        let durations = store::attempt_durations(Some(since), DURATION_SAMPLE + 1)
             .await
             .map_err(unreadable)?;
+        if names_cut {
+            // Names the value patterns change can show alike, and the others may not be among these.
+            counts.retain(|(name, _, _)| redact_text(name) == *name);
+        }
 
-        Ok(derive::throughput(
+        let mut throughput = derive::throughput(
             range,
             since,
             now,
@@ -193,13 +249,40 @@ impl Reader {
             &durations,
             usize::try_from(DURATION_SAMPLE).unwrap_or(usize::MAX),
             clipped,
-        ))
+        );
+        if durations.len() as u64 > DURATION_SAMPLE {
+            throughput.bounds.push(sampled_durations("job attempts"));
+        }
+        // The numbers over every job stay exact: they're counted apart from the jobs.
+        if names_cut {
+            let totals = store::outcome_counts(Some(since))
+                .await
+                .map_err(unreadable)?;
+            throughput.by_outcome = totals
+                .into_iter()
+                .map(|(outcome, attempts)| (outcome, u64::try_from(attempts).unwrap_or(0)))
+                .collect();
+            throughput.attempts = throughput.by_outcome.values().sum();
+            throughput.per_minute = derive::rate(throughput.attempts, since, now).1;
+            throughput.bounds.push(ReadBound::cut(
+                "jobNames",
+                "Jobs by name",
+                MAX_GROUPS,
+                throughput.jobs.len() as u64,
+                Known::unknown("Spinto didn't count them"),
+                format!("The {MAX_GROUPS} jobs with the most attempts are listed, each with all of its attempts. A job whose name the payload policy changes isn't. The totals count every job's."),
+            ));
+        }
+
+        Ok(throughput)
     }
 
     /// The queue workers that checked in, most recently seen first.
     pub async fn workers(&self) -> laravel::Result<Workers> {
         let now = self.now();
-        let rows = store::sightings().await.map_err(unreadable)?;
+        let mut rows = store::sightings().await.map_err(unreadable)?;
+        let more = rows.len() as u64 > MAX_WORKERS;
+        rows.truncate(MAX_WORKERS as usize);
 
         Ok(Workers {
             check_in_seconds: CHECK_IN_EVERY.as_secs(),
@@ -208,6 +291,21 @@ impl Reader {
                 .map(|row| derive::worker(row, now, CHECK_IN_EVERY))
                 .collect(),
             provenance: provenance(SIGHTINGS, None, now),
+            bounds: more
+                .then(|| {
+                    ReadBound::cut(
+                        "workers",
+                        "Workers",
+                        MAX_WORKERS,
+                        MAX_WORKERS,
+                        Known::unknown("Spinto didn't count them"),
+                        format!(
+                            "The {MAX_WORKERS} workers seen last are listed. Others weren't read."
+                        ),
+                    )
+                })
+                .into_iter()
+                .collect(),
         })
     }
 
@@ -221,7 +319,14 @@ impl Reader {
         let id = detail
             .as_ref()
             .map_or_else(|| run_id.trim().to_owned(), |detail| detail.run.id.clone());
-        let mut rows = store::for_run(&id).await.map_err(unreadable)?;
+        let (of_run, of_jobs) = store::for_run(&id).await.map_err(unreadable)?;
+        let cuts: Vec<String> = cut([
+            of_run.bound("observations", "the run"),
+            of_jobs.bound("jobObservations", "the jobs that advanced it"),
+        ])
+        .filter_map(|bound| Some(format!("{}: {}", bound.label, bound.reason?)))
+        .collect();
+        let mut rows = [of_run.rows, of_jobs.rows].concat();
         if detail.is_none() && rows.is_empty() {
             return Ok(None);
         }
@@ -232,7 +337,7 @@ impl Reader {
             .is_some_and(|detail| detail.run.activity == Activity::LeaseLapsed);
         let tries = derive::tries(&id, &rows, lease_lapsed);
 
-        let gaps = detail
+        let missed = detail
             .iter()
             .flat_map(|detail| &detail.entries)
             .filter(|entry| entry.kind == EntryKind::Step)
@@ -250,8 +355,8 @@ impl Reader {
                             entry.name, attempt.number
                         )
                     })
-            })
-            .collect();
+            });
+        let gaps = cuts.into_iter().chain(missed).collect();
         let (template, _) = settings();
 
         Ok(Some(derive::attempt_tree(
@@ -272,12 +377,29 @@ impl Reader {
 pub(crate) async fn observe(detail: &mut RunDetail, names: &mut Names) -> EvidenceCheck {
     let (_, retention_days) = settings();
     match store::for_run(&detail.run.id).await {
-        Ok(mut rows) => {
+        Ok((of_run, of_jobs)) => {
+            let bounds = [
+                of_run.bound("observations", "the run"),
+                of_jobs.bound("jobObservations", "the jobs that advanced it"),
+            ];
+            let mut rows = [of_run.rows, of_jobs.rows].concat();
             derive::show_steps(&mut rows, names);
+            // Without a job to ask about, nothing was read and there is no limit to state.
+            for bound in bounds.into_iter().filter(|bound| bound.limit != Some(0)) {
+                detail.facts.evidence.bound(bound, Source::Observation);
+            }
             derive::observe(detail, &rows, retention_days, &Reader::policy())
         }
         Err(error) => {
             tracing::warn!(error = %error, "Spinto couldn't read its observation tables");
+            detail.facts.evidence.gap(facts::unreadable(
+                &format!("`{OBSERVATIONS}`"),
+                "Run `migrate` if the table is missing. Earlier tries' errors and times, and tries a stopped worker cut short, aren't shown.",
+                Source::Observation,
+            ));
+            detail.facts.observation.detail = format!(
+                "Spinto couldn't read `{OBSERVATIONS}`, so it can't tell what it observed of the run."
+            );
 
             EvidenceCheck {
                 id: "observations".into(),

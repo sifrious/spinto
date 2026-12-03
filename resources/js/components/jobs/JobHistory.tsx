@@ -1,6 +1,6 @@
 import { Breadcrumbs, Heading } from '../../kit';
 import { Link } from '@inertiajs/react';
-import { ErrorLine } from '../admin';
+import { BoundsNotice, ErrorLine } from '../admin';
 import { TraceLinkView } from '../traces/TraceLink';
 import type { JobAttempt, JobHistory, RunJobLink } from '../traces/types';
 import { Duration, Identifier, KnownValue, Meta, Mono, StatusBadge, StatusWord, Time } from '../ui';
@@ -33,9 +33,11 @@ function Attempt({ attempt }: { attempt: JobAttempt }) {
                     <TraceLinkView trace={attempt.trace} />
                 </Meta>
             </dl>
-            {attempt.error.state === 'value' && (
+            {attempt.error.state !== 'none' && (
                 <div className="text-sm">
-                    <ErrorLine error={attempt.error.value} />
+                    <KnownValue value={attempt.error} labels={{ unknown: 'error not observed', unsupported: 'error not kept' }} reason="below">
+                        {(error) => <ErrorLine error={error} />}
+                    </KnownValue>
                 </div>
             )}
         </li>
@@ -66,6 +68,7 @@ function AdvancedRun({ link, base }: { link: RunJobLink; base: string }) {
  */
 export function JobHistoryView({ history, base }: { history: JobHistory; base: string }) {
     const last = history.attempts.at(-1);
+    const repeats = new Set(history.attempts.map((attempt) => attempt.attempt)).size < history.attempts.length;
 
     return (
         <div className="space-y-8" data-job={history.job}>
@@ -98,14 +101,23 @@ export function JobHistoryView({ history, base }: { history: JobHistory; base: s
                 </dl>
             </header>
 
+            <BoundsNotice bounds={history.bounds} />
+
             <SectionLevel level={2}>
                 <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
                     <div className="min-w-0 space-y-8">
                         <ErrorInspector title="Failed for good with" error={history.failed} />
                         <Section title="Attempts">
+                            {repeats && (
+                                <p className={`text-sm ${subtle}`}>
+                                    The numbers repeat because the job was put back on its queue after it failed, as <Mono>queue:retry</Mono> does. The attempts
+                                    are in the order they ended.
+                                </p>
+                            )}
                             <ol aria-label="Attempts, first to last" className="divide-y divide-zinc-100 dark:divide-white/5">
-                                {history.attempts.map((attempt) => (
-                                    <Attempt key={attempt.attempt} attempt={attempt} />
+                                {/* A retried job counts from 1 again, so a number alone isn't a key. */}
+                                {history.attempts.map((attempt, index) => (
+                                    <Attempt key={index} attempt={attempt} />
                                 ))}
                             </ol>
                         </Section>

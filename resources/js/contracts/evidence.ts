@@ -43,7 +43,7 @@ export interface EvidenceGap {
     source: Source;
 }
 
-/** The independent facts about one run. None of them is derived from another. */
+/** The independent facts about one run. None of them stands in for another. */
 export interface RunFacts {
     execution: ExecutionFact;
     evidence: EvidenceFact;
@@ -113,4 +113,6 @@ export interface BehaviorFact {
     failed: number;
     blocked: number;
     notRun: number;
+    /** What was declared and evaluated, or why nothing was. */
+    detail: string;
 }

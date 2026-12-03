@@ -3,7 +3,7 @@ import type { Entry, ExecutionGraph, GraphNode } from '../../contracts/spinto';
 import { KindIcon } from '../workflows/KindIcon';
 import { formatDuration, StatusWord } from '../ui';
 import { directionForKey, keyOrigin, listNeighbour } from '../workflows/selection';
-import { entryState, formatTries, kindLabel } from '../workflows/status';
+import { UNREAD, entryState, formatTries, kindLabel } from '../workflows/status';
 import { readingOrder } from './graphLayout';
 
 export interface GraphListProps {
@@ -79,7 +79,7 @@ export const GraphList = memo(function GraphList({ graph, entries, selected, onS
                 <KindIcon kind={node.kind} className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500" />
                 <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium text-zinc-900 dark:text-white">{node.label}</span>
-                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{kindLabel(node.kind, entry?.kindRaw)}</span>
+                    <span className="block text-xs text-zinc-500 dark:text-zinc-400">{node.id === UNREAD ? 'not read' : kindLabel(node.kind, entry?.kindRaw)}</span>
                 </span>
                 {state && <StatusWord status={state} raw={entry?.statusRaw} className="shrink-0 text-xs" />}
                 {entry && entry.kind === 'step' && entry.tries > 1 && <span className="shrink-0 text-xs text-amber-700 dark:text-amber-300">{formatTries(entry.tries)}</span>}

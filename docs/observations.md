@@ -9,6 +9,7 @@
 - [Retention](#retention)
 - [How runs use observations](#how-runs-use-observations)
 - [Reading observations](#reading-observations)
+    - [Paging through job attempts](#paging-through-job-attempts)
 - [Traces](#traces)
 - [What the observer can't see](#what-the-observer-cant-see)
 - [Testing](#testing)
@@ -100,7 +101,7 @@ The reader merges what Spinto observed into every run it returns, to the pages a
 - **Tries a worker cut short.** A `step-started` with no `step-try` in the same job attempt is `interrupted` once that job attempt ended (the queue settled it, the same job ran again, or something else advanced the run) or once the run's lease lapsed. It goes before the counted try that repeated it, with the same number, because the runtime doesn't count it. Before then it is running, and an unfinished run's frontier names the step. Its timeline event keeps when that job attempt was first seen to have ended, as `earlier.until`, so a replay shows the try as started, not cut short, until then.
 - **Timeline.** Observed tries, advances and earlier run endings join the timeline with `source: observation`. A step with counted tries Spinto never saw gets a `gap` event instead of tries joined across the hole.
 - **Rerun entries.** `workflow:retry` deletes a failed entry, and its rerun counts from 1 again. Tries up to the one that failed for good before the new entry began belong to the deleted entry, so they stay in the timeline and out of the new entry's tries.
-- **Evidence.** An `observations` check passes with what was merged, is `notRun` when Spinto observed nothing of the run, and is `blocked` when the table can't be read.
+- **Evidence.** An `observations` check passes with what was merged, is `notRun` when Spinto observed nothing of the run, and is `blocked` when the table can't be read or held more than Spinto reads. `facts.observation` says the same about coverage, apart from the merge.
 
 Activity also uses the clock and the waits table: a waiting run whose wake time passed is `overdue`, a waiting run whose value a resume delivered (`workflow_waits.resumed_at` is set) is `awaitingWorker`, and a running run whose `leased_until` passed is `leaseLapsed`.
 
@@ -121,6 +122,40 @@ Job names, workers' hosts and queues, and error lines go through the payload pol
 
 The MCP server offers the same records through `list_job_history`, `inspect_job`, `list_queue_workers` and `inspect_run_attempts`. `inspect_workflow_run` and `inspect_workflow_step` include observed tries because the reader merges them.
 
+A job that `queue:retry` puts back on its queue counts its attempts from 1 again, so one job can have two attempts with the same number. Spinto shows both, on the lists and in the attempt tree, and `job(job)` puts the attempts in the order they ended.
+
+A job attempt's `error` says what is known of it:
+
+| `error` | When |
+| --- | --- |
+| A value | The job failed for good on this attempt, and Spinto observed it. |
+| `unknown` | The job failed for good on this attempt, and Spinto has no observation of the error. |
+| `unsupported` | The attempt failed and the job was tried again. The queue's event for that carries no error. |
+| `none` | The attempt didn't fail. |
+
+Each of these reads is bounded, and says so in `bounds` when a limit cut it. [Every limit](architecture/reader.md#every-limit) is listed with the reader's.
+
+<a name="paging-through-job-attempts"></a>
+### Paging through job attempts
+
+Pass a page's `nextCursor` as `cursor` to get the next one. The pages together hold every attempt exactly once, however many ended at the same time, with any filters and any page size from 1 to 100:
+
+- The list is ordered by when the attempt ended, then by job, then by attempt number, all descending. No two attempts have the same three, and the next page starts at the first attempt after the last one shown, in that same order.
+- `nextCursor` is opaque text that starts with `v1.`. Anything else is refused, with a message that says to start from the first page: the page shows it in place of the list, an MCP answer has `isError`, and `Reader::job_attempts` returns an error whose status is `422`. That includes the cursors of Spinto 0.1.0, which were a time alone and lost attempts that ended at the same time.
+
+The list keeps changing while you page through it:
+
+| While you page | What you see |
+| --- | --- |
+| A worker settles another job | It's newer than the pages you've read, so it isn't on the pages to come. Start again from the first page to see it. |
+| The observer writes an attempt late, as it does up to two seconds after the attempt ended | It's on the page its time belongs to, if that page is still to come. |
+| `spinto:prune` deletes attempts | They're missing from the pages to come. |
+| You filter by `range` | The range counts back from the moment each page is read, so attempts at its old end can leave it. |
+
+The cursor carries a time, so it only works while the connection can send that time back. If you lower `time_precision` below the precision the attempts were stored with, the first page shows, has no `nextCursor`, and says which setting to change. Spinto refuses an earlier cursor with the same words. Set `DB_TIME_PRECISION` back to 6, its default, or `time_precision` on a connection of your own, to page on.
+
+The Traces page and `list_job_history` read the same pages. No report exports job attempts. Runs, failed jobs and batches page by their tables' primary keys, which are unique on their own.
+
 <a name="traces"></a>
 ## Traces
 
@@ -139,7 +174,7 @@ When the application exports traces, each observation keeps the trace ID of the 
 <a name="testing"></a>
 ## Testing
 
-`tests/observations_derive.rs` covers the rules, and `tests/observations_sqlite.rs` the tables, the prune command and the missing-table path. `tests/observations_postgres.rs` kills a real worker with SIGKILL in the middle of a step, starts another, and checks the reader and the MCP tools against the result. It needs PostgreSQL and the example binary:
+`tests/pagination.rs` reads every page size from 1 to 100 over tied times and compares the pages with the table, on SQLite and, with `SPINTO_PAGINATION_DATABASE_URL`, on PostgreSQL. `tests/read_bounds.rs` covers each limit, `tests/observations_derive.rs` covers the rules, and `tests/observations_sqlite.rs` the tables, the prune command and the missing-table path. `tests/observations_postgres.rs` kills a real worker with SIGKILL in the middle of a step, starts another, and checks the reader and the MCP tools against the result. It needs PostgreSQL and the example binary:
 
 ```shell
 cargo build

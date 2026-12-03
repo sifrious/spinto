@@ -222,6 +222,7 @@ mod tests {
             recent_runs: Vec::new(),
             workflows: Vec::new(),
             aggregation: Vec::new(),
+            bounds: Vec::new(),
         }
     }
 

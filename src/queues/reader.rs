@@ -4,16 +4,16 @@ use laravel::config::queue::FailedJobs as FailedJobStore;
 use laravel::db::{self, Builder, col};
 use laravel::http::StatusCode;
 use laravel::queue::BatchId;
-use laravel::time::{Timestamp, ToSpan};
+use laravel::time::Timestamp;
 
-use super::derive;
 use super::rows::{
     BATCH_COLUMNS, BatchRow, FAILED_COLUMNS, FailedRow, MEMBER_COLUMNS, QueueTarget,
 };
+use super::{derive, probes};
 use crate::config::SpintoConfig;
 use crate::contracts::queues::{
     BatchDetail, BatchFilters, BatchState, BatchSummary, FailedJob, FailedJobFilters, FailedJobs,
-    Platform, QueueCapabilities, QueueDepth, SizeSupport, TableSource,
+    Platform, QueueCapabilities, QueueDepth, TableSource,
 };
 use crate::contracts::{CheckOutcome, EvidenceCheck, Known, Paginated, Source};
 use crate::workflows::{PayloadPolicy, ReaderError, check_tables};
@@ -29,9 +29,6 @@ pub const COUNT_CAP: u64 = 10_000;
 
 /// The most members one batch detail lists. Its counts by status cover every member.
 pub const MAX_MEMBERS: u64 = 1_000;
-
-/// How long Spinto waits for a driver to count a queue.
-pub const SIZES_TIMEOUT_SECONDS: i64 = 3;
 
 /// Spinto's own observations table, which job history needs.
 pub const OBSERVATIONS_TABLE: &str = "spinto_observations";
@@ -68,64 +65,47 @@ impl Queues {
             .map_or_else(PayloadPolicy::default, PayloadPolicy::from_config)
     }
 
-    /// Each configured connection's own queue, with its driver's counts now. A driver that can't
-    /// be asked says why in its record; this never fails.
+    /// Each configured connection's own queue, with its driver's counts. The drivers are asked
+    /// together and have [`SIZES_TIMEOUT_SECONDS`](super::SIZES_TIMEOUT_SECONDS) between them, so
+    /// one that's down delays nothing else. This never fails: each record's `probe` says what came
+    /// of asking.
     pub async fn depths(&self) -> Vec<QueueDepth> {
-        let config = laravel::config();
-        let targets: Vec<QueueTarget> = config
-            .queue
-            .connections
-            .iter()
-            .map(|(name, connection)| QueueTarget {
-                connection: name.clone(),
-                driver: connection.driver().to_owned(),
-                queue: connection.queue().to_owned(),
-                is_default: *name == config.queue.default,
-            })
-            .collect();
+        self.ask(&own_queues()).await
+    }
 
-        let mut depths = Vec::with_capacity(targets.len());
-        for target in &targets {
-            depths.push(self.ask(target).await);
+    /// [`depths`](Self::depths), and the queues named as `(connection, queue)`, such as ones the
+    /// workers serve besides a connection's own, in one read.
+    pub async fn depths_and(&self, named: &[(String, String)]) -> laravel::Result<Vec<QueueDepth>> {
+        let mut targets = own_queues();
+        for (connection, queue) in named {
+            targets.push(target(connection, queue)?);
         }
 
-        depths
+        Ok(self.ask(&targets).await)
     }
 
     /// One named queue on a configured connection, such as a queue the connection's workers serve
-    /// besides its own.
+    /// besides its own. The connection's own queue is asked too, so a name that fails is told from a
+    /// driver that does.
     pub async fn depth(&self, connection: &str, queue: &str) -> laravel::Result<QueueDepth> {
-        let config = laravel::config();
-        let Some(configured) = config.queue.connections.get(connection) else {
-            return Err(invalid(format!(
-                "the queue connection `{connection}` isn't defined in `config.queue`"
-            )));
-        };
-        let target = QueueTarget {
-            connection: connection.to_owned(),
-            driver: configured.driver().to_owned(),
-            queue: queue.to_owned(),
-            is_default: connection == config.queue.default,
-        };
+        let target = target(connection, queue)?;
+        let own = own_queues()
+            .into_iter()
+            .filter(|own| own.connection == connection && own.queue != queue);
+        let targets: Vec<QueueTarget> = own.chain([target]).collect();
+        let mut depths = self.ask(&targets).await;
 
-        Ok(self.ask(&target).await)
+        Ok(depths.remove(depths.len() - 1))
     }
 
-    async fn ask(&self, target: &QueueTarget) -> QueueDepth {
-        let answer = if matches!(target.driver.as_str(), "sync" | "discard") {
-            Ok(None)
-        } else {
-            let asked = laravel::task::timeout(
-                SIZES_TIMEOUT_SECONDS.seconds(),
-                laravel::queue::manager().sizes(&target.connection, &target.queue),
-            )
-            .await;
-            asked
-                .and_then(|answer| answer)
-                .map_err(|error| Self::policy().text(&error.to_string()))
-        };
+    async fn ask(&self, targets: &[QueueTarget]) -> Vec<QueueDepth> {
+        let asked = probes::ask(&probes::of_application().await, targets).await;
 
-        derive::depth(target, answer, self.now())
+        targets
+            .iter()
+            .zip(&asked)
+            .map(|(target, asked)| derive::asked_depth(target, asked, self.now()))
+            .collect()
     }
 
     /// The `failed_jobs` rows that match, newest first, with Laravel Cloud's place for the `cloud`
@@ -187,9 +167,9 @@ impl Queues {
         let paged = match given(filters.cursor.as_ref()) {
             Some(cursor) => {
                 let Ok(cursor) = cursor.parse::<i64>() else {
-                    return Err(invalid(format!(
-                        "the cursor `{cursor}` isn't a failed job's `id`"
-                    )));
+                    return Err(invalid(
+                        "the cursor isn't a failed job's `id`; start from the first page".into(),
+                    ));
                 };
                 query.clone().filter(col("id").lt(cursor))
             }
@@ -228,6 +208,7 @@ impl Queues {
                 per_page,
                 next_cursor,
                 total,
+                bounds: Vec::new(),
             }),
             cloud,
             actions,
@@ -274,7 +255,14 @@ impl Queues {
         );
         let per_page = per_page(filters.per_page);
         let paged = match given(filters.cursor.as_ref()) {
-            Some(cursor) => query.clone().filter(col("id").lt(cursor)),
+            Some(cursor) => {
+                let Ok(after) = cursor.parse::<BatchId>() else {
+                    return Err(invalid(
+                        "the cursor isn't a batch's ID; start from the first page".into(),
+                    ));
+                };
+                query.clone().filter(col("id").lt(after.to_string()))
+            }
             None => query.clone(),
         };
         let mut rows: Vec<BatchRow> = paged
@@ -295,6 +283,7 @@ impl Queues {
             per_page,
             next_cursor,
             total,
+            bounds: Vec::new(),
         })
     }
 
@@ -412,17 +401,13 @@ impl Queues {
     }
 
     /// What this deployment can report about queues and jobs. Never fails: a check that can't run
-    /// says so in its record.
+    /// says so in its record. It asks no queue driver, so one that's down can't hold it up: how a
+    /// driver counts comes from its kind, and from its last answer when a read of the queues got one.
     pub async fn capabilities(&self) -> QueueCapabilities {
-        let sizes = self
-            .depths()
-            .await
-            .into_iter()
-            .map(|depth| SizeSupport {
-                connection: depth.connection,
-                driver: depth.driver,
-                accuracy: depth.accuracy,
-            })
+        let remembered = probes::of_application().await;
+        let sizes = own_queues()
+            .iter()
+            .map(|target| derive::size_support(target, &remembered.remembered(target)))
             .collect();
 
         let config = laravel::config();
@@ -511,6 +496,40 @@ impl Queues {
                 .and_then(|settings| settings.trace_exporter.as_deref()),
         )
     }
+}
+
+/// Each configured connection with its own queue.
+fn own_queues() -> Vec<QueueTarget> {
+    let config = laravel::config();
+
+    config
+        .queue
+        .connections
+        .iter()
+        .map(|(name, connection)| QueueTarget {
+            connection: name.clone(),
+            driver: connection.driver().to_owned(),
+            queue: connection.queue().to_owned(),
+            is_default: *name == config.queue.default,
+        })
+        .collect()
+}
+
+/// A named queue on a configured connection.
+fn target(connection: &str, queue: &str) -> laravel::Result<QueueTarget> {
+    let config = laravel::config();
+    let Some(configured) = config.queue.connections.get(connection) else {
+        return Err(invalid(format!(
+            "the queue connection `{connection}` isn't defined in `config.queue`"
+        )));
+    };
+
+    Ok(QueueTarget {
+        connection: connection.to_owned(),
+        driver: configured.driver().to_owned(),
+        queue: queue.to_owned(),
+        is_default: connection == config.queue.default,
+    })
 }
 
 fn batch_provenance(id: &str, read_at: Timestamp) -> crate::contracts::Provenance {

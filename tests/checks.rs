@@ -78,6 +78,13 @@ fn only_the_runs_own_workflow_is_checked_in_declaration_order() {
 #[test]
 fn a_result_names_the_expected_and_observed_values_and_the_record_it_compared() {
     let run = completed();
+    let pack = run
+        .entries
+        .iter()
+        .find(|entry| entry.id == "step:build welcome pack");
+    let took = pack
+        .and_then(|entry| entry.duration_ms.as_value())
+        .expect("the pack took some time");
     let behaviors = [Behavior::new(
         "customers.onboard",
         "welcome pack within 1 s",
@@ -89,7 +96,7 @@ fn a_result_names_the_expected_and_observed_values_and_the_record_it_compared() 
     assert_eq!(
         checks[0].detail,
         format!(
-            "Expected at most 1000 ms; observed 3002 ms. Compared step:build welcome pack (workflow_steps: run_id={}, kind=step, name=build welcome pack).",
+            "Expected at most 1000 ms; observed {took} ms. Compared step:build welcome pack (workflow_steps: run_id={}, kind=step, name=build welcome pack).",
             run.run.id
         )
     );

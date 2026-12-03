@@ -4,7 +4,7 @@ import { Head, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 import type { Paginated, Report, Table } from '../../contracts/spinto';
 import { BrandMark } from '../../layouts/AppShell';
-import { ResourceTable, TableSection, valueAt } from '../admin';
+import { BoundsNotice, ResourceTable, TableSection, valueAt } from '../admin';
 import { KnownValue, formatDateTime, formatLocal, formatUtc, isKnown } from '../ui';
 import { cn } from '../ui/cn';
 import { sources } from '../workflows/inspector/EvidencePanel';
@@ -159,7 +159,7 @@ export function ReportHeader({ report }: { report: Report }) {
                 </dd>
 
                 <dt className="text-zinc-500">Times</dt>
-                <dd className="text-zinc-700">In {zone}, as this browser shows them. Every record was read at the time above.</dd>
+                <dd className="text-zinc-700">In {zone}, as this browser shows them. Spinto read the records one after another, from the time above on.</dd>
 
                 <ReportSources report={report} />
             </dl>
@@ -314,14 +314,17 @@ export function ReportTable<Row extends object>({
     );
 }
 
-/** That the list holds only the newest rows the export asked for, when more match. */
+/** That the list holds only the newest rows the export asked for, when more match, and what a limit cut. */
 export function MoreRows({ page, noun }: { page: Paginated<unknown>; noun: string }) {
-    if (page.nextCursor === null) return null;
-
     return (
-        <Text size="sm" className="text-zinc-600" data-more-rows>
-            More {noun} match these filters: the report holds the newest {number.format(page.items.length)}. Export again with more rows, up to 1,000, to include more.
-        </Text>
+        <>
+            {page.nextCursor !== null && (
+                <Text size="sm" className="text-zinc-600" data-more-rows>
+                    More {noun} match these filters: the report holds the newest {number.format(page.items.length)}. Export again with more rows, up to 1,000, to include more.
+                </Text>
+            )}
+            <BoundsNotice bounds={page.bounds} className="mt-3" />
+        </>
     );
 }
 

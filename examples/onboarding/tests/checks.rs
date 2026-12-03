@@ -2,7 +2,8 @@
 //! Pure: no store, no worker. Fixtures prove how a result reads, never what the runtime does.
 //!
 //! `checks.completed.json` is the run page's `detail` for a real `demo:start --pack-seconds 20`
-//! run. `checks.interrupted.json` is that run with a try cut short by a stopped worker added to
+//! run, advanced by a worker with `SPINTO_ENABLED=false`, so Spinto observed none of its tries.
+//! `checks.interrupted.json` is that run with a try cut short by a stopped worker added to
 //! `build welcome pack` by hand, the way Spinto's observer records one; its entry's provenance says
 //! `fixture`. `SPINTO_WRITE_FIXTURES=1 cargo test --test checks` rewrites it.
 

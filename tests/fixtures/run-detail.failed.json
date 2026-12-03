@@ -1,21 +1,21 @@
 {
   "run": {
-    "id": "01a234e7-54df-79f7-b1b1-62340b4258e9",
+    "id": "01a23812-72cd-78f9-bc6f-7b7e4a37717f",
     "workflow": "customers.onboard",
     "status": "failed",
     "statusRaw": "failed",
     "activity": "finished",
     "queue": "database:default",
-    "createdAt": "2026-12-02T03:58:25.503601Z",
+    "createdAt": "2026-12-02T18:44:22.861214Z",
     "finishedAt": {
       "state": "value",
-      "value": "2026-12-02T03:59:36.094546Z"
+      "value": "2026-12-02T18:45:33.321863Z"
     },
     "wakeAt": {
       "state": "none"
     },
-    "lastActivityAt": "2026-12-02T03:59:36.094546Z",
-    "durationMs": 70590,
+    "lastActivityAt": "2026-12-02T18:45:33.321863Z",
+    "durationMs": 70460,
     "durationIsFinal": true,
     "currentEntry": {
       "state": "value",
@@ -49,8 +49,8 @@
       "store": "database",
       "connection": null,
       "table": "workflow_runs",
-      "key": "id=01a234e7-54df-79f7-b1b1-62340b4258e9",
-      "readAt": "2026-12-02T03:59:36.292008Z"
+      "key": "id=01a23812-72cd-78f9-bc6f-7b7e4a37717f",
+      "readAt": "2026-12-02T18:45:33.511859Z"
     }
   },
   "input": {
@@ -60,13 +60,15 @@
         "customer_id": 2,
         "provisioning_failures": 0,
         "welcome_pack_seconds": 1,
-        "billing_token": "[redacted]"
+        "billing_token": "[redacted]",
+        "cooling_off_seconds": 10,
+        "retry_backoff_seconds": 5
       },
       "redactedPaths": [
         "/billing_token"
       ],
       "truncated": false,
-      "bytes": 109
+      "bytes": 160
     }
   },
   "output": {
@@ -93,12 +95,15 @@
       "status": "failed",
       "statusRaw": "failed",
       "tries": 3,
-      "startedAt": "2026-12-02T03:58:25.661332Z",
+      "startedAt": "2026-12-02T18:44:23.021654Z",
       "finishedAt": {
         "state": "value",
-        "value": "2026-12-02T03:59:36.092388Z"
+        "value": "2026-12-02T18:45:33.320728Z"
       },
       "wakeAt": {
+        "state": "none"
+      },
+      "endedBy": {
         "state": "none"
       },
       "timedOut": false,
@@ -114,42 +119,50 @@
       },
       "durationMs": {
         "state": "value",
-        "value": 70431
+        "value": 70299
       },
       "attempts": [
         {
           "number": 1,
           "outcome": "failed",
           "error": {
-            "state": "unsupported",
-            "reason": "the runtime keeps only the latest failed try's error"
+            "state": "value",
+            "value": {
+              "message": "No query results for model `Customer` with the key `2`.",
+              "firstLine": "No query results for model `Customer` with the key `2`."
+            }
           },
+          "startedAt": "2026-12-02T18:44:23.021669Z",
           "finishedAt": {
-            "state": "unsupported",
-            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+            "state": "value",
+            "value": "2026-12-02T18:44:23.023668Z"
           },
           "retryAt": {
             "state": "unsupported",
-            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+            "reason": "Spinto observes when a try ends, not when the runtime scheduled the next one"
           },
-          "source": "derived"
+          "source": "observation"
         },
         {
           "number": 2,
           "outcome": "failed",
           "error": {
-            "state": "unsupported",
-            "reason": "the runtime keeps only the latest failed try's error"
+            "state": "value",
+            "value": {
+              "message": "No query results for model `Customer` with the key `2`.",
+              "firstLine": "No query results for model `Customer` with the key `2`."
+            }
           },
+          "startedAt": "2026-12-02T18:44:33.111689Z",
           "finishedAt": {
-            "state": "unsupported",
-            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+            "state": "value",
+            "value": "2026-12-02T18:44:33.112256Z"
           },
           "retryAt": {
             "state": "unsupported",
-            "reason": "the runtime records when a step was first reached and when it finished, not when each try ran"
+            "reason": "Spinto observes when a try ends, not when the runtime scheduled the next one"
           },
-          "source": "derived"
+          "source": "observation"
         },
         {
           "number": 3,
@@ -163,7 +176,7 @@
           },
           "finishedAt": {
             "state": "value",
-            "value": "2026-12-02T03:59:36.092388Z"
+            "value": "2026-12-02T18:45:33.320728Z"
           },
           "retryAt": {
             "state": "none"
@@ -176,8 +189,8 @@
         "store": "database",
         "connection": null,
         "table": "workflow_steps",
-        "key": "run_id=01a234e7-54df-79f7-b1b1-62340b4258e9, kind=step, name=validate customer",
-        "readAt": "2026-12-02T03:59:36.292008Z"
+        "key": "run_id=01a23812-72cd-78f9-bc6f-7b7e4a37717f, kind=step, name=validate customer",
+        "readAt": "2026-12-02T18:45:33.511859Z"
       }
     }
   ],
@@ -185,7 +198,7 @@
   "timeline": [
     {
       "seq": 0,
-      "at": "2026-12-02T03:58:25.503601Z",
+      "at": "2026-12-02T18:44:22.861214Z",
       "kind": "runCreated",
       "entryId": null,
       "label": "Run created",
@@ -195,7 +208,7 @@
     },
     {
       "seq": 1,
-      "at": "2026-12-02T03:58:25.661332Z",
+      "at": "2026-12-02T18:44:23.021654Z",
       "kind": "entryReached",
       "entryId": "step:validate customer",
       "label": "Reached validate customer",
@@ -205,7 +218,47 @@
     },
     {
       "seq": 2,
-      "at": "2026-12-02T03:59:36.092388Z",
+      "at": "2026-12-02T18:44:23.023668Z",
+      "kind": "tryFailed",
+      "entryId": "step:validate customer",
+      "label": "validate customer (try 1) failed",
+      "detail": "Ran in job database:01a23812-72ce-7c05-9a8e-cdc7c03f7512, attempt 1. It took 1 ms. No query results for model `Customer` with the key `2`.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 3,
+      "at": "2026-12-02T18:44:23.040392Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a23812-72ce-7c05-9a8e-cdc7c03f7512, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 18ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 4,
+      "at": "2026-12-02T18:44:33.112256Z",
+      "kind": "tryFailed",
+      "entryId": "step:validate customer",
+      "label": "validate customer (try 2) failed",
+      "detail": "Ran in job database:01a23812-7380-7225-b0ca-a5431041b948, attempt 1. It took 0 ms. No query results for model `Customer` with the key `2`.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 5,
+      "at": "2026-12-02T18:44:33.114065Z",
+      "kind": "advanced",
+      "entryId": null,
+      "label": "Job database:01a23812-7380-7225-b0ca-a5431041b948, attempt 1 advanced the run",
+      "detail": "The advance succeeded after 2ms.",
+      "source": "observation",
+      "field": "spinto_observations.at"
+    },
+    {
+      "seq": 6,
+      "at": "2026-12-02T18:45:33.320728Z",
       "kind": "entryFailed",
       "entryId": "step:validate customer",
       "label": "Failed validate customer",
@@ -214,8 +267,8 @@
       "field": "workflow_steps.finished_at"
     },
     {
-      "seq": 3,
-      "at": "2026-12-02T03:59:36.094546Z",
+      "seq": 7,
+      "at": "2026-12-02T18:45:33.321863Z",
       "kind": "runFailed",
       "entryId": null,
       "label": "Run failed",
@@ -285,6 +338,132 @@
       "outcome": "pass",
       "detail": "Every column Spinto reads is present: workflow_runs (14), workflow_steps (11), workflow_waits (4), workflow_resumes (4), workflow_attributes (3).",
       "source": "workflowStore"
+    },
+    {
+      "id": "observations",
+      "label": "Spinto's observations",
+      "outcome": "pass",
+      "detail": "Spinto observed 2 step tries, 0 tries cut short by a stopped worker, 2 advances and 0 run endings, and merged them into the tries and the timeline. Observations are kept for 7 days.",
+      "source": "observation"
     }
-  ]
+  ],
+  "facts": {
+    "execution": {
+      "status": "failed",
+      "statusRaw": "failed",
+      "activity": "finished",
+      "source": "workflowStore"
+    },
+    "evidence": {
+      "completeness": "complete",
+      "gaps": [],
+      "bounds": [
+        {
+          "id": "journal",
+          "label": "Journal entries",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 1,
+          "total": {
+            "state": "value",
+            "value": 1
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        },
+        {
+          "id": "waits",
+          "label": "Tokens the run owns",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 0,
+          "total": {
+            "state": "unavailable",
+            "reason": "the store deletes a run's tokens when it ends, so one it claimed and never waited for leaves no record"
+          },
+          "nextCursor": null,
+          "window": "the tokens the run still owns",
+          "reason": null
+        },
+        {
+          "id": "resumes",
+          "label": "Resumed values",
+          "completeness": "complete",
+          "limit": 2000,
+          "returned": 0,
+          "total": {
+            "state": "value",
+            "value": 0
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        },
+        {
+          "id": "observations",
+          "label": "Observations of the run",
+          "completeness": "complete",
+          "limit": 5000,
+          "returned": 6,
+          "total": {
+            "state": "value",
+            "value": 6
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        },
+        {
+          "id": "jobObservations",
+          "label": "Observations of the jobs that advanced it",
+          "completeness": "complete",
+          "limit": 5000,
+          "returned": 2,
+          "total": {
+            "state": "value",
+            "value": 2
+          },
+          "nextCursor": null,
+          "window": null,
+          "reason": null
+        }
+      ]
+    },
+    "observation": {
+      "availability": "available",
+      "completeness": "unknown",
+      "freshness": "unknown",
+      "writtenThrough": {
+        "state": "unknown",
+        "reason": "Spinto's observers don't record it yet"
+      },
+      "knownLost": {
+        "state": "unknown",
+        "reason": "Spinto's observers don't record it yet"
+      },
+      "observers": [],
+      "detail": "Spinto observed parts of the run. Its observers don't record yet what they covered, so it can't tell whether something is missing."
+    },
+    "reconciliation": {
+      "outcome": "pass",
+      "detail": "`laravel::workflow::find` agrees with the store's rows: status `failed`, 1 entries, each with the same kind, name, status and tries."
+    },
+    "snapshot": {
+      "consistency": "interval",
+      "readStartedAt": "2026-12-02T18:45:33.511851Z",
+      "readFinishedAt": "2026-12-02T18:45:33.515237Z",
+      "rereads": 0,
+      "detail": "Spinto read the run, its journal, its tokens, their values' times, Spinto's observations and the runtime's own answer one after another between these times. A run that advanced in between can show parts of both moments."
+    },
+    "behavior": {
+      "outcome": "notRun",
+      "declared": 0,
+      "passed": 0,
+      "failed": 0,
+      "blocked": 0,
+      "notRun": 0,
+      "detail": "This read doesn't evaluate declared behaviors."
+    }
+  }
 }

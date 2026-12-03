@@ -18,7 +18,7 @@ import { RunHeader } from '../../components/workflows/RunHeader';
 import { Inspector, InspectorHeading } from '../../components/workflows/inspector/Inspector';
 import { RunInspector } from '../../components/workflows/inspector/RunInspector';
 import { runAt, replaySpan } from '../../components/workflows/replay';
-import { hasEnded } from '../../components/workflows/status';
+import { hasEnded, isCut } from '../../components/workflows/status';
 import { useMediaQuery, usePrefersReducedMotion } from '../../hooks/useBrowser';
 import { useLiveRun, type LiveRun } from '../../hooks/useLiveRun';
 import { useSelection } from '../../hooks/useSelection';
@@ -143,10 +143,16 @@ function RunPage({
             />
 
             {unknownEntry && (
-                <Callout className="mt-5" variant="warning" icon={MagnifyingGlassIcon} heading="No such entry in this run" data-unknown-entry>
+                <Callout
+                    className="mt-5"
+                    variant="warning"
+                    icon={MagnifyingGlassIcon}
+                    heading={isCut(fresh) ? 'That entry isn’t one Spinto read' : 'No such entry in this run'}
+                    data-unknown-entry
+                >
                     <Callout.Text>
-                        The link points at <code className="font-mono">{unknownEntry}</code>, which this run hasn't recorded
-                        {unfinished ? ' yet. It may still reach it.' : '.'}
+                        The link points at <code className="font-mono">{unknownEntry}</code>, which{' '}
+                        {isCut(fresh) ? 'may be one of the earlier entries Spinto didn’t read.' : `this run hasn't recorded${unfinished ? ' yet. It may still reach it.' : '.'}`}
                     </Callout.Text>
                 </Callout>
             )}
@@ -209,7 +215,7 @@ function RunPage({
                                 <Text size="sm" className="text-zinc-500 dark:text-zinc-400">
                                     {replayed
                                         ? 'Every time the store recorded up to the replayed moment, oldest first.'
-                                        : "Every time the store recorded, oldest first. Offsets count from when the run was created; scheduled times haven't happened."}
+                                        : `Every time the store recorded${isCut(fresh) ? ' for the entries Spinto read' : ''}, oldest first. Offsets count from when the run was created; scheduled times haven't happened.`}
                                 </Text>
                             </div>
                             <ImageMenu what="timeline" label="timeline" image={() => timelineImage(fresh, Date.now())} />
@@ -291,6 +297,7 @@ function RunPage({
                     onOpenChange={(open) => {
                         if (!open) select(null);
                     }}
+                    aria-label="Inspector"
                     className="max-h-[85dvh] rounded-t-2xl p-5"
                 >
                     {selected !== null && (

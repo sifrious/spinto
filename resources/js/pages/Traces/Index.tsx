@@ -1,18 +1,20 @@
-import { ReadErrorCallout, ResourceFilters, useLiveReload, type Outcome } from '../../components/admin';
+import { BoundsNotice, ReadErrorCallout, ResourceFilters, useLiveReload, type Outcome } from '../../components/admin';
 import { JobAttemptsTable, TracingCallout, type TracingStatus } from '../../components/traces/JobAttempts';
 import { ConnectionStatus, PageHeader } from '../../components/ui';
-import type { JobAttempt, Paginated, Table } from '../../contracts/spinto';
+import type { JobAttempt, Paginated, ReadBound, Table } from '../../contracts/spinto';
 
 /** The props `src/dashboard/handlers/observed.rs` renders. */
 export type TracesPageProps = {
     table: Table;
     pollSeconds: number;
     tracing: TracingStatus;
+    /** What a limit left out of the filters' options. */
+    filterBounds?: ReadBound[];
     rows: Outcome<Paginated<JobAttempt>>;
 };
 
 /** Job attempts Spinto observed, newest first, with their outcomes and trace links (SPEC R23, R30, R31). */
-export default function TracesIndex({ table, pollSeconds, tracing, rows }: TracesPageProps) {
+export default function TracesIndex({ table, pollSeconds, tracing, filterBounds = [], rows }: TracesPageProps) {
     const live = useLiveReload(['rows'], pollSeconds);
 
     return (
@@ -25,7 +27,15 @@ export default function TracesIndex({ table, pollSeconds, tracing, rows }: Trace
             <div className="space-y-6">
                 <TracingCallout tracing={tracing} />
                 <ResourceFilters filters={table.filters} label="Filter job attempts" />
-                {rows.state === 'error' ? <ReadErrorCallout error={rows.error} /> : <JobAttemptsTable table={table} page={rows.value} />}
+                <BoundsNotice bounds={filterBounds} />
+                {rows.state === 'error' ? (
+                    <ReadErrorCallout error={rows.error} />
+                ) : (
+                    <>
+                        <BoundsNotice bounds={rows.value.bounds} />
+                        <JobAttemptsTable table={table} page={rows.value} />
+                    </>
+                )}
             </div>
         </>
     );

@@ -3,6 +3,9 @@ import type { WaitCondition } from '../../../contracts/spinto';
 import { completedRun, retryingRun, waitingRun } from '../testing/fixtures';
 import { waitFor } from './waits';
 
+/** The approval's timeout: seven days after the run reached it, to the microsecond. */
+const later = (at: string) => at.replace(/^\d{4}-\d\d-\d\d/, (day) => new Date(Date.parse(day) + 7 * 86_400_000).toISOString().slice(0, 10));
+
 describe('waitFor', () => {
     it('reads a pending wait from the waits table, which holds the token while the run owns it', () => {
         const detail = waitingRun();
@@ -10,8 +13,8 @@ describe('waitFor', () => {
         expect(waitFor(detail.entries[4]!, detail.waits)).toMatchObject({
             token: 'customers.3.approval',
             state: 'waiting',
-            since: { state: 'value', value: '2026-12-02T03:58:25.67658Z' },
-            timeoutAt: { state: 'value', value: '2026-12-09T03:58:25.67658Z' },
+            since: { state: 'value', value: detail.entries[4]!.startedAt },
+            timeoutAt: { state: 'value', value: later(detail.entries[4]!.startedAt) },
             resumedAt: { state: 'notYet' },
             from: 'wait',
             source: 'workflowStore',
@@ -24,8 +27,8 @@ describe('waitFor', () => {
         expect(waitFor(detail.entries[4]!, [])).toMatchObject({
             token: 'customers.3.approval',
             state: 'waiting',
-            since: { state: 'value', value: '2026-12-02T03:58:25.67658Z' },
-            timeoutAt: { state: 'value', value: '2026-12-09T03:58:25.67658Z' },
+            since: { state: 'value', value: detail.entries[4]!.startedAt },
+            timeoutAt: { state: 'value', value: later(detail.entries[4]!.startedAt) },
             resumedAt: { state: 'notYet' },
             from: 'journal',
         });
@@ -36,8 +39,8 @@ describe('waitFor', () => {
         const wait = waitFor(detail.entries[4]!, detail.waits);
 
         expect(wait.state).toBe('resumed');
-        expect(wait.timeoutAt).toEqual({ state: 'value', value: '2026-12-09T03:58:25.668275Z' });
-        expect(wait.resumedAt).toEqual({ state: 'value', value: '2026-12-02T03:58:25.910587Z' });
+        expect(wait.timeoutAt).toEqual({ state: 'value', value: later(detail.entries[4]!.startedAt) });
+        expect(wait.resumedAt).toEqual(detail.waits[0]!.resumedAt);
     });
 
     it('keeps a resume time the store no longer has as unavailable, with its reason', () => {
@@ -50,10 +53,17 @@ describe('waitFor', () => {
 
     it('reads a timed-out wait as having no resume', () => {
         const detail = completedRun();
-        const entry = { ...detail.entries[4]!, timedOut: true };
+        const entry = { ...detail.entries[4]!, endedBy: { state: 'value' as const, value: 'timedOut' as const } };
 
         expect(waitFor(entry, []).state).toBe('timedOut');
         expect(waitFor(entry, []).resumedAt).toEqual({ state: 'none' });
+    });
+
+    it('never reads a wait as resumed when the store no longer says', () => {
+        const unavailable = { state: 'unavailable' as const, reason: 'the store deleted it' };
+        const entry = { ...completedRun().entries[4]!, endedBy: unavailable, timedOut: undefined };
+
+        expect(waitFor(entry, [])).toMatchObject({ state: 'unknown', resumedAt: unavailable });
     });
 
     it('reads a wait the run abandoned as abandoned, with no timeout or resume', () => {

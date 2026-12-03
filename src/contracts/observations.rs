@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::evidence::ReadBound;
 use super::{AttemptOutcome, DurationStats, ErrorRecord, Known, Provenance, Source};
 
 /// A trace identifier and where to see the trace. A record without a trace identifier carries
@@ -78,12 +79,17 @@ pub struct JobHistory {
     pub name: Known<String>,
     pub queue: Known<String>,
     /// In attempt order. An attempt number below the highest that Spinto has no observation of is
-    /// listed with `source: derived` and unknown values, never skipped.
+    /// listed with `source: derived` and unknown values, never skipped. A job put back on its queue
+    /// after it failed, as `queue:retry` does, counts from 1 again: its numbers then repeat, and
+    /// the attempts are in the order they ended.
     pub attempts: Vec<JobAttempt>,
     /// The error the job failed for good with.
     pub failed: Known<ErrorRecord>,
     pub runs: Vec<RunJobLink>,
     pub provenance: Provenance,
+    /// What a limit left out. Absent when nothing was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
 }
 
 /// What the job attempts in a window counted (R24). `aggregation` says what was counted.
@@ -104,6 +110,9 @@ pub struct JobThroughput {
     /// The same numbers for each job name, busiest first.
     pub jobs: Vec<JobNameThroughput>,
     pub aggregation: Vec<String>,
+    /// What a limit left out of the numbers above. Absent when nothing was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -148,6 +157,9 @@ pub struct Workers {
     pub check_in_seconds: u64,
     pub workers: Vec<Worker>,
     pub provenance: Provenance,
+    /// What a limit left out. Absent when nothing was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
 }
 
 /// One run's observed work, nested: job attempts, the advances inside them, and the step tries

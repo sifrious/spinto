@@ -15,7 +15,7 @@ use super::workflows::Range;
 use crate::contracts::Known;
 use crate::contracts::observations::{AttemptTree, JobAttempt, JobHistory, Workers};
 use crate::mcp::server::{Answer, MAX_ID, SpintoMcp, failure};
-use crate::mcp::text::{duration, known};
+use crate::mcp::text::{bounds, duration, known};
 use crate::observations::JobFilters;
 use crate::workflows::Reader;
 
@@ -24,6 +24,8 @@ nothing before installation or past retention, nothing from processes without Sp
 
 const LIST_JOBS: &str = "Lists queued job attempts newest first, as Spinto's observer recorded them when a worker settled each one: \
 job (`connection:id`), attempt number, name, queue, outcome as the queue reported it, duration, the workflow runs it advanced, and a trace link when the host exports traces. \
+Pass `nextCursor` back as `cursor` for the next page: the pages together hold every attempt once, even when many ended at the same time. \
+A job put back on its queue after it failed counts from 1 again, so one job can have two attempts with the same number. \
 Also returns throughput for the range: attempts by name and outcome, attempts per minute and duration percentiles, with `aggregation` saying exactly what was counted. \
 A worker that was killed never settles its attempt, so such an attempt appears only in inspect_job and inspect_run_attempts.";
 
@@ -59,7 +61,7 @@ pub struct ListJobsParams {
     #[serde(default)]
     #[schemars(with = "Range", transform = optional)]
     pub range: Option<Range>,
-    /// The `nextCursor` of the previous page.
+    /// The `nextCursor` of the previous page, as it is. Any other text is refused.
     #[serde(default)]
     #[schemars(with = "String", transform = optional)]
     pub cursor: Option<String>,
@@ -116,8 +118,14 @@ fn attempt_line(attempt: &JobAttempt) -> String {
     if let Some(ms) = attempt.duration_ms.as_value() {
         let _ = write!(line, ", took {}", duration(*ms));
     }
-    if let Some(error) = attempt.error.as_value() {
-        let _ = write!(line, ", error: {}", error.first_line);
+    match &attempt.error {
+        Known::Value { value } => {
+            let _ = write!(line, ", error: {}", value.first_line);
+        }
+        Known::None | Known::NotYet => {}
+        other => {
+            let _ = write!(line, ", error {}", known(&strip(other)));
+        }
     }
     if !attempt.runs.is_empty() {
         let _ = write!(line, ", advanced run {}", attempt.runs.join(", "));
@@ -143,7 +151,10 @@ fn job_text(history: &JobHistory) -> String {
         let _ = writeln!(text, "Failed for good: {}", error.first_line);
     }
 
-    text.trim_end().to_owned()
+    let mut text = text.trim_end().to_owned();
+    bounds(&mut text, &history.bounds);
+
+    text
 }
 
 fn workers_text(workers: &Workers) -> String {
@@ -169,7 +180,10 @@ fn workers_text(workers: &Workers) -> String {
         );
     }
 
-    text.trim_end().to_owned()
+    let mut text = text.trim_end().to_owned();
+    bounds(&mut text, &workers.bounds);
+
+    text
 }
 
 fn tree_text(tree: &AttemptTree) -> String {
@@ -264,6 +278,9 @@ impl SpintoMcp {
             if let Some(cursor) = &page.next_cursor {
                 let _ = writeln!(text, "More: pass cursor `{cursor}`.");
             }
+            let mut text = text.trim_end().to_owned();
+            bounds(&mut text, &page.bounds);
+            bounds(&mut text, &throughput.bounds);
             let provenance = crate::contracts::Provenance {
                 source: crate::contracts::Source::Observation,
                 store: "spinto".into(),
@@ -276,7 +293,7 @@ impl SpintoMcp {
             Answer::new(
                 provenance,
                 json!({ "page": page, "throughput": throughput }),
-                text.trim_end().to_owned(),
+                text,
             )
         })
         .await

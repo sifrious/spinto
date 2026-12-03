@@ -11,7 +11,7 @@ export type QueuesPageProps = {
     rows: QueueDepth[];
 };
 
-/** Each configured connection's queue, with the counts its driver reports right now (SPEC R20). */
+/** Each configured connection's queue, with the counts its driver reports (SPEC R20, R120). */
 export default function QueuesIndex({ table, pollSeconds, rows }: QueuesPageProps) {
     const live = useLiveReload(['rows'], pollSeconds);
 
@@ -19,7 +19,7 @@ export default function QueuesIndex({ table, pollSeconds, rows }: QueuesPageProp
         <>
             <PageHeader
                 title="Queues"
-                description="Each configured connection’s queue, with the counts its driver reports right now. A count the driver estimates is marked approximate, and one it doesn’t keep says so instead of showing zero."
+                description="Each configured connection’s queue, with the counts its driver reports. An estimate is marked approximate, an earlier answer stale, and a count the driver doesn’t keep says so instead of showing zero."
                 actions={
                     <>
                         <ExportControl kind="queues" noun="queues" />

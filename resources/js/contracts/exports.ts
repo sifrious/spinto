@@ -3,6 +3,7 @@
  * one page shows for the chosen filters, cut to the chosen sections, with the filters, the read time and the omitted
  * sections attached. The JSON download and the printable page are the same value.
  */
+import type { RunFacts } from './evidence';
 import type { AttemptTree } from './observations';
 import type { BatchSummary, FailedJobs, QueueDepth } from './queues';
 import type {
@@ -55,6 +56,7 @@ export interface ReportRecords {
     entries?: Entry[];
     waits?: WaitCondition[];
     evidence?: EvidenceCheck[];
+    facts?: RunFacts;
     attemptTree?: AttemptTree;
     input?: Payload;
     output?: Payload;

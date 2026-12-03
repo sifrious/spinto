@@ -16,17 +16,21 @@ use std::collections::BTreeMap;
 
 use laravel::time::Timestamp;
 
+use super::facts;
 use super::redaction::{Names, PayloadPolicy};
-use super::rows::{ResumeRow, RunPayloads, RunRecord, RunRow, Scope, StepRow, WaitRow};
+use super::rows::{JournalCut, ResumeRow, RunPayloads, RunRecord, RunRow, Scope, StepRow, WaitRow};
 use crate::contracts::{
     Activity, Attempt, AttemptOutcome, CheckOutcome, EarlierEvent, Entry, EntryKind, EntryRef,
     EntryStatus, ErrorRecord, EvidenceCheck, ExecutionGraph, Frontier, FrontierKind, GraphEdge,
     GraphEdgeKind, GraphNode, GraphNodeKind, Known, Payload, Provenance, RunDetail, RunStatus,
-    RunSummary, Source, TimelineEvent, TimelineKind, WaitCondition, WaitState,
+    RunSummary, Source, TimelineEvent, TimelineKind, WaitCondition, WaitEnd, WaitState,
 };
 
 /// What the timeline says of an entry the run left pending when it ended.
 const ABANDONED: &str = "Abandoned: the run ended while this entry was pending, so its scheduled time no longer applies.";
+
+/// The graph node that stands for the entries of a cut journal that weren't read.
+const UNREAD: &str = "run:unread";
 
 /// Why a purged run's data is gone.
 pub const PURGED: &str =
@@ -39,6 +43,10 @@ const TRY_TIMES: &str =
 /// Why a pending step's last try has no end time.
 const PENDING_TRY_END: &str =
     "the runtime doesn't record when a failed try ended; `wake_at` is when it tries again";
+
+/// Why Spinto doesn't know whether a token's value arrived.
+const TOKEN_UNREAD: &str =
+    "Spinto didn't read all of the run's tokens, so the value may have arrived";
 
 /// The stable ID of an entry within its run: `kind:name`.
 pub fn entry_id(kind: &str, name: &str) -> String {
@@ -147,6 +155,19 @@ pub fn value_number(kind: &str, name: &str) -> Option<i64> {
     }
 }
 
+/// The value that arrived for a wait or inbox entry and that no worker has read yet.
+pub fn value_for<'a>(step: &StepRow, resumes: &'a [ResumeRow]) -> Option<&'a ResumeRow> {
+    let token = match step.kind.as_str() {
+        "inbox" => inbox_token(&step.name),
+        _ => step.name.as_str(),
+    };
+    let number = value_number(&step.kind, &step.name)?;
+
+    resumes
+        .iter()
+        .find(|row| row.token == token && row.number == number)
+}
+
 /// Whether the store deleted the run's data: purged runs that have ended.
 pub fn is_purged(run: &RunRow) -> bool {
     run.purge_data && RunStatus::from_raw(&run.status).has_ended()
@@ -178,11 +199,13 @@ fn last_reached(steps: &[StepRow]) -> Option<usize> {
         .map(|(index, _)| index)
 }
 
-/// The entry a run is at, as an index into `steps` (which must be in journal order).
+/// The entry a run is at, as an index into `steps` (which must be in journal order). `None` when a
+/// cut journal can't say: the entry may be one that wasn't read.
 ///
 /// An unfinished run is at its pending entry: the one whose `wake_at` is the run's `wake_at`, or
 /// else its first pending wait, or else its last pending entry. A failed run is at the entry that
-/// failed. Otherwise the run is at the entry it reached last.
+/// failed last, since the run may have caught an earlier failure. Otherwise the run is at the entry
+/// it reached last.
 pub fn current_entry(run: &RunRow, steps: &[StepRow]) -> Option<usize> {
     let status = RunStatus::from_raw(&run.status);
     let pending: Vec<usize> = (0..steps.len())
@@ -196,6 +219,10 @@ pub fn current_entry(run: &RunRow, steps: &[StepRow]) -> Option<usize> {
                 .copied()
                 .find(|&index| steps[index].wake_at == Some(wake_at))
         });
+        // Any pending entry that wasn't read could be the one, unless the run's own wake-up names it.
+        if run.cut.as_ref().is_some_and(|cut| cut.pending_unread) {
+            return woken;
+        }
         let waiting = || {
             pending
                 .iter()
@@ -206,12 +233,40 @@ pub fn current_entry(run: &RunRow, steps: &[StepRow]) -> Option<usize> {
             return Some(index);
         }
     } else if status == RunStatus::Failed
-        && let Some(index) = steps.iter().rposition(|step| step.status == "failed")
+        && let Some(index) = (0..steps.len())
+            .filter(|&index| steps[index].status == "failed")
+            .max_by_key(|&index| (steps[index].finished_at, index))
     {
-        return Some(index);
+        // Unless an entry that wasn't read ended later, and may be the one.
+        return Some(index).filter(|&index| {
+            run.cut
+                .as_ref()
+                .is_none_or(|cut| cut.last_finished_at <= steps[index].finished_at)
+        });
+    } else if status == RunStatus::Failed && run.cut.is_some() {
+        return None;
     }
 
-    last_reached(steps)
+    last_reached(steps).filter(|&index| {
+        run.cut
+            .as_ref()
+            .is_none_or(|cut| cut.last_started_at <= Some(steps[index].started_at))
+    })
+}
+
+/// Why a cut journal doesn't say which entry the run is at.
+fn unread_entry(cut: &JournalCut) -> String {
+    if cut.read == 0 {
+        format!(
+            "this list didn't read the run's journal, which has {} entries; the run's page reads its newest",
+            cut.entries
+        )
+    } else {
+        format!(
+            "Spinto read the newest {} of the run's {} entries, and it may be one of the others",
+            cut.read, cut.entries
+        )
+    }
 }
 
 /// What a run is doing at `now`. `waiting` in the runtime covers sleeping, waiting for a resume
@@ -219,7 +274,7 @@ pub fn current_entry(run: &RunRow, steps: &[StepRow]) -> Option<usize> {
 /// the clock and the waits table instead:
 ///
 /// - A waiting run that holds a resumed value no worker has read is waiting for a worker, not for
-///   a person.
+///   a person. When the waits table couldn't say, a run with a pending wait is `Unknown`.
 /// - A waiting run whose `wake_at` passed is overdue: its wake-up job is late or lost. Spinto
 ///   can't tell which from the workflow tables.
 /// - A running run whose `leased_until` passed has lost its worker, which stopped or stalled.
@@ -232,7 +287,8 @@ pub fn activity(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Activity {
         RunStatus::Running => Activity::Running,
         RunStatus::Completed | RunStatus::Failed | RunStatus::Cancelled => Activity::Finished,
         RunStatus::Unrecognized => Activity::Unknown,
-        RunStatus::Waiting if run.resumed => Activity::AwaitingWorker,
+        RunStatus::Waiting if run.resumed == Some(true) => Activity::AwaitingWorker,
+        RunStatus::Waiting if may_be_resumed(run, steps) => Activity::Unknown,
         RunStatus::Waiting if run.wake_at.is_some_and(|wake_at| wake_at <= now) => {
             Activity::Overdue
         }
@@ -252,13 +308,28 @@ pub fn activity(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Activity {
     }
 }
 
+/// Whether the value an unfinished run waits for may have arrived without Spinto knowing.
+fn may_be_resumed(run: &RunRow, steps: &[StepRow]) -> bool {
+    run.resumed.is_none()
+        && (steps.iter().any(|step| is_pending(step) && is_wait(step))
+            || run.cut.as_ref().is_some_and(|cut| cut.pending_unread))
+}
+
+/// An entry's place in the whole journal, from its place among the ones that were read, which are
+/// the newest.
+fn place(run: &RunRow, index: usize) -> u32 {
+    let unread = run.cut.as_ref().map_or(0, JournalCut::unread);
+
+    u32::try_from(unread + index as u64).unwrap_or(u32::MAX)
+}
+
 /// A pointer to the entry at `index`.
 pub fn entry_ref(run: &RunRow, steps: &[StepRow], index: usize) -> EntryRef {
     let step = &steps[index];
 
     EntryRef {
         id: entry_id(&step.kind, &step.name),
-        index: u32::try_from(index).unwrap_or(u32::MAX),
+        index: place(run, index),
         kind: EntryKind::from_raw(&step.kind),
         name: step.name.clone(),
         status: entry_status(run, step),
@@ -276,13 +347,18 @@ pub fn entry_status(run: &RunRow, step: &StepRow) -> EntryStatus {
     }
 }
 
-/// The latest time in the run or its entries: created, reached, finished. Scheduled times aren't
-/// activity, so `wake_at` doesn't count.
+/// The latest time in the run or its entries, the ones a limit left out too: created, reached,
+/// finished. Scheduled times aren't activity, so `wake_at` doesn't count.
 pub fn last_activity_at(run: &RunRow, steps: &[StepRow]) -> Timestamp {
     steps
         .iter()
         .flat_map(|step| [Some(step.started_at), step.finished_at])
         .chain([Some(run.created_at), run.finished_at])
+        .chain(
+            run.cut
+                .iter()
+                .flat_map(|cut| [cut.last_started_at, cut.last_finished_at]),
+        )
         .flatten()
         .max()
         .unwrap_or(run.created_at)
@@ -327,6 +403,19 @@ pub fn timed_out(step: &StepRow, purged: bool) -> Option<bool> {
     }
 
     Some(step.output.is_none())
+}
+
+/// [`timed_out`], for the entry's record.
+fn ended_by(step: &StepRow, status: EntryStatus, purged: bool) -> Known<WaitEnd> {
+    match (is_wait(step), status) {
+        (true, EntryStatus::Pending) => Known::NotYet,
+        (true, EntryStatus::Completed) => match timed_out(step, purged) {
+            Some(true) => Known::value(WaitEnd::TimedOut),
+            Some(false) => Known::value(WaitEnd::Resumed),
+            None => Known::unavailable(PURGED),
+        },
+        _ => Known::None,
+    }
 }
 
 fn provenance(scope: &Scope, table: Option<&str>, key: String) -> Provenance {
@@ -387,6 +476,14 @@ fn absent<T>(ended: bool) -> Known<T> {
     if ended { Known::None } else { Known::NotYet }
 }
 
+/// Nothing reached, unless a cut journal can't say so.
+fn unreached<T>(run: &RunRow, ended: bool) -> Known<T> {
+    match &run.cut {
+        Some(cut) => Known::unknown(unread_entry(cut)),
+        None => absent(ended),
+    }
+}
+
 /// One row of the runs explorer.
 pub fn summary(
     run: &RunRow,
@@ -405,7 +502,7 @@ pub fn summary(
     let tries = match current {
         Some(index) if steps[index].kind == "step" => Known::value(self::tries(&steps[index])),
         Some(_) => Known::None,
-        None => absent(ended),
+        None => unreached(run, ended),
     };
 
     RunSummary {
@@ -428,7 +525,7 @@ pub fn summary(
         duration_ms,
         duration_is_final,
         current_entry: current.map_or_else(
-            || absent(ended),
+            || unreached(run, ended),
             |index| Known::value(entry_ref(run, steps, index)),
         ),
         tries,
@@ -570,7 +667,7 @@ pub fn entries(
 
             Entry {
                 id: entry_id(&step.kind, &step.name),
-                index: u32::try_from(index).unwrap_or(u32::MAX),
+                index: place(run, index),
                 kind: EntryKind::from_raw(&step.kind),
                 kind_raw: step.kind.clone(),
                 name: step.name.clone(),
@@ -591,7 +688,8 @@ pub fn entries(
                     _ => Known::from_option(step.wake_at, Known::None),
                 },
                 lapsed_wake_at: step.wake_at.filter(|_| status == EntryStatus::Abandoned),
-                timed_out: timed_out(step, purged) == Some(true),
+                ended_by: ended_by(step, status, purged),
+                timed_out: timed_out(step, purged),
                 output: entry_output(run, step, policy),
                 duration_ms: match (step.finished_at, run.finished_at) {
                     (Some(finished_at), _) => {
@@ -618,13 +716,19 @@ pub fn entries(
 
 /// The tokens the run waits on or waited on: one per wait or inbox entry, and one per token the
 /// run owns without having waited on it yet.
-pub fn waits(
-    run: &RunRow,
-    steps: &[StepRow],
-    wait_rows: Option<&[WaitRow]>,
-    resume_rows: Option<&[ResumeRow]>,
-    scope: &Scope,
-) -> Vec<WaitCondition> {
+///
+/// What a row that wasn't read would say is unknown, because a table couldn't be read or the run owns
+/// more tokens than Spinto reads. Then only `run.resumed`, which the waits table answers as a whole,
+/// tells that a pending wait has no value yet.
+pub fn waits(record: &RunRecord, scope: &Scope) -> Vec<WaitCondition> {
+    let (run, steps) = (&record.run, &record.steps);
+    let wait_rows = record.waits.as_deref();
+    let resume_rows = record.resumes.as_deref();
+    let resumes_whole = resume_rows.is_some()
+        && !record
+            .bounds
+            .iter()
+            .any(|bound| bound.id == "resumes" && bound.reason.is_some());
     let purged = is_purged(run);
     let ended = RunStatus::from_raw(&run.status).has_ended();
     let mut conditions = Vec::new();
@@ -636,10 +740,7 @@ pub fn waits(
         };
         let number = value_number(&step.kind, &step.name);
         let wait_row = wait_rows.and_then(|rows| rows.iter().find(|row| row.token == token));
-        let resume_row = resume_rows.and_then(|rows| {
-            rows.iter()
-                .find(|row| row.token == token && Some(row.number) == number)
-        });
+        let resume_row = resume_rows.and_then(|rows| value_for(step, rows));
         let delivered = wait_row
             .filter(|row| row.number == number)
             .and_then(|row| row.resumed_at);
@@ -647,7 +748,8 @@ pub fn waits(
         let state = match step.status.as_str() {
             "pending" if delivered.is_some() || resume_row.is_some() => WaitState::Resumed,
             "pending" if ended => WaitState::Abandoned,
-            "pending" => WaitState::Waiting,
+            "pending" if run.resumed == Some(false) || wait_row.is_some() => WaitState::Waiting,
+            "pending" => WaitState::Unknown,
             _ => match timed_out(step, purged) {
                 Some(true) => WaitState::TimedOut,
                 Some(false) => WaitState::Resumed,
@@ -659,6 +761,7 @@ pub fn waits(
             (None, Some(at), _) => Known::value(at),
             (None, None, WaitState::Waiting) => Known::NotYet,
             (None, None, WaitState::TimedOut | WaitState::Abandoned) => Known::None,
+            (None, None, WaitState::Unknown) if is_pending(step) => Known::unknown(TOKEN_UNREAD),
             (None, None, WaitState::Unknown) => Known::unavailable(PURGED),
             (None, None, _) if ended => Known::unavailable(
                 "the store deletes a run's resume values when it ends; the entry's finishedAt is when the run read the value",
@@ -715,15 +818,31 @@ pub fn waits(
             .filter(|resume| resume.token == row.token)
             .map(|resume| resume.created_at)
             .min();
+        // A token without an entry is one the run hasn't waited on, unless its entry wasn't read.
+        let (entry_id, state, timeout_at) = match &run.cut {
+            None => (Known::NotYet, WaitState::Claimed, Known::NotYet),
+            Some(cut) => (
+                Known::unknown(unread_entry(cut)),
+                WaitState::Unknown,
+                Known::unknown(unread_entry(cut)),
+            ),
+        };
 
         conditions.push(WaitCondition {
             token: row.token.clone(),
             kind: EntryKind::Unrecognized,
-            entry_id: Known::NotYet,
-            state: WaitState::Claimed,
+            entry_id,
+            state,
             since: Known::unsupported("the store doesn't record when a run claimed a token"),
-            timeout_at: Known::NotYet,
-            resumed_at: Known::from_option(early, Known::NotYet),
+            timeout_at,
+            resumed_at: Known::from_option(
+                early,
+                if resumes_whole {
+                    Known::NotYet
+                } else {
+                    Known::unknown(TOKEN_UNREAD)
+                },
+            ),
             provenance: provenance(
                 scope,
                 Some(&scope.tables.waits),
@@ -792,6 +911,18 @@ pub fn timeline(
         None,
         field(scope, &tables.runs, "created_at"),
     );
+
+    if let Some(cut) = &run.cut {
+        push(
+            run.created_at,
+            (-1, 1),
+            TimelineKind::Gap,
+            None,
+            unread_label(cut),
+            Some("The journal is longer than Spinto reads, so what these entries did isn't on this timeline.".into()),
+            format!("{}.id", tables.steps),
+        );
+    }
 
     for (index, step) in steps.iter().enumerate() {
         let index = i64::try_from(index).unwrap_or(i64::MAX);
@@ -1087,8 +1218,42 @@ pub fn timeline(
         .collect()
 }
 
-/// Where an unfinished run stands, in words that don't guess what comes next.
+/// What stands where the entries that weren't read would be.
+pub(super) fn unread_label(cut: &JournalCut) -> String {
+    match cut.unread() {
+        1 => "1 earlier entry wasn't read".into(),
+        unread => format!("{unread} earlier entries weren't read"),
+    }
+}
+
+/// Where an unfinished run stands, in words that don't guess what comes next. A cut journal's says
+/// so, whatever else it says.
 pub fn frontier(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Frontier {
+    match &run.cut {
+        Some(cut) => partly(
+            frontier_read(run, steps, now),
+            "This is from",
+            cut,
+            &unread_label(cut),
+        ),
+        None => frontier_read(run, steps, now),
+    }
+}
+
+/// A frontier, and how much of the journal it or its graph `holds`.
+fn partly(mut frontier: Frontier, holds: &str, cut: &JournalCut, others: &str) -> Frontier {
+    if !frontier.label.ends_with('.') {
+        frontier.label.push('.');
+    }
+    frontier.label.push_str(&format!(
+        " {holds} the newest {} of the run's {} entries; {others}.",
+        cut.read, cut.entries
+    ));
+
+    frontier
+}
+
+fn frontier_read(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Frontier {
     let status = RunStatus::from_raw(&run.status);
     let current = current_entry(run, steps).map(|index| &steps[index]);
 
@@ -1179,6 +1344,11 @@ pub fn frontier(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Frontier {
                     ),
                     None => format!("Waiting to retry {}.", step.name),
                 },
+                (Activity::Unknown, Some(step)) if may_be_resumed(run, steps) => format!(
+                    "At {}. Its value may have arrived: Spinto couldn't read all of the run's tokens. What comes next is unknown.",
+                    step.name
+                ),
+                _ if run.cut.as_ref().is_some_and(|cut| cut.pending_unread) => "Waiting, and the entry that says why may be one that wasn't read. What comes next is unknown.".into(),
                 _ => "Waiting, but no pending entry says why. What comes next is unknown.".into(),
             };
             Frontier {
@@ -1199,8 +1369,12 @@ pub fn frontier(run: &RunRow, steps: &[StepRow], now: Timestamp) -> Frontier {
 /// entry of the current column had finished overlapped them, so it shares their column on its own
 /// lane. Each column's entries all finished before the next column's started. The graph ends at
 /// `run:end` for an ended run, and at `run:frontier` for an unfinished one, never at a guessed
-/// next step.
+/// next step. A cut journal's graph starts with `run:unread`, so it never looks whole.
 pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph {
+    drawn(run, steps, frontier(run, steps, now))
+}
+
+fn drawn(run: &RunRow, steps: &[StepRow], frontier: Frontier) -> ExecutionGraph {
     let mut order: Vec<usize> = (0..steps.len()).collect();
     order.sort_by_key(|&index| (steps[index].started_at, index));
 
@@ -1226,7 +1400,6 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
         };
     }
 
-    let frontier = frontier(run, steps, now);
     let ended = frontier.kind == FrontierKind::Finished;
     let mut nodes = vec![GraphNode {
         id: "run:start".into(),
@@ -1239,16 +1412,35 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
     }];
     let mut edges = Vec::new();
     let mut previous = vec!["run:start".to_owned()];
+    // The entries that weren't read stand between the start and the ones that were.
+    if let Some(cut) = &run.cut {
+        nodes.push(GraphNode {
+            id: UNREAD.into(),
+            entry_index: None,
+            kind: GraphNodeKind::Frontier,
+            label: unread_label(cut),
+            status: None,
+            column: 1,
+            lane: 0,
+        });
+        edges.push(GraphEdge {
+            from: "run:start".into(),
+            to: UNREAD.into(),
+            kind: GraphEdgeKind::ObservedSequence,
+        });
+        previous = vec![UNREAD.to_owned()];
+    }
+    let first_column = nodes.len();
 
     for (column, indexes) in columns.iter().enumerate() {
-        let column = u32::try_from(column + 1).unwrap_or(u32::MAX);
+        let column = u32::try_from(column + first_column).unwrap_or(u32::MAX);
         let mut current = Vec::new();
         for (lane, &index) in indexes.iter().enumerate() {
             let step = &steps[index];
             let id = entry_id(&step.kind, &step.name);
             nodes.push(GraphNode {
                 id: id.clone(),
-                entry_index: Some(u32::try_from(index).unwrap_or(u32::MAX)),
+                entry_index: Some(place(run, index)),
                 kind: match EntryKind::from_raw(&step.kind) {
                     EntryKind::Sleep => GraphNodeKind::Sleep,
                     EntryKind::Wait => GraphNodeKind::Wait,
@@ -1289,7 +1481,7 @@ pub fn graph(run: &RunRow, steps: &[StepRow], now: Timestamp) -> ExecutionGraph 
         kind,
         label,
         status: None,
-        column: u32::try_from(columns.len() + 1).unwrap_or(u32::MAX),
+        column: u32::try_from(columns.len() + first_column).unwrap_or(u32::MAX),
         lane: 0,
     });
     for from in &previous {
@@ -1355,22 +1547,45 @@ pub fn detail(record: &RunRecord, scope: &Scope, policy: &PayloadPolicy) -> RunD
         _ => Known::NotYet,
     };
 
+    // Where the run stands comes from its whole journal when Spinto has that, as on the run lists.
+    let whole = run.cut.as_ref().and_then(|cut| {
+        let read = steps.iter().map(StepRow::head);
+        let steps: Vec<StepRow> = cut.earlier.clone()?.into_iter().chain(read).collect();
+
+        Some((
+            RunRow {
+                cut: None,
+                ..run.clone()
+            },
+            steps,
+            cut,
+        ))
+    });
+    let (at, journal) = whole
+        .as_ref()
+        .map_or((run, steps.as_slice()), |(run, steps, _)| (run, steps));
+    let frontier = match &whole {
+        Some((run, steps, cut)) => partly(
+            frontier_read(run, steps, scope.read_at),
+            "The graph shows",
+            cut,
+            "the ones before them aren't in it",
+        ),
+        None => frontier(run, steps, scope.read_at),
+    };
+    let summary = summary(at, journal, &record.attributes, scope, policy);
+
     RunDetail {
-        run: summary(run, steps, &record.attributes, scope, policy),
+        facts: facts::of_record(record, summary.activity, scope),
+        run: summary,
         input,
         output,
         error: failure(run, policy),
         context_keys: context_keys(run, payloads),
         entries: entries(run, steps, scope, policy),
-        waits: waits(
-            run,
-            steps,
-            record.waits.as_deref(),
-            record.resumes.as_deref(),
-            scope,
-        ),
+        waits: waits(record, scope),
         timeline: timeline(run, steps, record.resumes.as_deref(), scope, policy),
-        graph: graph(run, steps, scope.read_at),
+        graph: drawn(run, steps, frontier),
         evidence: names_check(record, scope).into_iter().collect(),
     }
 }

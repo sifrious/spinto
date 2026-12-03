@@ -1,6 +1,6 @@
 import { Separator } from '../../../kit';
 import type { RunDetail } from '../../../contracts/spinto';
-import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase } from '../../ui';
+import { KnownValue, Time, describeStatus, labelFor, scheduledPhrase, withCode } from '../../ui';
 import { entryState, upcomingWake } from '../status';
 import { BehaviorResults } from '../../verification/BehaviorResults';
 import { splitChecks } from '../../verification/behaviors';
@@ -77,6 +77,7 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
             ))}
             <Separator variant="subtle" />
             <EvidencePanel
+                facts={detail.facts}
                 checks={detail.evidence}
                 rows={[
                     { record: 'Run', provenance: run.provenance },
@@ -87,14 +88,38 @@ export function RunInspector({ detail, now }: { detail: RunDetail; now: number }
     );
 }
 
+/** The earlier entries of a journal longer than Spinto reads: how many there are, and what that leaves unknown. */
+export function UnreadInspector({ detail }: { detail: RunDetail }) {
+    const cursor = detail.facts.evidence.bounds.find((bound) => bound.id === 'journal')?.nextCursor;
+
+    return (
+        <Section title="Not read">
+            <div className="space-y-2 text-sm text-zinc-600 dark:text-zinc-300">
+                {detail.facts.evidence.gaps
+                    .filter((gap) => gap.kind === 'readLimit')
+                    .map((gap) => (
+                        <p key={gap.detail}>{withCode(gap.detail)}</p>
+                    ))}
+                <p>What these entries did isn’t drawn here. They do count towards where the run stands, unless the journal is too long for that too.</p>
+                {cursor && (
+                    <p>
+                        {withCode('An agent can page through them with `inspect_workflow_run` and `journal_cursor`')} <span className="font-mono text-xs break-all">{cursor}</span>.
+                    </p>
+                )}
+            </div>
+        </Section>
+    );
+}
+
 /**
  * Where an unfinished run stands. The runtime writes an entry when a try ends, so whatever is
  * running now has no record yet, and the workflow's code isn't visible to the store.
  */
 export function FrontierInspector({ detail, now }: { detail: RunDetail; now: number }) {
     const { run } = detail;
-    const currentId = run.currentEntry.state === 'value' ? run.currentEntry.value.id : null;
-    const current = detail.entries.find((entry) => entry.id === currentId);
+    const reached = run.currentEntry.state === 'value' ? run.currentEntry.value : null;
+    const current = detail.entries.find((entry) => entry.id === reached?.id);
+    const status = current ? { status: entryState(current), raw: current.statusRaw } : { status: reached?.status ?? '' };
     const wake = upcomingWake(run);
 
     return (
@@ -102,7 +127,7 @@ export function FrontierInspector({ detail, now }: { detail: RunDetail; now: num
             <Section title="Where the run stands">
                 <Facts>
                     <Fact label="Activity">{labelFor(run.activity)}</Fact>
-                    <Fact label="Last entry">{current ? `${current.name} (${describeStatus({ status: entryState(current), raw: current.statusRaw }).label.toLowerCase()})` : <span className="text-zinc-500">none yet</span>}</Fact>
+                    <Fact label="Last entry">{reached ? `${reached.name} (${describeStatus(status).label.toLowerCase()})` : <span className="text-zinc-500">{run.currentEntry.state === 'unknown' ? 'unknown: it is among the entries Spinto didn’t read' : 'none yet'}</span>}</Fact>
                     <Fact label="Next wake">
                         {wake ? (
                             <>

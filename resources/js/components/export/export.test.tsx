@@ -8,7 +8,7 @@ import RunsIndex from '../../pages/Runs/Index';
 import { failedRun, panel, run, runsTable } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
 import { LEFT_OUT } from '../ui';
-import { completedRun } from '../workflows/testing/fixtures';
+import { completedRun, cutRun } from '../workflows/testing/fixtures';
 import { exportUrl, reportSections } from './sections';
 
 // Base UI's checkbox dispatches a PointerEvent on click, which jsdom lacks.
@@ -140,7 +140,7 @@ function runReport(overrides: Partial<Report> = {}): Report {
         omitted: [{ key: 'payloads', label: 'Payloads', reason: 'Off unless the export includes them.' }],
         payloads: 'redacted',
         provenance: [detail.run.provenance],
-        records: { run: detail.run, error: detail.error, contextKeys: detail.contextKeys, graph: detail.graph, timeline: detail.timeline, entries: detail.entries },
+        records: { run: detail.run, error: detail.error, contextKeys: detail.contextKeys, graph: detail.graph, timeline: detail.timeline, entries: detail.entries, facts: detail.facts },
         ...overrides,
     };
 }
@@ -194,5 +194,33 @@ describe('the printable run report', () => {
         expect(leftOut.length).toBeGreaterThan(0);
         for (const text of leftOut) expect(text).toMatch(/^left out/);
         expect(document.querySelector('[data-report-section="attempts"]')).toBeNull();
+    });
+
+    it('says in each section that the journal was cut, whichever sections the report has', () => {
+        const detail = cutRun();
+        detail.entries = detail.entries.slice(-1);
+        const { run, facts, error, contextKeys } = detail;
+
+        for (const key of ['graph', 'timeline', 'entries', 'payloads'] as const) {
+            const records = { run, facts, error, contextKeys, entries: detail.entries, ...(key === 'graph' && { graph: detail.graph }), ...(key === 'timeline' && { timeline: detail.timeline }) };
+            const { unmount } = renderPage('Reports/Run', RunReport, { report: runReport({ sections: [{ key, label: key, reason: null }], records }) }, '/spinto/reports/run/019ad2f4');
+            const sections = [...document.querySelectorAll('[data-report-section]')];
+
+            expect(sections.map((section) => section.getAttribute('data-report-section')).sort()).toEqual([key, 'details'].sort());
+            for (const section of sections) expect(section.textContent).toContain("3 earlier entries weren't read");
+            expect(document.body.textContent).not.toContain('Each entry the runtime recorded');
+            // A quiet stretch is drawn only where every entry was read.
+            for (const image of document.querySelectorAll<HTMLImageElement>('img[data-image="timeline"]')) expect(decodeURIComponent(image.src)).not.toMatch(/[Nn]o entry was in progress|[Nn]othing recorded/);
+            unmount();
+        }
+    });
+
+    it('prints the run’s facts, and what was missing from its records', () => {
+        const { facts } = cutRun();
+        renderPage('Reports/Run', RunReport, { report: runReport({ records: { ...runReport().records, facts } }) }, '/spinto/reports/run/019ad2f4');
+
+        expect(document.querySelectorAll('[data-run-facts] [data-fact]')).toHaveLength(6);
+        expect(document.querySelector('[data-run-facts] [data-gap-kind="readLimit"]')?.textContent).toContain("3 earlier entries weren't read");
+        expect(document.querySelector('[data-run-facts-list]')?.textContent).toContain(facts.reconciliation.detail.split('`')[2]);
     });
 });

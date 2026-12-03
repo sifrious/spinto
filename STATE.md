@@ -78,7 +78,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 ## Derived data (computed, never stored)
 | name | definition | needed by |
 |------|------------|-----------|
-| activity | queued, running, sleeping, overdue (a wake time passed with no advance), awaiting resume, resumed and waiting for a worker (`workflow_waits.resumed_at` set), retry scheduled, lease lapsed (running with `leased_until` passed) or finished, from run status, its pending entry and the clock | R10, R14, R15 |
+| activity | queued, running, sleeping, overdue (a wake time passed with no advance), awaiting resume, resumed and waiting for a worker (`workflow_waits.resumed_at` set), retry scheduled, lease lapsed (running with `leased_until` passed), finished, or unknown when the entry or the token that would tell wasn't read, from run status, its pending entry and the clock | R10, R14, R15 |
 | attempts | tries per entry: the last one from the entry's status and error, earlier ones from `step-try` observations, interrupted ones from a `step-started` with no `step-try` for the same job attempt once that job attempt ended, the rest marked not recorded | R13, R14, R18 |
 | timeline | run created, entries reached, completed, failed, resumed, timed out, retries and wakes scheduled, run finished, ordered by time then journal order | R11, R15 |
 | graph | entries in first-reached columns, overlapping entries in lanes, a start node and an end or unknown-next node | R11, R12 |
@@ -86,7 +86,8 @@ Why it can't be computed: who asked for an action exists only at the moment they
 | durations | finished minus started per entry and run; p50, p95 and max over runs finished in a window | R10, R24 |
 | definitions | distinct workflow names with counts, first and last seen, observed entry names | R16 |
 | redacted payloads | stored payloads with credential paths replaced, `hidden_context` removed and size cut | R2, R3 |
-| queue depth now | the driver's sizes for each configured connection and queue at read time | R20 |
+| queue depth now | the driver's sizes for each configured connection and queue, given for the read or at most a second before it, or its last answer marked stale | R20, R120 |
+| last driver answer | per connection and queue, in the process's memory only: when it was asked, when it answered, its last sizes, the last failure's reason and when to ask again. At most 256 of a connection besides its own queue, lost when the process stops | R120, R121 |
 | batch progress | total, pending, failed and finished counts from the batch record | R22 |
 | run history | Observation rows for a run merged with the derived timeline, with gaps where no observation covers a span of time | R18, R19 |
 | job history | `job-attempt` and `job-failed` observations for one job, in attempt order | R23 |
@@ -117,3 +118,8 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C12: Recording an observation never fails or noticeably slows the job that produced it.
 - C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.
 - C14: Spinto never shows more certainty than its records support. The facts about a run (R100) are separate; a successful merge isn't completeness, agreement with the runtime isn't completeness, and a loss that can't be counted is unknown, never zero.
+- C15: A list is ordered by a key that is unique for its rows, and the next page starts exactly after the last row shown in that order. A cursor Spinto didn't write is refused and never repeated.
+- C16: A read asks for one row more than its limit, so a cut is known. A cut never turns into an empty list, a zero, an exact-looking total, a finished-looking graph or a behavior's result, and a table that can't be read is a gap, not an empty one.
+- C25: No page, report or tool waits on a queue driver longer than one deadline shared by all of them. A question past it is cancelled.
+- C26: A failed or missing driver answer is never a zero. Counts from an earlier answer are shown only as stale, with their time. A zero the driver itself makes up of half an answer, as the runtime's `sqs` driver does, reads as its count.
+- C27: A queue driver's own error text goes to the host's log, redacted, and nowhere else.

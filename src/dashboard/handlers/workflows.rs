@@ -1,8 +1,18 @@
 use laravel::inertia::{self, Page, props};
+use serde::Serialize;
 
 use super::list::{self, Outcome, column};
+use crate::contracts::WorkflowDefinition;
 use crate::contracts::admin::{ColumnKind, EmptyState, Table};
+use crate::contracts::evidence::ReadBound;
 use crate::workflows::Reader;
+
+/// The workflows, and what a limit left out of them.
+#[derive(Serialize)]
+struct Rows {
+    items: Vec<WorkflowDefinition>,
+    bounds: Vec<ReadBound>,
+}
 
 /// Each workflow name the store has runs of, with its runs by status and the steps they reached.
 pub async fn index() -> Page {
@@ -34,8 +44,13 @@ pub async fn index() -> Page {
         record_url: format!("{base}/runs?workflow={{key}}"),
     };
 
-    let rows =
-        inertia::lazy(move || async move { Outcome::of("workflows", reader.definitions().await) });
+    let rows = inertia::lazy(move || async move {
+        let read = reader.bounded_definitions().await;
+        Outcome::of(
+            "workflows",
+            read.map(|(items, bounds)| Rows { items, bounds }),
+        )
+    });
 
     inertia::render(
         "Workflows/Index",

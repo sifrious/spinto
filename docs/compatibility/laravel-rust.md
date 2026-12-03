@@ -72,7 +72,7 @@ Spinto shows these as `unsupported` or `unavailable`, with the reason, and never
 <a name="known-runtime-issues"></a>
 ## Known Runtime Issues
 
-- `StepInfo::timed_out()` is `true` for every completed wait of a purged run, including resumed ones, because purging deletes the outputs it checks. Spinto infers the outcome from the times instead, and reports `unknown` when they can't tell.
+- `StepInfo::timed_out()` is `true` for every completed wait of a purged run, including resumed ones, because purging deletes the outputs it checks. Spinto infers the outcome from the times instead. When they can't tell, the wait is `unknown`, its entry's `endedBy` is `unavailable`, and its `timedOut` is absent.
 
 <a name="checking-a-new-version"></a>
 ## Checking a New Version

@@ -20,7 +20,7 @@ describe('workers', () => {
         const rows = within(screen.getByRole('table', { name: 'Worker processes, most recently seen first' })).getAllByRole('row').slice(1);
 
         expect(rows).toHaveLength(2);
-        expect(rows[0]!.textContent).toContain('worker-host · pid 59401');
+        expect(rows[0]!.textContent).toContain(`worker-host · pid ${workers().workers[0]!.pid}`);
         expect(rows[0]!.textContent).toContain('Seen');
         expect(rows[1]!.textContent).toContain('Not seen');
         expect(within(rows[0]!).getByRole('list', { name: 'Queues, in the order the worker works them' }).textContent).toBe('default');
