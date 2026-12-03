@@ -35,7 +35,7 @@ VERIFY="$REPO/scripts/verify"
 FROM="${FROM:-v0.1.0}"
 PG="${POSTGRES:-postgres://127.0.0.1}"
 
-WORK="$(mktemp -d -t spinto-fresh-host)" && WORK="$(cd "$WORK" && pwd -P)" || exit 1
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/spinto-fresh-host.XXXXXX")" && WORK="$(cd "$WORK" && pwd -P)" || exit 1
 HOST_DIR="$WORK/host"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$WORK/target}"
 BIN="$CARGO_TARGET_DIR/debug/spinto-host"

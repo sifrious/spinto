@@ -70,7 +70,7 @@ if [ -e "$REPO/../clone-for-one-run" ]; then
   CLONE="$(dirname "$REPO")"
   [ -z "${OWN_CLONE:-}" ] || trap 'rm -rf "$CLONE"' EXIT
 elif [ -n "${OWN_CLONE:-}" ]; then
-  CLONE="$(mktemp -d -t spinto-release)" || exit 1
+  CLONE="$(mktemp -d "${TMPDIR:-/tmp}/spinto-release.XXXXXX")" || exit 1
   if git clone -q "$REPO" "$CLONE/spinto" && git -C "$CLONE/spinto" checkout -q --detach "$SHA" && : > "$CLONE/clone-for-one-run"; then
     exec "$CLONE/spinto/scripts/verify/$(basename "$0")" "$OUT"
   fi

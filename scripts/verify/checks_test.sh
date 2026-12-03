@@ -245,8 +245,8 @@ expect "no scenario at all"                         "$(suite 0)"                
 
 # One program stands in for all of them, under the name it was started by. Each sandbox has a TMPDIR of its own, which
 # is how the stand-in finds it. Its file `fates` holds lines of `<pattern>=<what>`: a call that matches exits with
-# <what>, when that's a number, or does what the word says. A call is the program, its arguments and the version of
-# the checkout it's about: `npm ci @new`.
+# <what>, when that's a number, or does what the word says: after `late`, it does its work and then fails. A call is
+# the program, its arguments and the version of the checkout it's about: `npm ci @new`.
 cat > "$WORK/stand-in" <<'S'
 #!/bin/bash
 BOX="${TMPDIR%/tmp}"
@@ -263,7 +263,7 @@ case "$what" in "" | *[!0-9]*) ;; *) echo "stand-in: $call"; exit "$what" ;; esa
 case "$what" in
   nothing) exit ;;
   # Somebody works in the checkout the run was started from.
-  elsewhere) git -C "$BOX/repo" checkout -q v0.1.0; cat version > "$BOX/linted"; git -C "$BOX/repo" checkout -q - ;;
+  elsewhere) git -C "$BOX/repo" checkout -q v0.1.0; echo "$(cat version) in ${PWD#"$BOX/"}" > "$BOX/linted"; git -C "$BOX/repo" checkout -q - ;;
 esac
 case "$call" in
   "cargo build --locked"*) [ "$CARGO_TARGET_DIR" = "$PWD/target" ] && mkdir -p target/debug && ln -sf "$BOX/bin/app" target/debug/onboarding ;;
@@ -288,13 +288,14 @@ case "$call" in
     mkdir -p dist
     echo "the frontend of $version" | tee dist/app.js > dist/app.css
     printf '## react - 1 (MIT)\n\n## tailwindcss - 1 (MIT)\n' > dist/THIRD-PARTY-NOTICES.md
-    [ "$what" != touches ] || echo touched >> README.md ;;
+    case "$what" in touches) echo touched >> README.md ;; half) rm dist/app.css ;; esac ;;
   "laravel --version"*) echo "${what:-Laravel CLI 1.0.0}" ;;
   "laravel new"*)
     mkdir -p "$2/src" "$2/database/migrations"
     printf '[dependencies]\n' > "$2/Cargo.toml"
     printf 'mod app;\n' > "$2/src/lib.rs"
-    [ "$what" = another ] && echo 'another application' > "$2/src/app.rs" || printf 'Application::configure()\n' > "$2/src/app.rs" ;;
+    [ "$what" = another ] && echo 'another application' > "$2/src/app.rs" || printf 'Application::configure()\n' > "$2/src/app.rs"
+    [ "$what" != linked ] || { mv "$2" "$BOX/another-folder" && ln -s "$BOX/another-folder" "$2"; } ;;
   "npx vitest"*)
     [ "$what" != skips ] || more=',{"status":"skipped","fullName":"a page"}'
     echo "{\"testResults\":[{\"assertionResults\":[{\"status\":\"passed\",\"fullName\":\"another\"}${more:-}]}]}" > "$(sed -E 's/.*--outputFile.json=([^ ]+) .*/\1/' <<< "$call")" ;;
@@ -331,7 +332,7 @@ PY
   "host verify:start"*) echo "run=r batch=b" ;;
   "app serve"* | "host serve"*) exec python3 -I "${BOX%/*}/server.py" "$3" "$BOX/served.js" "${what:-none}" ;;
 esac
-exit 0
+[ "$what" != late ]
 S
 chmod +x "$WORK/stand-in"
 # What an application serves: its JavaScript, pages, and its MCP endpoint's word that the tables are fine.
@@ -420,7 +421,7 @@ wait
 expect "every stand-in is fine: exit code and verdict" "$(cat "$WORK/g-pass/exit") $(saw g-pass 's["verdict"]')" "0 pass"
 names="$(sed -n '/^REQUIRED="/,/"$/p' "$VERIFY/release.sh" | sed 's/REQUIRED=//' | tr -d '"')"
 expect "with one row for every check in the list"      "$(saw g-pass "sorted(row['check'] for row in s['checks']) == sorted(\"$(echo $names) same-commit clean-evidence\".split())")" "True"
-expect "what's done to the checkout meanwhile changes nothing" "$(cat "$WORK/g-pass/linted")" "new"
+expect "what's done to the checkout meanwhile changes nothing" "$(sed -E 's/[.][^.]+$//' "$WORK/g-pass/linted")" "new in tmp/spinto-release"
 expect "and nothing is left of the run's own clone"    "$(ls "$WORK/g-pass/tmp")" ""
 
 expect "a failure decides the exit code and verdict"   "$(cat "$WORK/g-words/exit") $(saw g-words 's["verdict"], r["vitest"]')" "1 ('fail', 'fail')"
@@ -456,15 +457,20 @@ expect "a test that's committed with .only fails"      "$(grep -c 'forbidOnly: t
 # fresh-host.sh: a command in the middle of a step that fails, or does nothing, is the step's failure.
 host h-npm-ci 'npm ci @old=1'
 host h-npm-build 'npm run build @old=1'
+host h-npm-late 'npm run build @old=late'
 host h-frontend 'npm run build @old=nothing'
+host h-half 'npm run build @old=half'
 host h-touches 'npm run build @new=touches'
 host h-cargo 'cargo build.* @new=1'
+host h-cargo-late 'cargo build.* @new=late'
+wait
 host h-migrate 'host migrate --force @old=1'
 wait
 export APPLICATION=laravel-new
 host h-new 'laravel new.*=1'
 host h-new-nothing 'laravel new.*=nothing'
 host h-new-other 'laravel new.*=another'
+host h-new-linked 'laravel new.*=linked'
 host h-start 'host verify:start.*=1'
 host h-real
 wait
@@ -475,9 +481,12 @@ expect "a new application, when nothing fails"         "$(cat "$WORK/h-real/exit
 expect "a small one, which isn't laravel-new"          "$(cat "$WORK/h-pass/exit") $(saw h-pass 's["verdict"], s["counts"]["pass"], notes')" "2 ('incomplete', 17, {'laravel-new': 'APPLICATION=minimal: the application is one this script writes'})"
 expect "npm ci fails at the release"                   "$(step h-npm-ci)"      "['upgrade-from']"
 expect "the release's frontend doesn't build"          "$(step h-npm-build)"   "['upgrade-from']"
+expect "the same, after it wrote the files"            "$(step h-npm-late)"    "['upgrade-from']"
 expect "nor does it, and npm says it did"              "$(step h-frontend)"    "['upgrade-from']"
+expect "only half of it is there, and npm says it's built" "$(step h-half)"    "['upgrade-from']"
 expect "the build changes a file of the source"        "$(step h-touches)"     "['install']"
 expect "the commit doesn't compile, and an earlier application is there" "$(step h-cargo)" "['install']"
+expect "the same, after it wrote the program"          "$(step h-cargo-late)"  "['install']"
 expect "nor does it, and cargo says it did"            "$(step h-program)"     "['install']"
 expect "a migration fails at the release"              "$(step h-migrate)"     "['upgrade-from']"
 expect "a page that isn't 200"                         "$(step h-page)"        "['install-browse']"
@@ -485,6 +494,7 @@ expect "a run that doesn't start"                      "$(step h-start)"       "
 expect "laravel new fails, and nothing is written anywhere else" "$(step h-new)" "['laravel-new']"
 expect "it says it's done, and made nothing"           "$(step h-new-nothing)" "['laravel-new']"
 expect "it made an application Spinto can't be added to" "$(step h-new-other)" "['add-spinto']"
+expect "it's a link to a folder that isn't this run's" "$(step h-new-linked)$(grep -c spinto "$WORK/h-new-linked/another-folder/Cargo.toml")" "['add-spinto']0"
 expect "no check relies on set -e, which does nothing there" "$(grep -lE '^ +set -[a-z]*e' "$VERIFY"/*.sh "$VERIFY"/../demo/*.sh)" ""
 
 # The recovery scripts themselves, with a run that never starts: what they say is their exit code.

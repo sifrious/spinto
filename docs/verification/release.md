@@ -8,7 +8,7 @@ scripts/verify/release.sh ~/spinto-evidence
 
 Name a new folder each time, outside the repository. The script refuses one that isn't empty, because what an earlier run left could pass for this one's.
 
-It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. The checks run in a clone of that commit, in a temporary folder that's removed when the run ends, so you can go on working in your checkout. The clone has its own `target/` and `node_modules/`: a run compiles everything from nothing and needs about 8 GB. When it ends, it looks at the clone again: a commit, a file or an example application that isn't the one the checks used is a failure, `same-commit`. It never publishes, tags, pushes or deploys.
+It works on the commit that's checked out, and refuses to start with uncommitted changes, so the evidence names one commit. The checks run in a clone of that commit, in a new folder in `TMPDIR` that's removed when the run ends, so you can go on working in your checkout. The clone has its own `target/` and `node_modules/`: a run compiles everything from nothing and needs about 8 GB. When it ends, it looks at the clone again: a commit, a file or an example application that isn't the one the checks used is a failure, `same-commit`. It never publishes, tags, pushes or deploys.
 
 What you have set doesn't decide a check. The script keeps `PATH`, where your tools are, proxy settings, PostgreSQL's `PG*` variables and how much Cargo writes (`CARGO_INCREMENTAL`, `CARGO_PROFILE_DEV_DEBUG`), and drops every other variable, such as `RUSTFLAGS`, `FORCE_COLOR` and `SPINTO_*`. A `config.toml` in your Cargo home and an `.npmrc` in your home folder still count.
 
