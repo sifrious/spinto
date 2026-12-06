@@ -62,7 +62,10 @@ describe('capability rows', () => {
         expect(rowOf(capabilities(), 'sizes:sync').detail).toContain('never zeros');
         expect(rowOf(capabilities(), 'failedJobs')).toMatchObject({ values: ['failed_jobs'], missing: [] });
         expect(rowOf(capabilities(), 'batches').values).toEqual(['job_batches', 'job_batch_jobs']);
-        expect(rowOf(capabilities(), 'jobHistory').values).toEqual(['spinto_observations']);
+        expect(rowOf(capabilities(), 'jobHistory')).toMatchObject({
+            values: ['spinto_observations', 'spinto_worker_sightings'],
+            source: 'spinto_observations, spinto_worker_sightings',
+        });
         expect(rowOf(capabilities(), 'tracing').reason).toContain("tracing isn't configured");
 
         const approximate = capabilities();

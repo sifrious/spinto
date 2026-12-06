@@ -936,28 +936,44 @@ async fn every_surface_says_the_same_about_a_failing_driver() {
         .get("/spinto/reports/queues?format=json&sections=queues")
         .await;
     report.assert_ok();
-    let call = json!({
-        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": { "name": "list_queues", "arguments": {} },
-    });
-    let mcp = app
-        .post("/spinto/mcp")
-        .header("host", "localhost")
-        .header("authorization", format!("Bearer {TOKEN}"))
-        .header("content-type", "application/json")
-        .header("accept", "application/json, text/event-stream")
-        .header("mcp-protocol-version", "2025-06-18")
-        .body(call.to_string())
-        .await;
-    mcp.assert_ok();
 
-    let seen = [
-        visit["props"]["rows"].clone(),
-        reload.json()["props"]["rows"].clone(),
-        report.json()["records"]["queues"].clone(),
-        mcp.json()["result"]["structuredContent"]["result"].clone(),
+    // Each surface's queue rows, and everything it answered.
+    let mut seen = vec![
+        ("page", visit["props"]["rows"].clone(), html.to_string()),
+        (
+            "reload",
+            reload.json()["props"]["rows"].clone(),
+            reload.text().to_string(),
+        ),
+        (
+            "report",
+            report.json()["records"]["queues"].clone(),
+            report.text().to_string(),
+        ),
     ];
-    for (surface, rows) in ["page", "reload", "report", "mcp"].iter().zip(&seen) {
+    if cfg!(feature = "mcp") {
+        let call = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "list_queues", "arguments": {} },
+        });
+        let mcp = app
+            .post("/spinto/mcp")
+            .header("host", "localhost")
+            .header("authorization", format!("Bearer {TOKEN}"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .header("mcp-protocol-version", "2025-06-18")
+            .body(call.to_string())
+            .await;
+        mcp.assert_ok();
+        seen.push((
+            "mcp",
+            mcp.json()["result"]["structuredContent"]["result"].clone(),
+            mcp.text().to_string(),
+        ));
+    }
+
+    for (surface, rows, text) in &seen {
         let rows = rows
             .as_array()
             .unwrap_or_else(|| panic!("{surface}: {rows}"));
@@ -971,13 +987,6 @@ async fn every_surface_says_the_same_about_a_failing_driver() {
         assert_eq!(row("down")["pending"]["state"], "unknown", "{surface}");
         assert_eq!(row("up")["probe"]["state"], "fresh", "{surface}");
         assert_eq!(row("up")["pending"]["value"], 2, "{surface}");
-    }
-    for (surface, text) in [
-        ("page", html.to_string()),
-        ("reload", reload.text().to_string()),
-        ("report", report.text().to_string()),
-        ("mcp", mcp.text().to_string()),
-    ] {
         for part in ["canary", "arn:aws", "10.0.0.7"] {
             assert!(!text.contains(part), "{surface} shows the driver's error");
         }

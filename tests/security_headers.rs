@@ -218,3 +218,33 @@ async fn markup_in_the_head_and_page_data_renders_as_text(app: Application) {
         "the head markup Inertia inserts must hold the name as escaped text: {head}"
     );
 }
+
+/// The bundle holds no data, and its address changes with its content, so a browser keeps it for a
+/// year and asks again only after an upgrade.
+#[laravel::test(app = security_support::with_header_access)]
+async fn the_bundle_is_kept_by_its_hash(app: Application) {
+    let page = app.get("/spinto").header(ACCESS_HEADER, "allow").await;
+    let html = page.text();
+    let assets: Vec<&str> = html
+        .split('"')
+        .filter(|part| part.contains("/vendor/spinto/") && part.contains("?id="))
+        .collect();
+    assert!(
+        assets.iter().any(|asset| asset.contains("app.js"))
+            && assets.iter().any(|asset| asset.contains("app.css")),
+        "{assets:?}"
+    );
+
+    for asset in assets {
+        app.get(asset)
+            .await
+            .assert_ok()
+            .assert_header("cache-control", "public, max-age=31536000, immutable");
+        // Without its hash, the address outlives an upgrade, so the browser has to ask.
+        let (address, _) = asset.split_once('?').expect("a hash");
+        app.get(address)
+            .await
+            .assert_ok()
+            .assert_header("cache-control", "no-cache");
+    }
+}

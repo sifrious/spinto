@@ -138,8 +138,8 @@ export function queueGroups(queues: QueueCapabilities): CapabilityGroup[] {
                 }),
                 row({
                     key: 'jobHistory',
-                    label: 'Job history',
-                    source: 'spinto_observations',
+                    label: 'Job history and workers',
+                    source: 'spinto_observations, spinto_worker_sightings',
                     ...tables(queues.jobHistory, 'Spinto records each job attempt after it was installed, with its outcome and duration.', 'Spinto shows no job attempts.'),
                 }),
             ],

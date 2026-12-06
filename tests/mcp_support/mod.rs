@@ -43,11 +43,15 @@ pub fn example_bin() -> PathBuf {
     path
 }
 
-/// The example binary with its working directory and the given environment.
+/// The example binary with its working directory and the given environment. The binary reads the
+/// example's `.env`, so this names an in-memory database: a test that needs another one says which,
+/// and no test opens the database a developer's `.env` points at.
 pub fn example(envs: &[(&str, &str)]) -> Command {
     let mut command = Command::new(example_bin());
     command
         .current_dir(example_dir())
+        .env("DB_CONNECTION", "sqlite")
+        .env("DATABASE_URL", "sqlite::memory:")
         .env("LOG_CHANNEL", "stderr")
         .env("NO_COLOR", "1");
 

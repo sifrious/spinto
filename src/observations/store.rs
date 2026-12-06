@@ -39,6 +39,20 @@ const COLUMNS: [&str; 13] = [
     "trace_id",
 ];
 
+const SIGHTING_COLUMNS: [&str; 6] = [
+    "host",
+    "pid",
+    "started_at",
+    "connection",
+    "queues",
+    "last_seen_at",
+];
+
+/// Spinto's own tables, each with the columns the queries here select. The schema check expects
+/// these and has no list of its own, so a new table or column is added here only.
+pub(crate) const TABLES: [(&str, &[&str]); 2] =
+    [(OBSERVATIONS, &COLUMNS), (SIGHTINGS, &SIGHTING_COLUMNS)];
+
 fn observations() -> Builder {
     db::table(OBSERVATIONS)
 }
@@ -261,14 +275,7 @@ pub async fn attempt_durations(
 /// Every worker's latest check-in, most recently seen first: at most one more than [`MAX_WORKERS`].
 pub async fn sightings() -> laravel::Result<Vec<SightingRow>> {
     db::table(SIGHTINGS)
-        .select([
-            "host",
-            "pid",
-            "started_at",
-            "connection",
-            "queues",
-            "last_seen_at",
-        ])
+        .select(SIGHTING_COLUMNS)
         .order_by(col("last_seen_at").desc())
         .limit(MAX_WORKERS + 1)
         .get()

@@ -175,8 +175,9 @@ impl ReadError {
             title: format!("Spinto couldn't read {what}"),
             hint: "Spinto records job attempts, workers and step tries in its own tables, \
                    spinto_observations and spinto_worker_sightings, which the application's \
-                   `migrate` creates. Run it if they are missing; the application's log has the \
-                   error. This page tries again on its own."
+                   `migrate` creates. Run it if they are missing; the Environment page names a \
+                   missing column, and the application's log has the error. This page tries again \
+                   on its own."
                 .to_owned(),
             missing: Vec::new(),
         }
