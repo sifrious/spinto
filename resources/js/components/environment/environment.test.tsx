@@ -7,6 +7,8 @@ import { readError } from '../../test/fixtures';
 import { renderPage } from '../../test/render';
 import { CloudOwned, CloudPointer } from '../platform/Cloud';
 import type { Platform } from '../platform/types';
+import { driverSizes } from '../queues/testing';
+import { labelFor } from '../ui/tone';
 import { capabilityGroups, flag } from './capabilities';
 
 // The reader's output for the onboarding example's Postgres store.
@@ -37,13 +39,13 @@ describe('capability rows', () => {
             ['schema', 'pass'],
             ['sizes:database', 'supported'],
             ['sizes:discard', 'unsupported'],
-            ['sizes:redis', 'unknown'],
-            ['sizes:sqs', 'unknown'],
+            ['sizes:redis', 'unsupported'],
+            ['sizes:sqs', 'unsupported'],
             ['sizes:sync', 'unsupported'],
             ['failedJobs', 'supported'],
             ['cloudFailedJobs', 'unsupported'],
             ['batches', 'supported'],
-            ['jobHistory', 'unsupported'],
+            ['jobHistory', 'supported'],
             ['tracing', 'unsupported'],
             ['platform', 'unsupported'],
             ['payloads', 'limited'],
@@ -60,7 +62,7 @@ describe('capability rows', () => {
         expect(rowOf(capabilities(), 'sizes:sync').detail).toContain('never zeros');
         expect(rowOf(capabilities(), 'failedJobs')).toMatchObject({ values: ['failed_jobs'], missing: [] });
         expect(rowOf(capabilities(), 'batches').values).toEqual(['job_batches', 'job_batch_jobs']);
-        expect(rowOf(capabilities(), 'jobHistory').reason).toContain('spinto_observations');
+        expect(rowOf(capabilities(), 'jobHistory').values).toEqual(['spinto_observations']);
         expect(rowOf(capabilities(), 'tracing').reason).toContain("tracing isn't configured");
 
         const approximate = capabilities();
@@ -72,6 +74,24 @@ describe('capability rows', () => {
 
         traced.queues.tracing = { state: 'value', value: 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT gives the trace exporter an endpoint.' };
         expect(rowOf(traced, 'tracing')).toMatchObject({ status: 'supported', detail: 'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT gives the trace exporter an endpoint.' });
+    });
+
+    it('says when a driver hasn’t been asked or isn’t answering, instead of calling it supported', () => {
+        const value = { ...capabilities(), queues: { ...capabilities().queues, sizes: driverSizes() } };
+
+        expect(rowOf(value, 'sizes:database')).toMatchObject({ status: 'notAsked', reason: null });
+        expect(rowOf(value, 'sizes:database').detail).toContain('opening Queues does');
+
+        const sizes = driverSizes().map((size, index) => (index === 0 ? { ...size, probe: { ...size.probe!, askedAt: '2026-12-02T12:00:00Z' } } : size));
+        const asking = { ...value, queues: { ...value.queues, sizes } };
+
+        expect(rowOf(asking, 'sizes:database').detail).toContain('Spinto is asking it, and has no answer yet.');
+        expect(rowOf(asking, 'sizes:database').detail).not.toContain('since the application started');
+        expect(labelFor('notAsked')).toBe('No answer yet');
+        expect(rowOf(value, 'sizes:sqs')).toMatchObject({ status: 'unavailable', reason: "the `sqs` driver didn't answer within 2 seconds" });
+        expect(rowOf(value, 'sizes:sqs').detail).toContain('marked stale');
+        expect(rowOf(value, 'sizes:cloud')).toMatchObject({ status: 'unavailable' });
+        expect(rowOf(value, 'sizes:redis')).toMatchObject({ status: 'unsupported' });
     });
 
     it('says why an unsupported capability is unsupported, in the server’s words', () => {

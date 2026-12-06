@@ -78,6 +78,10 @@ const tones: Record<string, Tone> = {
     atomic: 'success',
     interval: 'info',
 
+    // What came of asking a queue driver.
+    stale: 'warning',
+    notAsked: 'neutral',
+
     // Batches and their members.
     inProgress: 'info',
     skipped: 'neutral',
@@ -110,6 +114,7 @@ const labels: Record<string, string> = {
     fail: 'Failed',
     unsupported: 'Not supported',
     notReported: 'Not reported by this driver',
+    notAsked: 'No answer yet',
     inProgress: 'In progress',
     notSeen: 'Not seen',
 };
@@ -153,6 +158,9 @@ const icons: Record<string, IconComponent> = {
     supported: CheckCircleIcon,
     limited: MinusCircleIcon,
     unsupported: NoSymbolIcon,
+    stale: ClockIcon,
+    unavailable: ExclamationTriangleIcon,
+    notAsked: MinusCircleIcon,
     inProgress: PlayCircleIcon,
     skipped: MinusCircleIcon,
     retrying: ArrowPathIcon,

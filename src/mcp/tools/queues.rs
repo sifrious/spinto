@@ -13,7 +13,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::contracts::queues::{
-    BatchDetail, FailedJobFilters, FailedJobs, QueueCapabilities, QueueDepth, SizeAccuracy,
+    BatchDetail, FailedJobFilters, FailedJobs, ProbeState, QueueCapabilities, QueueDepth,
+    QueueProbe, SizeAccuracy,
 };
 use crate::contracts::{Known, Source};
 use crate::mcp::server::{Answer, MAX_ID, SpintoMcp, failure};
@@ -23,7 +24,8 @@ use crate::queues::{Queues, derive};
 const LIST_QUEUES: &str = "Lists each configured queue connection's own queue with the driver's counts now: pending, delayed and reserved jobs, \
 and when the oldest pending job was dispatched. `accuracy` says whether the driver counts exactly (database, redis) or estimates (sqs, cloud); \
 a driver that keeps no jobs (sync, discard) or doesn't count them reports nothing, never 0. \
-The runtime can't list the queues in use, so name others in `queues` as `connection:queue`.";
+`probe.state` says whether the counts are the driver's answer now (`fresh`), an earlier one with its time (`stale`), or missing (`unavailable`, `unsupported`, `notAsked`) and why. \
+The runtime can't list the queues in use, so name others in `queues` as `connection:queue`. While a connection is failing, Spinto asks it for no queue it hasn't asked for before.";
 
 const LIST_FAILED_JOBS: &str = "Lists jobs that failed for good, newest first, from the application's `failed_jobs` table: job ID, name, connection, queue, failure time and redacted error. \
 Payloads are left out unless `payloads` is true; hidden context is never returned. Each job lists the command that retries or deletes it (`queue:retry`, `queue:forget`); \
@@ -37,7 +39,7 @@ A failed member's job ID is its `jobId` in list_failed_jobs.";
 #[serde(deny_unknown_fields)]
 #[schemars(crate = "rmcp::schemars")]
 pub struct ListQueuesParams {
-    /// More queues to count, each `connection:queue`, such as `database:emails`.
+    /// More queues to count, each `connection:queue`, such as `database:emails`. At most 20.
     #[serde(default)]
     #[schemars(with = "Vec<String>", transform = optional)]
     pub queues: Option<Vec<String>>,
@@ -77,6 +79,9 @@ pub struct InspectBatchParams {
     pub batch_id: String,
 }
 
+/// The most queues `list_queues` counts besides the connections' own.
+const MAX_NAMED: usize = 20;
+
 /// An optional parameter is simply absent: no `null` type, and no `null` default.
 fn optional(schema: &mut rmcp::schemars::Schema) {
     schema.remove("default");
@@ -94,10 +99,20 @@ impl SpintoMcp {
         Parameters(params): Parameters<ListQueuesParams>,
     ) -> CallToolResult {
         let mut named = Vec::new();
-        for queue in params.queues.unwrap_or_default() {
+        let queues = params.queues.unwrap_or_default();
+        if queues.len() > MAX_NAMED {
+            return failure(
+                "list_queues",
+                "invalidArgument",
+                format!("`queues` names more than {MAX_NAMED} queues. Ask in smaller groups."),
+            );
+        }
+        for queue in queues {
             match queue.split_once(':') {
                 Some((connection, name))
-                    if !connection.trim().is_empty() && !name.trim().is_empty() =>
+                    if !connection.trim().is_empty()
+                        && !name.trim().is_empty()
+                        && queue.len() <= MAX_ID =>
                 {
                     named.push((connection.trim().to_owned(), name.trim().to_owned()));
                 }
@@ -112,11 +127,7 @@ impl SpintoMcp {
         }
 
         self.answer("list_queues", async move {
-            let queues = Queues::new();
-            let mut depths = queues.depths().await;
-            for (connection, queue) in &named {
-                depths.push(queues.depth(connection, queue).await?);
-            }
+            let depths = Queues::new().depths_and(&named).await?;
             let text = depths.iter().map(depth_line).collect::<Vec<_>>().join("\n");
             let provenance = derive::provenance(
                 Source::RuntimeApi,
@@ -248,10 +259,11 @@ fn depth_line(depth: &QueueDepth) -> String {
                 SizeAccuracy::Approximate => "approximate",
             };
             format!(
-                "{} pending, {} delayed, {} reserved ({accuracy}), {oldest}",
+                "{} pending, {} delayed, {} reserved ({accuracy}), {oldest}{}",
                 known(&depth.pending),
                 known(&depth.delayed),
                 known(&depth.reserved),
+                depth.probe.as_ref().map(stale).unwrap_or_default(),
             )
         }
         other => format!("sizes {}", known(&strip(other))),
@@ -264,6 +276,22 @@ fn depth_line(depth: &QueueDepth) -> String {
         depth.driver,
         if depth.is_default { ", default" } else { "" },
     )
+}
+
+/// What to add to counts the driver gave earlier, so they never read as its answer now.
+fn stale(probe: &QueueProbe) -> String {
+    match (probe.state, &probe.last_success_at) {
+        (ProbeState::Stale, Some(at)) => format!(
+            ". STALE: these counts are from {}{}",
+            time(at),
+            probe
+                .detail
+                .as_ref()
+                .map(|detail| format!(", and since then {detail}"))
+                .unwrap_or_default()
+        ),
+        _ => String::new(),
+    }
 }
 
 /// The same absence without a value type, for [`known`].
@@ -393,7 +421,7 @@ pub(crate) fn capabilities_text(capabilities: &QueueCapabilities) -> String {
         .iter()
         .map(|size| {
             format!(
-                "{} ({}): {}",
+                "{} ({}): {}{}",
                 size.connection,
                 size.driver,
                 match &size.accuracy {
@@ -404,6 +432,14 @@ pub(crate) fn capabilities_text(capabilities: &QueueCapabilities) -> String {
                         value: SizeAccuracy::Approximate,
                     } => "approximate".to_owned(),
                     other => known(&strip(other)),
+                },
+                match &size.probe {
+                    Some(probe)
+                        if probe.state == ProbeState::NotAsked && probe.asked_at.is_some() =>
+                        " by its kind, being asked now",
+                    Some(probe) if probe.state == ProbeState::NotAsked =>
+                        " by its kind, not asked yet (list_queues asks it)",
+                    _ => "",
                 }
             )
         })

@@ -22,11 +22,19 @@
     },
     "oldestPendingAt": {
       "state": "value",
-      "value": "2026-12-02T05:04:25.31491Z"
+      "value": "2026-12-02T20:20:18.782818Z"
     },
     "oldestPendingAgeMs": {
       "state": "value",
-      "value": 8160
+      "value": 8218
+    },
+    "probe": {
+      "state": "fresh",
+      "askedAt": "2026-12-02T20:20:26.998466Z",
+      "answeredAt": "2026-12-02T20:20:27.000272Z",
+      "lastSuccessAt": "2026-12-02T20:20:27.000272Z",
+      "reason": null,
+      "detail": null
     },
     "provenance": {
       "source": "runtimeApi",
@@ -34,7 +42,7 @@
       "connection": null,
       "table": null,
       "key": "QueueManager::sizes(\"database\", \"default\")",
-      "readAt": "2026-12-02T05:04:33.474569Z"
+      "readAt": "2026-12-02T20:20:27.000272Z"
     }
   }
 ]

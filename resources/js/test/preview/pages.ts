@@ -15,7 +15,7 @@ import QueuesIndex, { type QueuesPageProps } from '../../pages/Queues/Index';
 import RunsShow, { type RunsShowProps } from '../../pages/Runs/Show';
 import recordedCapabilities from '../../../../tests/fixtures/capabilities.json';
 import type { Capabilities } from '../../contracts/spinto';
-import { batches, batchesTable, depths, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from '../../components/queues/testing';
+import { batches, batchesTable, depths, driverSizes, driverStates, failedJobs, failedJobsTable, finished, inProgress, queuesTable } from '../../components/queues/testing';
 import { checkedRun, cutRun } from '../../components/workflows/testing/fixtures';
 import JobShow, { type JobPageProps } from '../../pages/Jobs/Show';
 import TracesIndex, { type TracesPageProps } from '../../pages/Traces/Index';
@@ -168,6 +168,12 @@ export const previews: Record<string, Preview> = {
         url: '/spinto/environment',
         props: { capabilities: { state: 'ok', value: capabilities() } } satisfies EnvironmentPageProps,
     },
+    'Environment:drivers': {
+        component: 'Environment',
+        page: Environment as ComponentType<never>,
+        url: '/spinto/environment',
+        props: { capabilities: { state: 'ok', value: withDriverStates() } } satisfies EnvironmentPageProps,
+    },
     'Environment:cloud': {
         component: 'Environment',
         page: Environment as ComponentType<never>,
@@ -179,6 +185,12 @@ export const previews: Record<string, Preview> = {
         page: QueuesIndex as ComponentType<never>,
         url: '/spinto/queues',
         props: { table: queuesTable, pollSeconds: 0, rows: depths() } satisfies QueuesPageProps,
+    },
+    'Queues/Index:drivers': {
+        component: 'Queues/Index',
+        page: QueuesIndex as ComponentType<never>,
+        url: '/spinto/queues',
+        props: { table: queuesTable, pollSeconds: 0, rows: driverStates() } satisfies QueuesPageProps,
     },
     'FailedJobs/Index': {
         component: 'FailedJobs/Index',
@@ -330,6 +342,11 @@ export const previews: Record<string, Preview> = {
 
 function capabilities(): Capabilities {
     return structuredClone(recordedCapabilities) as Capabilities;
+}
+
+/** The same deployment with a queue driver in each state, one of them never asked. */
+function withDriverStates(): Capabilities {
+    return { ...capabilities(), queues: { ...capabilities().queues, sizes: driverSizes() } };
 }
 
 /** The same deployment on Laravel Cloud, as `LARAVEL_CLOUD=1` and a `cloud` connection report it. */
