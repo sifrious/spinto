@@ -83,6 +83,7 @@ E = essential (needed even on an infinitely fast machine). A = accidental (a tec
 | ID | E/A | Requirement |
 |----|-----|-------------|
 | R100 | E | When a developer or an agent reads a run, the system shows these as separate facts, none derived from another: what the runtime says about the run, whether Spinto holds everything it was asked to show, what Spinto's observer covered, whether the records agree with the runtime, whether they were read at one moment, and whether the declared behaviors held. |
+| R101 | E | When a developer or an agent pages through a list, the system shows every record that was in it at the start, and wasn't deleted since, exactly once and in one order, however many records share a time. |
 
 ### Technology the owner chose
 | ID | E/A | Requirement |
