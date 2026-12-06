@@ -70,6 +70,14 @@ const tones: Record<string, Tone> = {
     approximate: 'info',
     notReported: 'neutral',
 
+    // How far a run's records can be trusted.
+    complete: 'success',
+    partial: 'warning',
+    unavailable: 'warning',
+    none: 'neutral',
+    atomic: 'success',
+    interval: 'info',
+
     // Batches and their members.
     inProgress: 'info',
     skipped: 'neutral',

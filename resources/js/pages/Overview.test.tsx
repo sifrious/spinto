@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { coarse } from '../components/traces/testing';
 import { overviewData, readError, runsTable } from '../test/fixtures';
 import { renderPage } from '../test/render';
 import Overview, { type OverviewPageProps } from './Overview';
@@ -49,6 +50,16 @@ describe('Overview', () => {
         const nav = screen.getByRole('navigation', { name: 'Spinto' });
         expect(within(nav).getByRole('link', { name: /Overview/ }).getAttribute('aria-current')).toBe('page');
         expect(within(nav).getByRole('link', { name: /Runs/ }).getAttribute('aria-current')).toBeNull();
+    });
+
+    it('never shows the size of a sample as the number of finished runs', () => {
+        const sampled = { ...overviewData, overview: { ...overviewData.overview, durations: { ...overviewData.overview.durations, count: 10_000 }, bounds: [{ ...coarse, id: 'durations', label: 'Durations' }] } };
+        renderPage('Overview', Overview as never, props({ state: 'ok', value: sampled }), '/spinto');
+        const durations = screen.getByRole('region', { name: 'Durations' });
+
+        expect(durations.textContent).toContain('The newest 10,000 runs that finished in the last 24 hours');
+        expect(within(durations).queryByText('Finished runs')).toBeNull();
+        expect(within(durations).getByText('Runs measured')).toBeTruthy();
     });
 
     it('offers the time ranges, with the selected one checked', () => {

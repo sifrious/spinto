@@ -1,6 +1,6 @@
 import { Breadcrumbs, Heading } from '../../kit';
 import { Link } from '@inertiajs/react';
-import { ErrorLine } from '../admin';
+import { BoundsNotice, ErrorLine } from '../admin';
 import { TraceLinkView } from '../traces/TraceLink';
 import type { JobAttempt, JobHistory, RunJobLink } from '../traces/types';
 import { Duration, Identifier, KnownValue, Meta, Mono, StatusBadge, StatusWord, Time } from '../ui';
@@ -33,9 +33,11 @@ function Attempt({ attempt }: { attempt: JobAttempt }) {
                     <TraceLinkView trace={attempt.trace} />
                 </Meta>
             </dl>
-            {attempt.error.state === 'value' && (
+            {attempt.error.state !== 'none' && (
                 <div className="text-sm">
-                    <ErrorLine error={attempt.error.value} />
+                    <KnownValue value={attempt.error} labels={{ unknown: 'error not observed', unsupported: 'error not kept' }} reason="below">
+                        {(error) => <ErrorLine error={error} />}
+                    </KnownValue>
                 </div>
             )}
         </li>
@@ -98,6 +100,8 @@ export function JobHistoryView({ history, base }: { history: JobHistory; base: s
                     </Meta>
                 </dl>
             </header>
+
+            <BoundsNotice bounds={history.bounds} />
 
             <SectionLevel level={2}>
                 <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_26rem]">

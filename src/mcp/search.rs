@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
+use crate::contracts::evidence::ReadBound;
 use crate::contracts::{Known, RunFilters, RunSummary};
 use crate::workflows::Reader;
 
@@ -26,8 +27,11 @@ pub struct SearchOutcome {
     /// Whether the summaries read covered every run in the store, and the journals read covered
     /// every run whose summary was read.
     pub complete: bool,
-    /// Whether more matches were found than `limit` let through.
+    /// Whether more matches were found than `limit` let through, or were left to read.
     pub truncated: bool,
+    /// What a limit cut in the reads the search made. Absent when nothing was.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bounds: Vec<ReadBound>,
     pub method: &'static str,
 }
 
@@ -58,8 +62,8 @@ pub struct Match {
 }
 
 const METHOD: &str = "Case-insensitive substring match over workflow names and their observed entry names, the store's run-ID-prefix and attribute search, \
-the newest run summaries (workflow, attributes, current entry, waiting tokens, redacted failure), and the full journals (entry names and redacted entry errors) \
-of the newest runs. Payloads are never searched.";
+the newest run summaries (workflow, attributes, current entry, waiting tokens, redacted failure), and the journals (entry names and redacted entry errors) \
+of the newest runs, as far as a run's page reads them. Payloads are never searched.";
 
 pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Result<SearchOutcome> {
     let needle = query.to_lowercase();
@@ -71,7 +75,7 @@ pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Resu
         ..Scanned::default()
     };
 
-    let definitions = reader.definitions().await?;
+    let (definitions, mut bounds) = reader.bounded_definitions().await?;
     scanned.workflows = definitions.len();
 
     for definition in &definitions {
@@ -100,6 +104,8 @@ pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Resu
         })
         .await?;
 
+    let more_found = found.next_cursor.is_some();
+    bounds.extend(found.bounds);
     for run in found.items {
         if run.id.to_lowercase().starts_with(&needle) {
             matches.push(Match::run("runId", &run.id.clone(), run));
@@ -129,6 +135,7 @@ pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Resu
             .await?;
 
         newest.extend(page.items);
+        bounds.extend(page.bounds);
 
         match page.next_cursor {
             Some(next) => cursor = Some(next),
@@ -172,12 +179,21 @@ pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Resu
         }
     }
 
-    // Whole journals of the newest runs: every entry name and every entry's last error.
+    // The journals of the newest runs, as far as their pages read them: entry names and last errors.
     for run in newest.iter().take(JOURNAL_SCAN) {
         let Some(detail) = reader.run(&run.id).await? else {
             continue;
         };
         scanned.run_journals += 1;
+        bounds.extend(
+            detail
+                .facts
+                .evidence
+                .bounds
+                .iter()
+                .filter(|bound| bound.id == "journal" && bound.reason.is_some())
+                .cloned(),
+        );
 
         for entry in &detail.entries {
             if contains(&entry.name) {
@@ -193,11 +209,21 @@ pub async fn search(reader: &Reader, query: &str, limit: usize) -> laravel::Resu
         }
     }
 
-    let complete = every_run && scanned.run_journals >= newest.len();
+    let complete = every_run && scanned.run_journals >= newest.len() && bounds.is_empty();
+    let mut distinct: Vec<ReadBound> = Vec::new();
+    for bound in bounds {
+        if !distinct
+            .iter()
+            .any(|known| known.id == bound.id && known.reason == bound.reason)
+        {
+            distinct.push(bound);
+        }
+    }
 
     Ok(SearchOutcome {
         query: query.to_owned(),
-        truncated: matches.truncated,
+        truncated: matches.truncated || more_found,
+        bounds: distinct,
         matches: matches.found,
         scanned,
         complete,

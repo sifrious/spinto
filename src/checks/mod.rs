@@ -148,27 +148,64 @@ pub fn results(behaviors: &[Behavior], workflow: &str, runs: &[RunDetail]) -> Wo
 }
 
 /// The checks for the behaviors declared for the run's workflow, in the order they were declared.
+///
+/// A result is blocked, whatever it is, when the run's evidence is missing whole records: the entries
+/// past the journal's limit, a table that couldn't be read, or what `laravel::workflow::find` doesn't
+/// return. A behavior is a closure, so Spinto can't tell which records it needs, and "not run" would
+/// say as much as a pass. The check says what the records that were read showed.
 pub fn evaluate(behaviors: &[Behavior], detail: &RunDetail) -> Vec<EvidenceCheck> {
+    judge(behaviors, detail)
+        .into_iter()
+        .map(|(check, _)| check)
+        .collect()
+}
+
+/// The checks of [`evaluate`], each with whether missing records blocked it.
+fn judge(behaviors: &[Behavior], detail: &RunDetail) -> Vec<(EvidenceCheck, bool)> {
     behaviors
         .iter()
         .filter(|behavior| behavior.workflow == detail.run.workflow)
         .map(|behavior| {
             let verdict = (behavior.check)(detail);
-
-            EvidenceCheck {
+            let missing = detail.facts.evidence.missing_records();
+            let showed = match verdict.outcome {
+                CheckOutcome::Pass => Some("pass it"),
+                CheckOutcome::Fail => Some("fail it"),
+                CheckOutcome::NotRun => Some("don't show it"),
+                CheckOutcome::Blocked => None,
+            };
+            let (outcome, text, withheld) = match missing.zip(showed) {
+                Some((gap, showed)) => (
+                    CheckOutcome::Blocked,
+                    format!(
+                        "The records Spinto read {showed}, but others are missing, so the result isn't known. {} {}",
+                        gap.detail,
+                        describe(&verdict, true)
+                    ),
+                    true,
+                ),
+                None => (verdict.outcome, describe(&verdict, false), false),
+            };
+            let check = EvidenceCheck {
                 id: format!("{EXPECTATION_PREFIX}{}", behavior.label),
                 label: behavior.label.clone(),
-                outcome: verdict.outcome,
-                detail: describe(&verdict),
+                outcome,
+                detail: text,
                 source: Source::Derived,
-            }
+            };
+
+            (check, withheld)
         })
         .collect()
 }
 
 /// `Expected at most 10 s; observed 20.0 s. Compared step:build welcome pack (workflow_steps: run_id=…).`
-fn describe(verdict: &Verdict) -> String {
+/// When records are missing, a value that isn't there may be in one of them.
+fn describe(verdict: &Verdict, missing: bool) -> String {
     let observed = match &verdict.observed {
+        Known::None | Known::NotYet if missing => {
+            "the records that were read don't have it".to_owned()
+        }
         Known::Value { value } => format!("observed {value}"),
         Known::None => "the run has nothing to compare".to_owned(),
         Known::NotYet => "the run hasn't got that far".to_owned(),
@@ -225,8 +262,35 @@ pub(crate) async fn declared() -> laravel::Result<Vec<Behavior>> {
 /// `inspect_workflow_run` tool both call this, so they show the same results.
 pub(crate) async fn checked(mut detail: RunDetail) -> laravel::Result<RunDetail> {
     let declared = laravel::resolve::<Declared>().await?;
-    let checks = evaluate(&declared.0, &detail);
+    let judged = judge(&declared.0, &detail);
+    let withheld = judged.iter().filter(|(_, withheld)| *withheld).count();
+    let checks: Vec<EvidenceCheck> = judged.into_iter().map(|(check, _)| check).collect();
+    detail.facts.behavior = crate::workflows::facts::behavior(&checks, withheld);
     detail.evidence.extend(checks);
 
     Ok(detail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Behavior, Verdict, judge};
+    use crate::contracts::{CheckOutcome, Known, RunDetail};
+
+    /// A host's own words can be the ones Spinto uses for a result it withholds.
+    #[test]
+    fn only_spinto_says_that_records_are_missing() {
+        let detail = include_str!("../../tests/fixtures/run-detail.completed.json");
+        let mut detail: RunDetail = serde_json::from_str(detail).expect("a run detail");
+        let like = "The records Spinto read pass it, but others are missing";
+        let behaviors = [Behavior::new("customers.onboard", "its words", move |_| {
+            Verdict::new(CheckOutcome::Blocked, like, Known::NotYet)
+        })];
+        let withheld =
+            |detail: &RunDetail| judge(&behaviors, detail).iter().filter(|one| one.1).count();
+        assert_eq!(withheld(&detail), 0);
+
+        // Records are missing, and it was blocked without Spinto.
+        detail.facts = crate::contracts::evidence::RunFacts::unrecorded();
+        assert_eq!(withheld(&detail), 0);
+    }
 }

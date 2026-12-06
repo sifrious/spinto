@@ -67,7 +67,7 @@ export function StepInspector({ detail, entry, now }: { detail: RunDetail; entry
                     </Fact>
                     {isStep && <Fact label="Tries">{formatTries(entry.tries)}</Fact>}
                     <Fact label="Journal">
-                        #{entry.index + 1} of {detail.entries.length}, in the order the run first reached them
+                        #{entry.index + 1} of {(detail.entries.at(-1)?.index ?? entry.index) + 1}, in the order the run first reached them
                     </Fact>
                 </Facts>
             </Section>

@@ -1,8 +1,9 @@
 import { Badge, Callout } from '../../../kit';
 import { BeakerIcon } from '../../../kit/icons';
-import type { EvidenceCheck, Provenance, Source } from '../../../contracts/spinto';
+import type { EvidenceCheck, Provenance, RunFacts, Source } from '../../../contracts/spinto';
 import { StatusBadge, Time, withCode } from '../../ui';
 import { splitChecks } from '../../verification/behaviors';
+import { RunFactsList } from '../RunFacts';
 import { Section } from './Section';
 
 /** Where a record came from, in words. */
@@ -25,11 +26,11 @@ export function hasFixture(rows: ProvenanceRow[], checks: EvidenceCheck[]): bool
 }
 
 /**
- * Where every shown record came from, and Spinto's own checks that tie the page to what the runtime holds. The
+ * The run's facts, where every shown record came from, and Spinto's own checks that tie the page to what the runtime holds. The
  * host's expected behaviors are listed apart, by `BehaviorResults`. Fixture data says so loudly: it proves how the
  * page looks, never what the runtime does.
  */
-export function EvidencePanel({ checks: all, rows }: { checks: EvidenceCheck[]; rows: ProvenanceRow[] }) {
+export function EvidencePanel({ facts, checks: all, rows }: { facts?: RunFacts; checks: EvidenceCheck[]; rows: ProvenanceRow[] }) {
     const checks = splitChecks(all).own;
 
     return (
@@ -39,6 +40,7 @@ export function EvidencePanel({ checks: all, rows }: { checks: EvidenceCheck[]; 
                     <Callout.Text>These records come from a hand-written fixture, not a workflow store. They show how the page looks and prove nothing about the runtime.</Callout.Text>
                 </Callout>
             )}
+            {facts && <RunFactsList facts={facts} />}
             {checks.length > 0 && (
                 <ul className="space-y-2" data-checks>
                     {checks.map((check) => (

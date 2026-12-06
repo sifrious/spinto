@@ -6,14 +6,15 @@ use laravel::http::StatusCode;
 use laravel::time::Timestamp;
 use laravel::workflow::{RunId, RunInfo};
 
-use super::derive;
 use super::redaction::{Names, PayloadPolicy};
-use super::rows::{RunPayloads, RunRecord, RunRow, Scope, StepRow, Tables};
-use super::store::{DatabaseStore, MAX_ENTRIES};
+use super::rows::{JournalCut, RunPayloads, RunRecord, RunRow, Scope, StepRow, Tables};
+use super::store::{DatabaseStore, MAX_ENTRIES, MAX_PAGE_ENTRIES};
+use super::{derive, facts};
 use crate::config::SpintoConfig;
+use crate::contracts::evidence::{ObservationAvailability, ReadBound, ReconciliationFact};
 use crate::contracts::{
-    Activity, CONTRACT_VERSION, Capabilities, CheckOutcome, DurationStats, EvidenceCheck, Known,
-    Overview, Paginated, RunDetail, RunFilters, RunStatus, RunSummary, SchemaCheck, Source,
+    Activity, CONTRACT_VERSION, Capabilities, CheckOutcome, DurationStats, Entry, EvidenceCheck,
+    Known, Overview, Paginated, RunDetail, RunFilters, RunStatus, RunSummary, SchemaCheck, Source,
     StoreInfo, WorkflowDefinition, WorkflowTotals,
 };
 
@@ -38,6 +39,12 @@ pub const DEFINITION_SAMPLE: u64 = 20;
 /// A search matches at most this many distinct attribute name and value pairs that contain it,
 /// the first in value order. Runs matched only by later pairs are left out.
 pub const SEARCHED_VALUES: u64 = 500;
+
+/// The most groups, a workflow with a status, that the overview counts.
+const MAX_GROUPS: u64 = 1_000;
+
+/// The most workflows the workflows page lists.
+pub const MAX_WORKFLOWS: u64 = 500;
 
 /// Why the reader couldn't answer, in words a page can show. It travels inside a
 /// [`laravel::Error`]; find it with `error.downcast_ref::<ReaderError>()`.
@@ -277,7 +284,7 @@ impl Reader {
         let created: Vec<(String, i64)> = in_range(store.runs())
             .select(("status", col("*").count().alias("runs")))
             .group_by(["status"])
-            .limit(100)
+            .limit(MAX_GROUPS)
             .get()
             .await?;
         for (status, runs) in created {
@@ -334,11 +341,16 @@ impl Reader {
             )
             .await?;
         let ids: Vec<String> = waiting.iter().map(|run| run.id.clone()).collect();
-        let pending = self.pending_entries(store, &ids).await?;
+        let mut pending = store.step_heads(&ids, true).await?;
         let resumed = store.resumed_runs(&ids).await?;
         for run in &mut waiting {
-            run.resumed = resumed.contains(&run.id);
-            let steps = pending.get(&run.id).map(Vec::as_slice).unwrap_or_default();
+            run.resumed = Some(resumed.contains(&run.id));
+            run.cut = pending.unread.remove(&run.id);
+            let steps = pending
+                .steps
+                .get(&run.id)
+                .map(Vec::as_slice)
+                .unwrap_or_default();
             let key = activity_key(derive::activity(run, steps, now));
             *active_by_activity.entry(key.into()).or_default() += 1;
         }
@@ -354,7 +366,7 @@ impl Reader {
             .count()
             .await?;
 
-        let finished: Vec<(Timestamp, Timestamp)> = store
+        let mut finished: Vec<(Timestamp, Timestamp)> = store
             .runs()
             .filter(col("finished_at").is_not_null())
             .when_some(since, |query, since| {
@@ -362,9 +374,11 @@ impl Reader {
             })
             .select(["created_at", "finished_at"])
             .order_by(col("finished_at").desc())
-            .limit(DURATION_SAMPLE)
+            .limit(DURATION_SAMPLE + 1)
             .get()
             .await?;
+        let durations_cut = finished.len() as u64 > DURATION_SAMPLE;
+        finished.truncate(DURATION_SAMPLE as usize);
         let durations = duration_stats(
             finished
                 .iter()
@@ -372,13 +386,18 @@ impl Reader {
                 .collect(),
         );
 
-        let totals: Vec<(String, String, i64)> = in_range(store.runs())
+        let mut totals: Vec<(String, String, i64)> = in_range(store.runs())
             .select(("workflow", "status", col("*").count().alias("runs")))
             .group_by(["workflow", "status"])
             .order_by("workflow")
-            .limit(1_000)
+            .limit(MAX_GROUPS + 1)
             .get()
             .await?;
+        // The last workflow may have statuses past the limit, so it goes with the ones after it.
+        let workflows_cut = totals.len() as u64 > MAX_GROUPS;
+        if workflows_cut && let Some((last, _, _)) = totals.pop() {
+            totals.retain(|(workflow, _, _)| *workflow != last);
+        }
         let mut workflows: Vec<WorkflowTotals> = Vec::new();
         for (workflow, status, runs) in totals {
             if workflows
@@ -399,7 +418,7 @@ impl Reader {
             range: Some(range.to_owned()),
             ..RunFilters::default()
         };
-        let recent_failures = self
+        let failures = self
             .page(
                 store,
                 failures_query(store),
@@ -409,9 +428,8 @@ impl Reader {
                 },
                 false,
             )
-            .await?
-            .items;
-        let recent_runs = self
+            .await?;
+        let recent = self
             .page(
                 store,
                 store.runs(),
@@ -421,14 +439,60 @@ impl Reader {
                 },
                 false,
             )
-            .await?
-            .items;
+            .await?;
 
-        let sampled = if finished.len() as u64 >= DURATION_SAMPLE {
+        let mut bounds: Vec<ReadBound> = Vec::new();
+        for (id, label, page) in [
+            (
+                "recentFailures",
+                "Journal entries of the recent failures",
+                &failures,
+            ),
+            ("recentRuns", "Journal entries of the recent runs", &recent),
+        ] {
+            bounds.extend(page.bounds.iter().map(|bound| ReadBound {
+                id: id.into(),
+                label: label.into(),
+                ..bound.clone()
+            }));
+        }
+        let sampled = if durations_cut {
+            bounds.push(sampled_durations("finished runs"));
             format!(" Only the {DURATION_SAMPLE} most recently finished runs are measured.")
         } else {
             String::new()
         };
+        if unclassified > 0 {
+            bounds.push(ReadBound::cut(
+                "waitingRuns",
+                "Waiting runs by what they wait for",
+                WAITING_SAMPLE,
+                waiting.len() as u64,
+                Known::value(waiting_total),
+                format!("The newest {WAITING_SAMPLE} were classified. The other {unclassified} count as unknown."),
+            ));
+        }
+        let unread = waiting.iter().filter(|run| run.cut.is_some()).count();
+        if unread > 0 {
+            bounds.push(ReadBound::cut(
+                "waitingEntries",
+                "Pending entries of waiting runs",
+                MAX_PAGE_ENTRIES,
+                MAX_PAGE_ENTRIES,
+                Known::unknown("Spinto didn't add them up"),
+                format!("{unread} waiting runs have more pending entries than were left to read, so what they wait for counts as unknown unless the run itself says it."),
+            ));
+        }
+        if workflows_cut {
+            bounds.push(ReadBound::cut(
+                "workflows",
+                "Workflows by status",
+                MAX_GROUPS,
+                workflows.len() as u64,
+                Known::unknown("Spinto didn't count them"),
+                "The first by name are listed. The totals by status count every workflow.",
+            ));
+        }
         let unclassified_note = if unclassified > 0 {
             format!(
                 " {unclassified} waiting runs beyond the newest {WAITING_SAMPLE} weren't classified and count as unknown."
@@ -464,25 +528,12 @@ impl Reader {
             active_by_activity,
             retried_steps,
             durations,
-            recent_failures,
-            recent_runs,
+            recent_failures: failures.items,
+            recent_runs: recent.items,
             workflows,
             aggregation,
+            bounds,
         })
-    }
-
-    /// Pending entries of the given runs, which decide what a waiting run waits for.
-    async fn pending_entries(
-        &self,
-        store: &DatabaseStore,
-        ids: &[String],
-    ) -> laravel::Result<BTreeMap<String, Vec<StepRow>>> {
-        let mut pending = store.step_heads(ids).await?;
-        for steps in pending.values_mut() {
-            steps.retain(|step| step.status == "pending");
-        }
-
-        Ok(pending)
     }
 
     /// Runs newest first, filtered.
@@ -537,7 +588,8 @@ impl Reader {
             .per_page
             .unwrap_or(DEFAULT_PER_PAGE)
             .clamp(1, MAX_PER_PAGE);
-        let query = filtered(store, query, filters, by_status, scope.read_at, &policy).await?;
+        let (query, searched) =
+            filtered(store, query, filters, by_status, scope.read_at, &policy).await?;
 
         let paged = match filters
             .cursor
@@ -571,13 +623,29 @@ impl Reader {
         };
 
         let ids: Vec<String> = rows.iter().map(|run| run.id.clone()).collect();
-        let steps = store.step_heads(&ids).await?;
+        let mut heads = store.step_heads(&ids, false).await?;
         let attributes = store.attribute_rows(&ids).await?;
         let resumed = store.resumed_runs(&ids).await?;
         for run in &mut rows {
-            run.resumed = resumed.contains(&run.id);
+            run.resumed = Some(resumed.contains(&run.id));
+            run.cut = heads.unread.remove(&run.id);
+        }
+        let mut bounds = Vec::new();
+        let unread = rows.iter().filter(|run| run.cut.is_some()).count();
+        if unread > 0 {
+            bounds.push(ReadBound::cut(
+                "pageEntries",
+                "Journal entries of the runs on this page",
+                MAX_PAGE_ENTRIES,
+                heads.steps.values().map(|steps| steps.len() as u64).sum(),
+                Known::unknown("Spinto didn't add them up"),
+                format!("{} a longer journal than was left to read, so the current entry, the tries and the tokens waited for are unknown here. A run's own page reads the newest entries.", if unread == 1 { "1 of the runs has".to_owned() } else { format!("{unread} of the runs have") }),
+            ));
         }
         let total = match store.bounded_count(query, COUNT_CAP).await? {
+            Some(_) if searched.is_some() => Known::unknown(
+                "the search didn't reach every label value, so runs labelled with the others aren't counted",
+            ),
             Some(total) => Known::value(total),
             None => Known::unknown(format!(
                 "more than {COUNT_CAP} runs match; Spinto stops counting there"
@@ -589,7 +657,11 @@ impl Reader {
             .map(|run| {
                 derive::summary(
                     run,
-                    steps.get(&run.id).map(Vec::as_slice).unwrap_or_default(),
+                    heads
+                        .steps
+                        .get(&run.id)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
                     attributes.get(&run.id).unwrap_or(&BTreeMap::new()),
                     &scope,
                     &policy,
@@ -602,6 +674,7 @@ impl Reader {
             per_page,
             next_cursor,
             total,
+            bounds: bounds.into_iter().chain(searched).collect(),
         })
     }
 
@@ -621,6 +694,8 @@ impl Reader {
         };
         let id = run_id.to_string();
         let policy = Self::policy();
+        let clock = || laravel::now().timestamp();
+        let began = clock();
 
         match Self::store()? {
             Store::Database(store) => {
@@ -633,16 +708,16 @@ impl Reader {
                     return Ok(None);
                 };
 
-                let info = laravel::workflow::find(run_id).await;
-                let mut agreement = runtime_agreement(&record, &info);
+                let mut rereads = 0;
+                let mut agreement = agrees(&record, run_id).await;
                 // An unfinished run may advance between the two reads, so read it once more.
                 if agreement.outcome == CheckOutcome::Fail
                     && !RunStatus::from_raw(&record.run.status).has_ended()
                     && let Ok(Some(again)) = store.record(&id).await
                 {
-                    let info = laravel::workflow::find(run_id).await;
+                    rereads = 1;
                     record = again;
-                    agreement = runtime_agreement(&record, &info);
+                    agreement = agrees(&record, run_id).await;
                     if agreement.outcome == CheckOutcome::Pass {
                         agreement.detail.push_str(" (The first read differed while the run advanced, so Spinto read it again.)");
                     }
@@ -650,6 +725,11 @@ impl Reader {
 
                 let mut detail = derive::detail(&record, &scope, &policy);
                 let observed = crate::observations::observe(&mut detail, &mut record.names).await;
+                detail.facts.reconciliation = ReconciliationFact {
+                    outcome: agreement.outcome,
+                    detail: agreement.detail.clone(),
+                };
+                let asked = agreement.outcome != CheckOutcome::Blocked;
                 detail.evidence.push(agreement);
                 let schema = store.schema().await;
                 detail.evidence.push(EvidenceCheck {
@@ -659,12 +739,17 @@ impl Reader {
                     detail: schema.detail,
                     source: Source::WorkflowStore,
                 });
-                if record.steps.len() as u64 >= MAX_ENTRIES {
+                if let Some(cut) = &record.run.cut {
                     detail.evidence.push(EvidenceCheck {
                         id: "journal-limit".into(),
                         label: "Journal limit".into(),
                         outcome: CheckOutcome::Blocked,
-                        detail: format!("The run has {MAX_ENTRIES} or more journal entries; Spinto shows the first {MAX_ENTRIES}."),
+                        detail: format!(
+                            "The run has {} journal entries; Spinto shows the newest {}. {}.",
+                            cut.entries,
+                            cut.read,
+                            derive::unread_label(cut)
+                        ),
                         source: Source::WorkflowStore,
                     });
                 }
@@ -672,6 +757,14 @@ impl Reader {
                     detail.evidence.push(purged);
                 }
                 detail.evidence.push(observed);
+                let also = [
+                    record.waits.is_some().then_some("its tokens"),
+                    record.resumes.is_some().then_some("their values' times"),
+                    observed_at_all(&detail).then_some("Spinto's observations"),
+                    asked.then_some("the runtime's own answer"),
+                ];
+                let also: Vec<&str> = also.into_iter().flatten().collect();
+                detail.facts.snapshot = facts::snapshot(&scope, &also, (began, clock()), rereads);
 
                 Ok(Some((detail, record.names)))
             }
@@ -689,13 +782,15 @@ impl Reader {
                 let mut record = from_info(&info);
                 let mut detail = derive::detail(&record, &scope, &policy);
                 let observed = crate::observations::observe(&mut detail, &mut record.names).await;
+                let detail_text = format!(
+                    "The `{name}` store uses the `{driver}` driver, so Spinto read the run through `laravel::workflow::find` itself; there is no second source to compare."
+                );
+                detail.facts.reconciliation.detail.clone_from(&detail_text);
                 detail.evidence.push(EvidenceCheck {
                     id: "runtime-agreement".into(),
                     label: "Agrees with the runtime".into(),
                     outcome: CheckOutcome::NotRun,
-                    detail: format!(
-                        "The `{name}` store uses the `{driver}` driver, so Spinto read the run through `laravel::workflow::find` itself; there is no second source to compare."
-                    ),
+                    detail: detail_text,
                     source: Source::RuntimeApi,
                 });
                 detail.evidence.push(EvidenceCheck {
@@ -711,15 +806,112 @@ impl Reader {
                     detail.evidence.push(purged);
                 }
                 detail.evidence.push(observed);
+                let also: &[&str] = if observed_at_all(&detail) {
+                    &["Spinto's observations"]
+                } else {
+                    &[]
+                };
+                detail.facts.snapshot = facts::snapshot(&scope, also, (began, clock()), 0);
 
                 Ok(Some((detail, record.names)))
             }
         }
     }
 
-    /// The workflow names in the store, with their run counts and the entry names their recent runs
-    /// reached. `registered` is unsupported: Spinto only sees names in stored runs.
+    /// One run's journal entries, newest first, a page at a time: the way to the entries
+    /// [`Reader::run`] leaves out of a long journal. `cursor` is a page's `nextCursor`, or the one of
+    /// the run detail's `journal` bound. An entry's key only grows, so entries recorded while you
+    /// page are before the first page, and no other entry moves. `None` when there is no such run.
+    pub async fn journal(
+        &self,
+        id: &str,
+        cursor: Option<&str>,
+        per_page: Option<u32>,
+    ) -> laravel::Result<Option<Paginated<Entry>>> {
+        let store = Self::database()?;
+        let Ok(run_id) = id.trim().parse::<RunId>() else {
+            return Ok(None);
+        };
+        match self
+            .journal_from(&store, &run_id.to_string(), cursor, per_page)
+            .await
+        {
+            Err(error) if !error.is::<ReaderError>() => Err(Self::diagnose(&store, error).await),
+            read => read,
+        }
+    }
+
+    async fn journal_from(
+        &self,
+        store: &DatabaseStore,
+        id: &str,
+        cursor: Option<&str>,
+        per_page: Option<u32>,
+    ) -> laravel::Result<Option<Paginated<Entry>>> {
+        let per_page = per_page.unwrap_or(DEFAULT_PER_PAGE).clamp(1, MAX_PER_PAGE);
+        let before = cursor
+            .map(|cursor| crate::cursor::decode::<i64>(cursor, |_| true))
+            .transpose()?;
+        let mut runs = store
+            .run_rows(store.runs().filter(col("id").eq(id)))
+            .await?;
+        let Some(mut run) = runs.pop() else {
+            return Ok(None);
+        };
+        let mut steps = store
+            .entries_before(id, before, u64::from(per_page) + 1)
+            .await?;
+        let next_cursor = if steps.len() > per_page as usize {
+            steps.truncate(per_page as usize);
+            steps.last().map(|step| crate::cursor::encode(&step.id))
+        } else {
+            None
+        };
+        let Some(oldest) = steps.last().map(|step| step.id) else {
+            return Ok(Some(Paginated {
+                items: Vec::new(),
+                per_page,
+                next_cursor,
+                total: Known::value(store.count_before(id, i64::MAX).await?),
+                bounds: Vec::new(),
+            }));
+        };
+        let earlier = store.count_before(id, oldest).await?;
+        steps.reverse();
+        derive::show_names(&mut Names::default(), &mut steps, &mut [], &mut []);
+        // Entries are numbered from their place in the whole journal.
+        run.cut = (earlier > 0).then_some(JournalCut {
+            entries: earlier + steps.len() as u64,
+            read: steps.len() as u64,
+            pending_unread: true,
+            last_started_at: None,
+            last_finished_at: None,
+            earlier: None,
+        });
+        let mut items = derive::entries(&run, &steps, &self.scope(store), &Self::policy());
+        items.reverse();
+
+        Ok(Some(Paginated {
+            items,
+            per_page,
+            next_cursor,
+            total: Known::value(store.count_before(id, i64::MAX).await?),
+            bounds: Vec::new(),
+        }))
+    }
+
+    /// The workflow names in the store, the first [`MAX_WORKFLOWS`] of them, with their run counts and
+    /// the entry names their newest [`DEFINITION_SAMPLE`] runs reached.
+    /// [`Reader::bounded_definitions`] says when a limit left something out. `registered` is
+    /// unsupported: Spinto only sees names in stored runs.
     pub async fn definitions(&self) -> laravel::Result<Vec<WorkflowDefinition>> {
+        Ok(self.bounded_definitions().await?.0)
+    }
+
+    /// [`Reader::definitions`], with what a limit left out. The bounds are empty when nothing was.
+    pub async fn bounded_definitions(
+        &self,
+    ) -> laravel::Result<(Vec<WorkflowDefinition>, Vec<ReadBound>)> {
         let store = Self::database()?;
         match self.definitions_from(&store).await {
             Ok(definitions) => Ok(definitions),
@@ -730,8 +922,8 @@ impl Reader {
     async fn definitions_from(
         &self,
         store: &DatabaseStore,
-    ) -> laravel::Result<Vec<WorkflowDefinition>> {
-        let named: Vec<(String, i64, Timestamp, Timestamp)> = store
+    ) -> laravel::Result<(Vec<WorkflowDefinition>, Vec<ReadBound>)> {
+        let mut named: Vec<(String, i64, Timestamp, Timestamp)> = store
             .runs()
             .select((
                 "workflow",
@@ -741,18 +933,48 @@ impl Reader {
             ))
             .group_by(["workflow"])
             .order_by("workflow")
-            .limit(500)
+            .limit(MAX_WORKFLOWS + 1)
             .get()
             .await?;
-        let statuses: Vec<(String, String, i64)> = store
+        let mut bounds = Vec::new();
+        if named.len() as u64 > MAX_WORKFLOWS {
+            named.truncate(MAX_WORKFLOWS as usize);
+            bounds.push(ReadBound::cut(
+                "workflows",
+                "Workflows",
+                MAX_WORKFLOWS,
+                MAX_WORKFLOWS,
+                Known::unknown("Spinto didn't count them"),
+                format!("The first {MAX_WORKFLOWS} by name are listed. Others weren't read."),
+            ));
+        }
+        // The runtime writes six statuses. An unrecognized one counts too, up to this many.
+        let limit = MAX_WORKFLOWS * 20;
+        let mut statuses: Vec<(String, String, i64)> = store
             .runs()
+            .when_some(named.last(), |query, (last, _, _, _)| {
+                query.filter(col("workflow").le(last.as_str()))
+            })
             .select(("workflow", "status", col("*").count().alias("runs")))
             .group_by(["workflow", "status"])
-            .limit(3_000)
+            .order_by("workflow")
+            .limit(limit + 1)
             .get()
             .await?;
+        if statuses.len() as u64 > limit {
+            statuses.truncate(limit as usize);
+            bounds.push(ReadBound::cut(
+                "workflowStatuses",
+                "Runs of each workflow by status",
+                limit,
+                limit,
+                Known::unknown("Spinto didn't count them"),
+                "The last workflows by name may be missing statuses. Their run counts are whole.",
+            ));
+        }
 
         let mut definitions = Vec::new();
+        let mut unread = 0;
         for (name, runs, first_seen, last_seen) in named {
             let ids: Vec<String> = store
                 .runs()
@@ -761,12 +983,13 @@ impl Reader {
                 .limit(DEFINITION_SAMPLE)
                 .pluck("id")
                 .await?;
-            let steps = store.step_heads(&ids).await?;
+            let heads = store.step_heads(&ids, false).await?;
+            unread += heads.unread.len();
             // Oldest run first, so an entry's first appearance is the earliest observed.
             let sequences: Vec<Vec<String>> = ids
                 .iter()
                 .rev()
-                .filter_map(|id| steps.get(id))
+                .filter_map(|id| heads.steps.get(id))
                 .map(|steps| {
                     let mut steps: Vec<&StepRow> = steps
                         .iter()
@@ -793,8 +1016,18 @@ impl Reader {
                 name,
             });
         }
+        if unread > 0 {
+            bounds.push(ReadBound::cut(
+                "workflowEntries",
+                "Journal entries of each workflow's newest runs",
+                MAX_PAGE_ENTRIES,
+                MAX_PAGE_ENTRIES,
+                Known::unknown("Spinto didn't add them up"),
+                format!("{unread} runs have a longer journal than was left to read, so entries only they reached aren't among the observed entries."),
+            ).window(format!("the newest {DEFINITION_SAMPLE} runs of each workflow")));
+        }
 
-        Ok(definitions)
+        Ok((definitions, bounds))
     }
 }
 
@@ -879,7 +1112,8 @@ async fn filtered(
     by_status: bool,
     now: Timestamp,
     policy: &PayloadPolicy,
-) -> laravel::Result<Builder> {
+) -> laravel::Result<(Builder, Option<ReadBound>)> {
+    let mut searched = None;
     let given = |value: &Option<String>| {
         value
             .as_deref()
@@ -913,16 +1147,29 @@ async fn filtered(
         };
     }
     if let Some(search) = given(&filters.search) {
-        let pairs: Vec<(String, String)> = store
+        let mut pairs: Vec<(String, String)> = store
             .attributes()
             .filter(col("value").contains(&search))
             .select(["name", "value"])
             .distinct()
             .order_by("value")
             .order_by("name")
-            .limit(SEARCHED_VALUES)
+            .limit(SEARCHED_VALUES + 1)
             .get()
             .await?;
+        if pairs.len() as u64 > SEARCHED_VALUES {
+            pairs.truncate(SEARCHED_VALUES as usize);
+            searched = Some(ReadBound::cut(
+                "searchedValues",
+                "Label values that contain the search",
+                SEARCHED_VALUES,
+                SEARCHED_VALUES,
+                Known::unknown("Spinto didn't count them"),
+                format!(
+                    "The search matched more than {SEARCHED_VALUES} different label values. Runs labelled with the others aren't listed or counted. Search for more of the value to narrow it."
+                ),
+            ));
+        }
         let (names, values): (Vec<String>, Vec<String>) = pairs
             .into_iter()
             .filter(|(name, value)| shown_as_stored(policy, name, value))
@@ -946,13 +1193,26 @@ async fn filtered(
         query = query.filter(col("created_at").ge(since));
     }
 
-    Ok(query)
+    Ok((query, searched))
 }
 
 /// Whether the pages show an attribute as stored: its name isn't replaced or secret, and the
 /// redaction leaves the value alone.
 fn shown_as_stored(policy: &PayloadPolicy, name: &str, value: &str) -> bool {
     !Names::replaces(name) && !policy.is_secret_key(name) && policy.text(value) == value
+}
+
+/// The bound of durations measured on a sample.
+pub(crate) fn sampled_durations(of: &str) -> ReadBound {
+    ReadBound::cut(
+        "durations",
+        "Durations",
+        DURATION_SAMPLE,
+        DURATION_SAMPLE,
+        Known::unknown("Spinto didn't count them"),
+        format!("Percentiles and the maximum are over the newest {DURATION_SAMPLE} {of}."),
+    )
+    .window(format!("the newest {DURATION_SAMPLE} {of}"))
 }
 
 /// Durations in milliseconds, with nearest-rank percentiles.
@@ -998,6 +1258,30 @@ pub fn observed_order(sequences: &[Vec<String>]) -> Vec<String> {
     seen.sort_by_key(|(_, position, appearance)| (*position, *appearance));
 
     seen.into_iter().map(|(name, _, _)| name).collect()
+}
+
+/// Whether Spinto's observations were read, not whether there are any.
+fn observed_at_all(detail: &RunDetail) -> bool {
+    detail.facts.observation.availability != ObservationAvailability::Unavailable
+}
+
+/// Ask the runtime for the run and compare. A cut journal isn't compared: the runtime returns a run's
+/// whole journal at once, and there is more of it than Spinto reads.
+async fn agrees(record: &RunRecord, run_id: RunId) -> EvidenceCheck {
+    if let Some(cut) = &record.run.cut {
+        return EvidenceCheck {
+            id: "runtime-agreement".into(),
+            label: "Agrees with the runtime".into(),
+            outcome: CheckOutcome::Blocked,
+            detail: format!(
+                "Spinto didn't ask the runtime: `laravel::workflow::find` returns a run's whole journal at once, and this one has {} entries, more than the {MAX_ENTRIES} Spinto reads.",
+                cut.entries
+            ),
+            source: Source::RuntimeApi,
+        };
+    }
+
+    runtime_agreement(record, &laravel::workflow::find(run_id).await)
 }
 
 /// Compare the store's rows with what `laravel::workflow::find` returns for the run.
@@ -1140,6 +1424,18 @@ fn purge_check(record: &RunRecord) -> Option<EvidenceCheck> {
         kept.push(format!("{entries} entries' outputs or errors"));
     }
 
+    if kept.is_empty()
+        && let Some(cut) = &run.cut
+    {
+        return Some(check(
+            CheckOutcome::Blocked,
+            format!(
+                "The newest {} of the run's {} entries have no outputs or errors left. The others weren't read.",
+                cut.read, cut.entries
+            ),
+        ));
+    }
+
     Some(if kept.is_empty() {
         check(
             CheckOutcome::Pass,
@@ -1178,7 +1474,8 @@ fn from_info(info: &RunInfo) -> RunRecord {
             created_at: info.created_at(),
             finished_at: info.finished_at(),
             purge_data: purged,
-            resumed: false,
+            resumed: None,
+            cut: None,
         },
         payloads: RunPayloads {
             input: None,
@@ -1208,6 +1505,7 @@ fn from_info(info: &RunInfo) -> RunRecord {
         attributes: info.attributes().clone(),
         waits: None,
         resumes: None,
+        bounds: Vec::new(),
         names: Names::default(),
     };
     derive::show_names(&mut record.names, &mut record.steps, &mut [], &mut []);

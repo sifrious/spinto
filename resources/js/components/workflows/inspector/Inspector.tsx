@@ -4,8 +4,8 @@ import { memo } from 'react';
 import type { RunDetail } from '../../../contracts/spinto';
 import { KindIcon } from '../KindIcon';
 import { StatusWord } from '../../ui';
-import { entryState, kindLabel } from '../status';
-import { FrontierInspector, RunInspector } from './RunInspector';
+import { UNREAD, entryState, kindLabel } from '../status';
+import { FrontierInspector, RunInspector, UnreadInspector } from './RunInspector';
 import { StepInspector } from './StepInspector';
 
 export interface InspectorProps {
@@ -17,12 +17,13 @@ export interface InspectorProps {
     bare?: boolean;
 }
 
-/** What the selection is: an entry, the frontier, or the run itself for nothing, start or end. */
+/** What the selection is: an entry, the frontier, the entries Spinto didn't read, or the run itself for nothing, start or end. */
 export function inspectorSubject(detail: RunDetail, selected: string | null) {
     const entry = selected ? detail.entries.find((candidate) => candidate.id === selected) : undefined;
 
     if (entry) return { type: 'entry' as const, entry };
     if (selected === 'run:frontier') return { type: 'frontier' as const };
+    if (selected === UNREAD) return { type: 'unread' as const };
 
     return { type: 'run' as const };
 }
@@ -36,6 +37,7 @@ export const Inspector = memo(function Inspector({ detail, selected, onClose, no
             {!bare && <InspectorHeading detail={detail} selected={selected} onClose={onClose} />}
             {subject.type === 'entry' && <StepInspector detail={detail} entry={subject.entry} now={now} />}
             {subject.type === 'frontier' && <FrontierInspector detail={detail} now={now} />}
+            {subject.type === 'unread' && <UnreadInspector detail={detail} />}
             {subject.type === 'run' && <RunInspector detail={detail} now={now} />}
         </div>
     );
@@ -65,12 +67,12 @@ export function InspectorHeading({ detail, selected, onClose }: { detail: RunDet
         );
     }
 
-    const title = subject.type === 'frontier' ? 'Next step' : 'Run';
+    const [title, scope] = { frontier: ['Next step', 'not recorded yet'], unread: ['Earlier entries', 'not read'], run: ['Run', 'whole run'] }[subject.type];
 
     return (
         <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 space-y-1">
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">{subject.type === 'frontier' ? 'not recorded yet' : 'whole run'}</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">{scope}</p>
                 <Heading size="lg" level={2}>
                     {title}
                 </Heading>

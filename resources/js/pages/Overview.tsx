@@ -2,7 +2,7 @@ import { Button, Heading, Radio, Skeleton, Table, Text } from '../kit';
 import { ArrowRightIcon } from '../kit/icons';
 import { Deferred, Link, router, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
-import { ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
+import { BoundsNotice, ReadErrorCallout, ResourceTable, useLiveReload, withQuery, type Outcome } from '../components/admin';
 import { ConnectionStatus, Duration, EmptyState, KnownValue, labelFor, PageHeader, StatCard, StatCardSkeleton, toneDot, toneFor, cn } from '../components/ui';
 import type { FilterOption, Overview as OverviewRecord, Panel, StatWidget, Table as TableSchema, WorkflowTotals } from '../contracts/spinto';
 
@@ -79,16 +79,20 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
     const { overview, stats } = data;
     const now = stats.filter((stat) => !rangeStats.has(stat.key));
     const inRange = stats.filter((stat) => rangeStats.has(stat.key));
+    // Past the sample, the count is the sample's size, not how many runs finished.
+    const sampled = overview.bounds?.some((bound) => bound.id === 'durations') ?? false;
     const rangeHeading = overview.range === 'all' ? 'All runs' : `Created ${during}`;
 
     return (
         <div className="flex flex-col gap-10">
+            <BoundsNotice bounds={overview.bounds} />
+
             <div className="grid gap-6 xl:grid-cols-[4fr_3fr]">
                 <StatGroup heading="Right now" stats={now} className="grid-cols-2 sm:grid-cols-4" />
                 <StatGroup heading={rangeHeading} stats={inRange} className="grid-cols-3" />
             </div>
 
-            <Section heading="Durations" description={`Runs that finished ${during}, from creation to finish.`}>
+            <Section heading="Durations" description={`${sampled ? `The newest ${number.format(overview.durations.count)} runs` : 'Runs'} that finished ${during}, from creation to finish.`}>
                 <dl className="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-5">
                     <Figure label="Median (p50)">
                         <KnownValue value={overview.durations.p50Ms}>{(ms) => <Duration ms={ms} figure className={figure} />}</KnownValue>
@@ -99,7 +103,7 @@ function OverviewBody({ data, during, runsTable, failuresTable, panel }: { data:
                     <Figure label="Longest">
                         <KnownValue value={overview.durations.maxMs}>{(ms) => <Duration ms={ms} figure className={figure} />}</KnownValue>
                     </Figure>
-                    <Figure label="Finished runs">
+                    <Figure label={sampled ? 'Runs measured' : 'Finished runs'}>
                         <span className={figure}>{number.format(overview.durations.count)}</span>
                     </Figure>
                     <Figure label="Steps tried more than once">
@@ -258,7 +262,7 @@ function WorkflowTotalsTable({ workflows, panel }: { workflows: WorkflowTotals[]
 
 function OverviewSkeleton() {
     return (
-        <div className="flex flex-col gap-10" aria-busy="true" aria-label="Counting runs in the workflow store">
+        <div role="status" className="flex flex-col gap-10" aria-busy="true" aria-label="Counting runs in the workflow store">
             <div className="grid gap-6 xl:grid-cols-[2fr_1fr]">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {['Running', 'Awaiting resume', 'Sleeping', 'Retry scheduled'].map((label) => (

@@ -6,7 +6,7 @@ import { renderPage } from '../../test/render';
 import { AttemptWaterfall } from './AttemptWaterfall';
 import { TracingCallout, type TracingStatus } from './JobAttempts';
 import { TraceLinkView } from './TraceLink';
-import { advance, attempt, attemptsTable, observed, readAt, tree, untraced } from './testing';
+import { advance, attempt, attemptsTable, coarse, observed, readAt, tree, untraced } from './testing';
 import type { AttemptTree } from './types';
 import { hasTraces, waterfall } from './waterfall';
 
@@ -146,6 +146,23 @@ describe('the traces page', () => {
         expect(within(rows[0]!).getByRole('link').getAttribute('href')).toBe(`/spinto/jobs/${encodeURIComponent(attempts[0]!.job)}`);
         expect(rows[0]!.textContent).toContain('Succeeded');
         expect(rows[0]!.textContent).toContain('tracing isn’t configured');
+    });
+
+    it('says when the jobs to filter by aren’t all of them', () => {
+        const names = { ...coarse, id: 'jobNames', label: 'Jobs by name' };
+        renderPage('Traces/Index', TracesIndex, { table: attemptsTable(), pollSeconds: 0, tracing: off, filterBounds: [names], rows: { state: 'ok', value: observed.attempts() } }, '/spinto/traces');
+
+        expect(document.querySelector('[data-bound="jobNames"]')).toBeTruthy();
+    });
+
+    it('says why there is no next page through a coarser connection, and which setting to change', () => {
+        renderPage('Traces/Index', TracesIndex, { table: attemptsTable(), pollSeconds: 0, tracing: off, rows: { state: 'ok', value: { ...observed.attempts(), nextCursor: null, bounds: [coarse] } } }, '/spinto/traces');
+
+        const notice = document.querySelector('[data-bound="jobAttempts"]')!;
+
+        expect(screen.getByText('Not everything was read')).toBeTruthy();
+        expect([...notice.querySelectorAll('code')].map((code) => code.textContent)).toEqual(['time_precision', 'DB_TIME_PRECISION']);
+        expect(screen.queryByRole('link', { name: 'Older' })).toBeNull();
     });
 
     it('says tracing isn’t configured, and which piece is missing', () => {

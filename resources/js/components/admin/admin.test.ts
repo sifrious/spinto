@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runsTable } from '../../test/fixtures';
-import { readTrail } from './CursorPagination';
+import { around, readTrail } from './CursorPagination';
 import { rowKeys } from './ResourceTable';
 import { describeEmpty } from './emptyState';
 import { withQuery } from './query';
@@ -25,15 +25,33 @@ describe('describeEmpty', () => {
 
 describe('cursor trail', () => {
     it('starts at the newest page', () => {
-        expect(readTrail('/spinto/runs?status=failed')).toEqual({ cursor: null, trail: [] });
+        expect(readTrail('/spinto/runs?status=failed')).toEqual({ cursor: null, trail: [], page: 1 });
     });
 
     it('ignores a trail without a cursor', () => {
-        expect(readTrail('/spinto/runs?trail=a,b')).toEqual({ cursor: null, trail: [] });
+        expect(readTrail('/spinto/runs?trail=a,b')).toEqual({ cursor: null, trail: [], page: 1 });
     });
 
     it('reads the cursors it came through', () => {
-        expect(readTrail('/spinto/runs?cursor=c&trail=a,b')).toEqual({ cursor: 'c', trail: ['a', 'b'] });
+        expect(readTrail('/spinto/runs?cursor=c&trail=a,b')).toEqual({ cursor: 'c', trail: ['a', 'b'], page: 4 });
+    });
+
+    it('goes 200 pages back and 20 forward in a URL that stays short', () => {
+        const cursor = (page: number) => `v1.${String(page).padStart(108, '0')}`;
+        const urls = ['/spinto/traces?queue=mail'];
+        for (let page = 2; page <= 200; page++) urls.push(around(urls.at(-1)!, cursor(page)).older!);
+
+        expect(Math.max(...urls.map((url) => url.length))).toBeLessThan(2500);
+        expect(urls.map((url) => readTrail(url).page)).toEqual(urls.map((_, index) => index + 1));
+        expect(around(urls[2]!, null).newer).toBe(urls[1]);
+        expect(around(urls[1]!, null).newer).toBe(urls[0]);
+
+        let url = urls[199]!;
+        for (let page = 199; page >= 180; page--) {
+            url = around(url, null).newer!;
+            expect(readTrail(url)).toMatchObject({ cursor: cursor(page), page });
+        }
+        expect(around(url, null).newer).toBeNull();
     });
 });
 

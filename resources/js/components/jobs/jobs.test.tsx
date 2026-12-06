@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import JobShow from '../../pages/Jobs/Show';
 import { renderPage } from '../../test/render';
-import { attempt, observed } from '../traces/testing';
+import { attempt, coarse, observed } from '../traces/testing';
 import { jobHref } from './links';
 
 describe('a job’s history', () => {
@@ -36,6 +36,16 @@ describe('a job’s history', () => {
 
         expect(document.querySelectorAll('[data-attempt="1"]')).toHaveLength(2);
         expect(document.body.textContent).toContain('The numbers repeat because the job was put back on its queue');
+    });
+
+    it('says when the error a job failed for good with isn’t known, instead of showing none', () => {
+        const unknown = attempt(1, { outcome: { state: 'value', value: 'failed' }, error: { state: 'unknown', reason: 'Spinto has no observation of the error' } });
+        const history = { ...observed.job(), attempts: [unknown], bounds: [{ ...coarse, id: 'observations', label: 'Observations', reason: 'Older ones weren’t read.' }] };
+
+        renderPage('Jobs/Show', JobShow, { job: history.job, pollSeconds: 0, history: { state: 'ok', value: history } }, `/spinto/jobs/${encodeURIComponent(history.job)}`);
+
+        expect(document.querySelector('[data-attempt="1"]')?.textContent).toContain('error not observed');
+        expect(document.querySelector('[data-bound="observations"]')?.textContent).toBe('Observations: Older ones weren’t read.');
     });
 
     it('says when Spinto observed nothing of the job, and why that can be', () => {

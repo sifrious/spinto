@@ -7,14 +7,18 @@ use laravel::db::{self, Builder, col};
 use laravel::time::Timestamp;
 
 use super::derive;
-use super::redaction::Names;
-use super::rows::{ResumeRow, RunPayloads, RunRecord, RunRow, StepRow, Tables, WaitRow};
-use crate::contracts::{CheckOutcome, SchemaCheck};
+use super::redaction::{Names, redact_text};
+use super::rows::{
+    JournalCut, ResumeRow, RunPayloads, RunRecord, RunRow, StepRow, Tables, WaitRow,
+};
+use crate::contracts::evidence::ReadBound;
+use crate::contracts::{CheckOutcome, Known, RunStatus, SchemaCheck};
 
 /// How many IDs one `in (…)` list holds, within every database's limit on placeholders.
 const CHUNK: usize = 200;
 
-/// The most journal entries the run detail reads for one run.
+/// The most journal entries the run detail reads for one run: its newest. The newest say where the
+/// run is and how it ended, and one window leaves one hole, so nothing is concluded across it.
 pub const MAX_ENTRIES: u64 = 2_000;
 
 /// The most journal entries a run list reads, across all the runs of a page.
@@ -114,7 +118,8 @@ impl From<RunColumns> for RunRow {
             created_at: row.created_at,
             finished_at: row.finished_at,
             purge_data: row.purge_data,
-            resumed: false,
+            resumed: None,
+            cut: None,
         }
     }
 }
@@ -130,6 +135,37 @@ struct StepHead {
     wake_at: Option<Timestamp>,
     started_at: Timestamp,
     finished_at: Option<Timestamp>,
+}
+
+const HEAD_COLUMNS: [&str; 9] = [
+    "id",
+    "run_id",
+    "kind",
+    "name",
+    "status",
+    "tries",
+    "wake_at",
+    "started_at",
+    "finished_at",
+];
+
+impl From<StepHead> for StepRow {
+    fn from(row: StepHead) -> Self {
+        Self {
+            id: row.id,
+            kind: row.kind,
+            name: row.name,
+            status: row.status,
+            tries: row.tries,
+            output: None,
+            error: None,
+            wake_at: row.wake_at,
+            started_at: row.started_at,
+            finished_at: row.finished_at,
+            output_read: false,
+            timed_out: None,
+        }
+    }
 }
 
 #[derive(db::FromRow)]
@@ -217,57 +253,81 @@ impl DatabaseStore {
     }
 
     /// The journal entries of the given runs, without outputs and errors, in journal order.
-    pub async fn step_heads(
-        &self,
-        ids: &[String],
-    ) -> laravel::Result<BTreeMap<String, Vec<StepRow>>> {
-        let mut steps: BTreeMap<String, Vec<StepRow>> = BTreeMap::new();
-        let mut budget = MAX_PAGE_ENTRIES;
+    /// `pending` reads only the pending ones, which decide what a waiting run waits for.
+    ///
+    /// Together the runs get [`MAX_PAGE_ENTRIES`], the shortest journals first, so one long journal
+    /// can't use up the others' share. A run is read whole or not at all, and the ones that
+    /// weren't are in `unread`.
+    pub async fn step_heads(&self, ids: &[String], pending: bool) -> laravel::Result<Heads> {
+        let of = |ids: &[String]| {
+            self.steps()
+                .filter(col("run_id").is_in(ids))
+                .when(pending, |query| query.filter(col("status").eq("pending")))
+        };
+        let mut journals: Vec<(String, JournalCut)> = Vec::new();
         for chunk in ids.chunks(CHUNK) {
-            if budget == 0 {
-                break;
-            }
-            let rows: Vec<StepHead> = self
-                .steps()
-                .filter(col("run_id").is_in(chunk))
-                .select([
-                    "id",
+            let found: Vec<(String, i64, Option<Timestamp>, Option<Timestamp>)> = of(chunk)
+                .select((
                     "run_id",
-                    "kind",
-                    "name",
-                    "status",
-                    "tries",
-                    "wake_at",
-                    "started_at",
-                    "finished_at",
-                ])
-                .order_by("id")
-                .limit(budget)
+                    col("*").count().alias("entries"),
+                    col("started_at").max().alias("last_started_at"),
+                    col("finished_at").max().alias("last_finished_at"),
+                ))
+                .group_by(["run_id"])
                 .get()
                 .await?;
-            budget = budget.saturating_sub(rows.len() as u64);
-            for row in rows {
-                steps.entry(row.run_id).or_default().push(StepRow {
-                    id: row.id,
-                    kind: row.kind,
-                    name: row.name,
-                    status: row.status,
-                    tries: row.tries,
-                    output: None,
-                    error: None,
-                    wake_at: row.wake_at,
-                    started_at: row.started_at,
-                    finished_at: row.finished_at,
-                    output_read: false,
-                    timed_out: None,
-                });
+            journals.extend(found.into_iter().map(|(run, entries, started, finished)| {
+                let cut = JournalCut {
+                    entries: u64::try_from(entries).unwrap_or(0),
+                    read: 0,
+                    pending_unread: true,
+                    last_started_at: started,
+                    last_finished_at: finished,
+                    earlier: None,
+                };
+                (run, cut)
+            }));
+        }
+        journals.sort_by(|(a, one), (b, other)| (one.entries, a).cmp(&(other.entries, b)));
+
+        let mut heads = Heads::default();
+        let mut budget = MAX_PAGE_ENTRIES;
+        let mut fits = Vec::new();
+        for (run, cut) in journals {
+            if cut.entries <= budget {
+                budget -= cut.entries;
+                fits.push((run, cut));
+            } else {
+                heads.unread.insert(run, cut);
             }
         }
-        for steps in steps.values_mut() {
+
+        for chunk in fits.chunks(CHUNK) {
+            let ids: Vec<String> = chunk.iter().map(|(run, _)| run.clone()).collect();
+            // What was counted, and room for what the runs recorded since.
+            let expected: u64 = chunk.iter().map(|(_, cut)| cut.entries).sum();
+            let limit = expected + budget;
+            let rows: Vec<StepHead> = of(&ids)
+                .select(HEAD_COLUMNS)
+                .order_by("id")
+                .limit(limit + 1)
+                .get()
+                .await?;
+            if rows.len() as u64 > limit {
+                heads.unread.extend(chunk.iter().cloned());
+                continue;
+            }
+            budget = limit - rows.len() as u64;
+            for row in rows {
+                let run = row.run_id.clone();
+                heads.steps.entry(run).or_default().push(row.into());
+            }
+        }
+        for steps in heads.steps.values_mut() {
             derive::show_names(&mut Names::default(), steps, &mut [], &mut []);
         }
 
-        Ok(steps)
+        Ok(heads)
     }
 
     /// Which of the given runs hold a resumed value no worker has read yet.
@@ -326,73 +386,71 @@ impl DatabaseStore {
                     "the workflow run `{id}` disappeared while it was read"
                 ))
             })?;
-        let rows: Vec<StepColumns> = self
-            .steps()
-            .filter(col("run_id").eq(id))
-            .select([
-                "id",
-                "kind",
-                "name",
-                "status",
-                "tries",
-                "output",
-                "error",
-                "wake_at",
-                "started_at",
-                "finished_at",
-            ])
-            .order_by("id")
-            .limit(MAX_ENTRIES)
-            .get()
-            .await?;
-        let mut steps: Vec<StepRow> = rows
-            .into_iter()
-            .map(|row| StepRow {
-                id: row.id,
-                kind: row.kind,
-                name: row.name,
-                status: row.status,
-                tries: row.tries,
-                output: row.output,
-                error: row.error,
-                wake_at: row.wake_at,
-                started_at: row.started_at,
-                finished_at: row.finished_at,
-                output_read: true,
-                timed_out: None,
-            })
-            .collect();
+        let (mut steps, cut) = self.newest_entries(id).await?;
+        let mut bounds = vec![journal_bound(&steps, cut.as_ref())];
+        run.cut = cut;
         let attributes = self
             .attribute_rows(&[id.to_owned()])
             .await?
             .remove(id)
             .unwrap_or_default();
-        let mut waits: Option<Vec<WaitRow>> = self
+        let waits = self
             .waits()
             .filter(col("run_id").eq(id))
             .select(["token", "number", "resumed_at"])
             .order_by("token")
-            .limit(MAX_ENTRIES)
+            .limit(MAX_ENTRIES + 1)
             .get()
-            .await
-            .ok();
-        let mut resumes: Option<Vec<ResumeRow>> = self
+            .await;
+        let mut waits: Option<Vec<WaitRow>> = optional(&self.tables.waits, waits);
+        let resumes = self
             .resumes()
             .filter(col("run_id").eq(id))
             .select(["token", "number", "created_at"])
             .order_by("token")
             .order_by("number")
-            .limit(MAX_ENTRIES)
+            .limit(MAX_ENTRIES + 1)
             .get()
-            .await
-            .ok();
+            .await;
+        let mut resumes: Option<Vec<ResumeRow>> = optional(&self.tables.resumes, resumes);
+        let mut waits_cut = false;
+        if let Some(rows) = &mut waits {
+            let mut bound = token_bound("waits", "Tokens the run owns", rows);
+            waits_cut = bound.reason.is_some();
+            if RunStatus::from_raw(&run.status).has_ended() {
+                bound.total = Known::unavailable(ENDED_TOKENS);
+                bound.window = Some("the tokens the run still owns".into());
+            }
+            bounds.push(bound);
+        }
+        if let Some(rows) = &mut resumes {
+            bounds.push(token_bound("resumes", "Resumed values", rows));
+        }
 
-        run.resumed = waits.as_ref().is_some_and(|waits| {
-            waits
+        run.resumed = match &waits {
+            // Without the table, only a value that is there says something.
+            None => steps
                 .iter()
-                .any(|wait| wait.number.is_some() && wait.resumed_at.is_some())
-        });
+                .filter(|step| step.status == "pending")
+                .any(|step| {
+                    derive::value_for(step, resumes.as_deref().unwrap_or_default()).is_some()
+                })
+                .then_some(true),
+            // The whole table says, as on the run lists.
+            Some(_) if waits_cut => {
+                let resumed = self.resumed_runs(&[id.to_owned()]).await;
+                resumed.ok().map(|resumed| resumed.contains(id))
+            }
+            Some(rows) => Some(
+                rows.iter()
+                    .any(|wait| wait.number.is_some() && wait.resumed_at.is_some()),
+            ),
+        };
         let mut names = Names::default();
+        // In the order the run reached them, the ones it reached first too.
+        if let Some(earlier) = run.cut.as_mut().and_then(|cut| cut.earlier.as_mut()) {
+            derive::show_names(&mut names, earlier, &mut [], &mut []);
+        }
         derive::show_names(
             &mut names,
             &mut steps,
@@ -411,8 +469,137 @@ impl DatabaseStore {
             attributes,
             waits,
             resumes,
+            bounds,
             names,
         }))
+    }
+
+    /// A run's newest [`MAX_ENTRIES`] journal entries, in journal order, and what that left out.
+    async fn newest_entries(
+        &self,
+        run: &str,
+    ) -> laravel::Result<(Vec<StepRow>, Option<JournalCut>)> {
+        let mut rows = self.entries_before(run, None, MAX_ENTRIES + 1).await?;
+        if rows.len() as u64 <= MAX_ENTRIES {
+            rows.reverse();
+
+            return Ok((rows, None));
+        }
+        rows.truncate(MAX_ENTRIES as usize);
+        rows.reverse();
+
+        let (first, last) = (rows[0].id, rows[rows.len() - 1].id);
+        let limit = MAX_PAGE_ENTRIES - MAX_ENTRIES;
+        let heads: Vec<StepHead> = self
+            .steps()
+            .filter(col("run_id").eq(run) & col("id").lt(first))
+            .select(HEAD_COLUMNS)
+            .order_by("id")
+            .limit(limit + 1)
+            .get()
+            .await?;
+        if heads.len() as u64 <= limit {
+            let earlier: Vec<StepRow> = heads.into_iter().map(StepRow::from).collect();
+            let journal = || earlier.iter().chain(&rows);
+            let cut = JournalCut {
+                entries: journal().count() as u64,
+                read: MAX_ENTRIES,
+                pending_unread: earlier.iter().any(|step| step.status == "pending"),
+                last_started_at: journal().map(|step| step.started_at).max(),
+                last_finished_at: journal().filter_map(|step| step.finished_at).max(),
+                earlier: Some(earlier),
+            };
+
+            return Ok((rows, Some(cut)));
+        }
+        // Up to the newest entry read, so an entry recorded since doesn't count as unread.
+        let journal = self
+            .steps()
+            .filter(col("run_id").eq(run) & col("id").le(last));
+        let (entries, last_started_at, last_finished_at): (
+            i64,
+            Option<Timestamp>,
+            Option<Timestamp>,
+        ) = journal
+            .select((
+                col("*").count().alias("entries"),
+                col("started_at").max().alias("last_started_at"),
+                col("finished_at").max().alias("last_finished_at"),
+            ))
+            .first()
+            .await?
+            .unwrap_or_default();
+        let pending: Option<i64> = self
+            .steps()
+            .filter(col("run_id").eq(run) & col("id").lt(first) & col("status").eq("pending"))
+            .select(["id"])
+            .value("id")
+            .await?;
+        let cut = JournalCut {
+            entries: u64::try_from(entries).unwrap_or(0),
+            read: MAX_ENTRIES,
+            pending_unread: pending.is_some(),
+            last_started_at,
+            last_finished_at,
+            earlier: None,
+        };
+
+        Ok((rows, Some(cut)))
+    }
+
+    /// A run's journal entries recorded before the one with the key `before`, newest first.
+    pub async fn entries_before(
+        &self,
+        run: &str,
+        before: Option<i64>,
+        limit: u64,
+    ) -> laravel::Result<Vec<StepRow>> {
+        let rows: Vec<StepColumns> = self
+            .steps()
+            .filter(col("run_id").eq(run))
+            .when_some(before, |query, before| query.filter(col("id").lt(before)))
+            .select([
+                "id",
+                "kind",
+                "name",
+                "status",
+                "tries",
+                "output",
+                "error",
+                "wake_at",
+                "started_at",
+                "finished_at",
+            ])
+            .order_by(col("id").desc())
+            .limit(limit)
+            .get()
+            .await?;
+
+        Ok(rows
+            .into_iter()
+            .map(|row| StepRow {
+                id: row.id,
+                kind: row.kind,
+                name: row.name,
+                status: row.status,
+                tries: row.tries,
+                output: row.output,
+                error: row.error,
+                wake_at: row.wake_at,
+                started_at: row.started_at,
+                finished_at: row.finished_at,
+                output_read: true,
+                timed_out: None,
+            })
+            .collect())
+    }
+
+    /// How many of a run's entries were recorded before the one with the key `before`.
+    pub async fn count_before(&self, run: &str, before: i64) -> laravel::Result<u64> {
+        self.steps()
+            .filter(col("run_id").eq(run) & col("id").lt(before))
+            .count()
+            .await
     }
 
     /// Whether each table has the columns Spinto reads. A missing table lists all its columns.
@@ -424,6 +611,66 @@ impl DatabaseStore {
         )
         .await
     }
+}
+
+/// The journals [`DatabaseStore::step_heads`] read, by run, and the ones it didn't.
+#[derive(Debug, Default)]
+pub struct Heads {
+    pub steps: BTreeMap<String, Vec<StepRow>>,
+    pub unread: BTreeMap<String, JournalCut>,
+}
+
+/// Why a finished run's claimed tokens can't be counted.
+const ENDED_TOKENS: &str = "the store deletes a run's tokens when it ends, so one it claimed and never waited for leaves no record";
+
+/// The rows of a table the run detail can do without. Why they couldn't be read is in the
+/// application's log.
+fn optional<T>(table: &str, rows: laravel::Result<Vec<T>>) -> Option<Vec<T>> {
+    rows.inspect_err(|error| {
+        let error = redact_text(&error.to_string());
+        tracing::warn!(error, table, "Spinto couldn't read a workflow table");
+    })
+    .ok()
+}
+
+fn journal_bound(steps: &[StepRow], cut: Option<&JournalCut>) -> ReadBound {
+    let (id, label, returned) = ("journal", "Journal entries", steps.len() as u64);
+    match cut {
+        None => ReadBound::complete(id, label, MAX_ENTRIES, returned),
+        Some(cut) => ReadBound::cut(
+            id,
+            label,
+            MAX_ENTRIES,
+            returned,
+            Known::value(cut.entries),
+            format!(
+                "Spinto reads a run's newest {MAX_ENTRIES} entries. {}.",
+                derive::unread_label(cut)
+            ),
+        )
+        .window("the newest entries"),
+    }
+    .with_cursor(
+        cut.and(steps.first())
+            .map(|first| crate::cursor::encode(&first.id)),
+    )
+}
+
+/// The bound of a read that asked for one row more than [`MAX_ENTRIES`], which this takes off.
+fn token_bound<T>(id: &str, label: &str, rows: &mut Vec<T>) -> ReadBound {
+    if rows.len() as u64 <= MAX_ENTRIES {
+        return ReadBound::complete(id, label, MAX_ENTRIES, rows.len() as u64);
+    }
+    rows.truncate(MAX_ENTRIES as usize);
+
+    ReadBound::cut(
+        id,
+        label,
+        MAX_ENTRIES,
+        MAX_ENTRIES,
+        Known::unknown(format!("more than {MAX_ENTRIES}; Spinto didn't count them")),
+        format!("Spinto reads {MAX_ENTRIES} of a run's, in token order. The others weren't read."),
+    )
 }
 
 /// Whether each table exists with the columns Spinto reads. A missing table lists all its columns.

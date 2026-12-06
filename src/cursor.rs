@@ -31,8 +31,12 @@ pub(crate) fn encode(key: &impl Serialize) -> String {
 }
 
 /// The key `encode` wrote. Anything else is refused, without repeating it: a cursor can hold
-/// whatever a caller put there.
-pub(crate) fn decode<T: Serialize + DeserializeOwned>(cursor: &str) -> laravel::Result<T> {
+/// whatever a caller put there. `possible` says whether a row can have the key, since a database
+/// can fail on a value none has.
+pub(crate) fn decode<T: Serialize + DeserializeOwned>(
+    cursor: &str,
+    possible: impl Fn(&T) -> bool,
+) -> laravel::Result<T> {
     let refuse = |why: &str| {
         ReaderError::InvalidFilter(format!("{why}; start from the first page")).into_error()
     };
@@ -44,7 +48,7 @@ pub(crate) fn decode<T: Serialize + DeserializeOwned>(cursor: &str) -> laravel::
 
     bytes(encoded)
         .and_then(|json| serde_json::from_slice::<T>(&json).ok())
-        .filter(|key| encode(key) == cursor)
+        .filter(|key| encode(key) == cursor && possible(key))
         .ok_or_else(|| refuse("the cursor isn't one from a previous page of this list"))
 }
 
@@ -95,7 +99,7 @@ mod tests {
                     .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
                 "{cursor} is safe in a URL"
             );
-            assert_eq!(decode::<Key>(&cursor).unwrap(), key);
+            assert_eq!(decode::<Key>(&cursor, |_| true).unwrap(), key);
         }
     }
 
@@ -116,8 +120,11 @@ mod tests {
             &encode(&("2026-12-02T05:32:49Z", "database:42")),
             &encode(&("yesterday", "database:42", 3)),
             &encode(&("2026-12-02T00:32:49-05:00", "database:42", 3)),
+            &encode(&("2026-12-02T05:32:49Z", "database:42", 0)),
         ] {
-            let error = decode::<Key>(wrong).unwrap_err().to_string();
+            let error = decode::<Key>(wrong, |key| key.2 > 0)
+                .unwrap_err()
+                .to_string();
 
             assert!(error.ends_with("start from the first page"), "{error}");
             assert!(wrong.len() < 4 || !error.contains(wrong), "{error}");

@@ -78,7 +78,7 @@ Why it can't be computed: who asked for an action exists only at the moment they
 ## Derived data (computed, never stored)
 | name | definition | needed by |
 |------|------------|-----------|
-| activity | queued, running, sleeping, overdue (a wake time passed with no advance), awaiting resume, resumed and waiting for a worker (`workflow_waits.resumed_at` set), retry scheduled, lease lapsed (running with `leased_until` passed) or finished, from run status, its pending entry and the clock | R10, R14, R15 |
+| activity | queued, running, sleeping, overdue (a wake time passed with no advance), awaiting resume, resumed and waiting for a worker (`workflow_waits.resumed_at` set), retry scheduled, lease lapsed (running with `leased_until` passed), finished, or unknown when the entry or the token that would tell wasn't read, from run status, its pending entry and the clock | R10, R14, R15 |
 | attempts | tries per entry: the last one from the entry's status and error, earlier ones from `step-try` observations, interrupted ones from a `step-started` with no `step-try` for the same job attempt once that job attempt ended, the rest marked not recorded | R13, R14, R18 |
 | timeline | run created, entries reached, completed, failed, resumed, timed out, retries and wakes scheduled, run finished, ordered by time then journal order | R11, R15 |
 | graph | entries in first-reached columns, overlapping entries in lanes, a start node and an end or unknown-next node | R11, R12 |
@@ -118,3 +118,4 @@ Why it can't be computed: who asked for an action exists only at the moment they
 - C13: An export never shows more than its page: it applies the same gate, redaction and payload policy, and payloads stay out unless the developer includes them and `SPINTO_PAYLOADS` allows them.
 - C14: Spinto never shows more certainty than its records support. The facts about a run (R100) are separate; a successful merge isn't completeness, agreement with the runtime isn't completeness, and a loss that can't be counted is unknown, never zero.
 - C15: A list is ordered by a key that is unique for its rows, and the next page starts exactly after the last row shown in that order. A cursor Spinto didn't write is refused and never repeated.
+- C16: A read asks for one row more than its limit, so a cut is known. A cut never turns into an empty list, a zero, an exact-looking total, a finished-looking graph or a behavior's result, and a table that can't be read is a gap, not an empty one.
