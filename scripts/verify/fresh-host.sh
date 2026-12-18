@@ -112,7 +112,8 @@ use laravel::foundation::ApplicationBuilder;
 laravel::db::migrations!(fn migrations = "database/migrations");
 
 pub fn configure() -> ApplicationBuilder {
-    Application::configure().with_migrations(migrations())
+    Application::configure()
+        .with_migrations(migrations())
 }
 RUST
   echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs || exit 1
