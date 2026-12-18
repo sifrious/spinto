@@ -4,7 +4,7 @@ Spinto is a read-only dashboard for [Laravel for Rust](https://laravel.com/rust/
 
 > Spinto is an independent project. It is not part of Laravel or affiliated with Laravel Holdings.
 
-**Version 0.1.0** is on [crates.io](https://crates.io/crates/spinto).
+**Version 0.2.0** builds on `laravel-rust` 0.4. **Version 0.1.0**, for `laravel-rust` 0.1, is on [crates.io](https://crates.io/crates/spinto).
 
 ```shell
 cargo add spinto

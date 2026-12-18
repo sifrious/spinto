@@ -7,7 +7,7 @@ Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) dura
 - Rust 1.99 or later, for the 2024 edition: `rustup update stable` gets it, and `rustc --version` says what you have.
 - Node.js 22, to build Spinto's frontend once.
 - PostgreSQL, for the example application, running on this machine with a role that can create databases.
-- For your own application: [Laravel for Rust](https://laravel.com/rust/docs) 0.1.4 or later, with the `database` workflow store.
+- For your own application: [Laravel for Rust](https://laravel.com/rust/docs) 0.4, with the `database` workflow store. An application on 0.1 uses Spinto 0.1.
 
 ## Get a copy
 

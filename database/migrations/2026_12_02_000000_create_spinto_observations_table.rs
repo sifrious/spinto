@@ -1,9 +1,9 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// What Spinto's observer saw happen: job attempts, workflow advances, step tries and run endings.
 /// Rows are only inserted, never updated, and `spinto:prune` deletes them after
 /// `SPINTO_RETENTION_DAYS`.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("spinto_observations", |table| {
             table.string("kind").length(16);

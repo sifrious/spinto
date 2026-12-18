@@ -1,8 +1,8 @@
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
 /// Each queue worker process Spinto runs in checks in here. `last_seen_at` is the only column
 /// Spinto updates.
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("spinto_worker_sightings", |table| {
             table.string("host");

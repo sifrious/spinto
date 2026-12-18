@@ -1,3 +1,5 @@
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia, model};
 
@@ -15,7 +17,7 @@ pub fn configure() -> ApplicationBuilder {
                     .expect(crate::checks::behaviors()),
             );
         })
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+        .with_migrations(migrations())
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<model::Users<User>>();

@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use laravel::config::Env;
-use laravel::queue::{Batch, QueueSizes};
+use laravel::queue::QueueSizes;
 use laravel::time::Timestamp;
 use serde_json::json;
 use spinto::SpintoConfig;
@@ -465,27 +465,26 @@ fn the_runtime_agreement_check_compares_every_count_and_time() {
         &batch_row(1, 1, false, true),
         provenance(Source::QueueStore),
     );
-    let id = summary.id.parse().expect("a batch ID");
-    let same = Batch::new(
-        id,
-        Some("Import contacts".into()),
-        (4, 1, 1),
-        at("2026-12-01T12:00:00Z"),
-        None,
-        Some(at("2026-12-01T12:00:09Z")),
-    );
-    let check = derive::batch_agreement(&summary, &Ok(Some(same)));
+    let same = derive::RuntimeBatch {
+        name: Some("Import contacts".into()),
+        total_jobs: 4,
+        pending_jobs: 1,
+        failed_jobs: 1,
+        processed_jobs: 3,
+        created_at: at("2026-12-01T12:00:00Z"),
+        cancelled_at: None,
+        finished_at: Some(at("2026-12-01T12:00:09Z")),
+    };
+    let check = derive::batch_agreement(&summary, &Ok(Some(same.clone())));
     assert_eq!(check.outcome, CheckOutcome::Pass, "{}", check.detail);
     assert_eq!(check.source, Source::RuntimeApi);
 
-    let moved_on = Batch::new(
-        id,
-        Some("Import contacts".into()),
-        (4, 0, 0),
-        at("2026-12-01T12:00:00Z"),
-        None,
-        Some(at("2026-12-01T12:00:09Z")),
-    );
+    let moved_on = derive::RuntimeBatch {
+        pending_jobs: 0,
+        failed_jobs: 0,
+        processed_jobs: 4,
+        ..same
+    };
     let check = derive::batch_agreement(&summary, &Ok(Some(moved_on)));
     assert_eq!(check.outcome, CheckOutcome::Fail);
     assert!(

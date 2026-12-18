@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Spinto now builds on `laravel-rust` 0.4, checked against 0.4.0. An application on `laravel-rust` 0.1 keeps using Spinto 0.1. The workflow and queue tables kept every column Spinto reads.
+- Spinto's migrations take `&mut Transaction<'_>`, and the reader opens a `db::Connection`, as 0.3 and later name them. Spinto declares its migrations at module level, as 0.2 and later require.
+- The batch agreement check compares a copy of what `laravel::queue::find_batch` returns (`RuntimeBatch`), because 0.4 keeps `Batch`'s constructor for the framework. What the check reports is unchanged.
+- `laravel-rust` 0.4 builds its TLS with `aws-lc-sys` instead of the `sqlx` stack.
+
 ## 0.1.0 (2026-12-02)
 
 The first release. Spinto is read-only: it shows the command for every action instead of running it.

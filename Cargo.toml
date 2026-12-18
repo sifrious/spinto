@@ -5,7 +5,7 @@ resolver = "3"
 
 [package]
 name = "spinto"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -36,7 +36,7 @@ postgres = ["laravel-rust/database-postgres"]
 features = ["sqlite", "postgres"]
 
 [dependencies]
-laravel-rust = { version = "0.1.4", default-features = false, features = ["database", "inertia"] }
+laravel-rust = { version = "0.4.0", default-features = false, features = ["database", "inertia"] }
 # Only the API, to read the trace ID of the host's current span when the host exports traces.
 opentelemetry = { version = "0.33", default-features = false, features = ["trace"] }
 regex = "1"
@@ -51,7 +51,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["r
 whoami = "2"
 
 [dev-dependencies]
-laravel-rust = { version = "0.1.4", default-features = false, features = ["database-sqlite", "database-postgres", "inertia", "minijinja"] }
+laravel-rust = { version = "0.4.0", default-features = false, features = ["database-sqlite", "database-postgres", "inertia", "minijinja"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.

@@ -219,7 +219,7 @@ impl DatabaseStore {
         self.table(&self.tables.resumes)
     }
 
-    fn connection(&self) -> laravel::Result<db::AnyConnection> {
+    fn connection(&self) -> laravel::Result<db::Connection> {
         match &self.connection {
             Some(name) => db::connection(name),
             None => db::default_connection(),
@@ -676,7 +676,7 @@ fn token_bound<T>(id: &str, label: &str, rows: &mut Vec<T>) -> ReadBound {
 /// Whether each table exists with the columns Spinto reads. A missing table lists all its columns.
 /// `create` follows the list of missing tables and says how to create them, or is empty.
 pub(crate) async fn check_tables(
-    connection: laravel::Result<db::AnyConnection>,
+    connection: laravel::Result<db::Connection>,
     wanted: &[(&str, &[&str])],
     create: &str,
 ) -> SchemaCheck {

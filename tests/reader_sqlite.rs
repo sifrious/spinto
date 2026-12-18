@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use laravel::Application;
 use laravel::config::database::ConnectionConfig;
-use laravel::db::{self, AnyConnection};
+use laravel::db::{self, Connection};
 use laravel::foundation::ApplicationBuilder;
 use laravel::queue::Queueable;
 use laravel::task;
@@ -118,7 +118,7 @@ fn configure(database: &Database) -> ApplicationBuilder {
         })
 }
 
-async fn migrate(connection: &AnyConnection) -> laravel::Result<()> {
+async fn migrate(connection: &Connection) -> laravel::Result<()> {
     connection.transaction(schema::migrate).await
 }
 

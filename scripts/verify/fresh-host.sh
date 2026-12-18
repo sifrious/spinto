@@ -100,7 +100,7 @@ name = "app"
 [workspace]
 
 [dependencies]
-laravel-rust = { version = "0.1.4", features = ["database-postgres", "database-sqlite"] }
+laravel-rust = { version = "0.4.0", features = ["database-postgres", "database-sqlite"] }
 serde = { version = "1", features = ["derive"] }
 TOML
   printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs || exit 1
@@ -109,9 +109,10 @@ TOML
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 pub fn configure() -> ApplicationBuilder {
-    Application::configure()
-        .with_migrations(laravel::db::migrations!("database/migrations"))
+    Application::configure().with_migrations(migrations())
 }
 RUST
   echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs || exit 1

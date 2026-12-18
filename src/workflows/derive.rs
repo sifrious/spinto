@@ -2,7 +2,7 @@
 //! the observed execution graph. No I/O here, so every rule is unit-tested against real row
 //! shapes.
 //!
-//! The rules follow what the runtime writes (`laravel-rust` 0.1.4):
+//! The rules follow what the runtime writes (`laravel-rust` 0.1.4, unchanged in 0.4.0):
 //!
 //! - A step's row appears when its first try ends. While a try runs, the store has no trace of it.
 //! - A failed try that will be retried leaves the step `pending`, with `tries`, the try's `error`

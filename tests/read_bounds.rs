@@ -605,7 +605,7 @@ async fn tokens_and_search_say_what_they_left_out() {
         // A table the run detail can do without is a gap when it can't be read, never an empty list.
         db::default_connection()
             .unwrap()
-            .transaction(async |tx: &mut db::AnyTransaction<'_>| {
+            .transaction(async |tx: &mut db::Transaction<'_>| {
                 tx.schema().drop("workflow_waits").await
             })
             .await

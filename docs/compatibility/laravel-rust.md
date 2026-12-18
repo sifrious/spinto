@@ -14,8 +14,11 @@
 | Spinto | `laravel-rust` | Checked against |
 | --- | --- | --- |
 | 0.1.0 | 0.1.4 | crates.io `laravel-rust 0.1.4`, and the `laravel/rust-framework` source at commit `3693a2d` |
+| 0.2.0 | 0.4.0 | crates.io `laravel-rust 0.4.0` |
 
 The `workflow` crate and the `workflow::tables!` migration published as 0.1.4 are identical to the source at `3693a2d`.
+
+Spinto 0.2.0 needs `laravel-rust` 0.4, and Spinto 0.1 stays on the 0.1 line. From 0.1.4 to 0.4.0 the workflow and queue tables kept every column Spinto reads; only the `jobs` index changed, from `queue` to `(queue, id)`. What changed for Spinto's own code was the API: `laravel::db::migrations!` is declared at module level, `db::AnyConnection` and `db::AnyTransaction` are now `db::Connection` and `db::Transaction`, and `Batch`'s constructor is kept for the framework, so the batch agreement check compares a copy of what `find_batch` returns.
 
 Spinto has no public API to list runs to build on, so it reads the `database` workflow store's tables. A change to those tables, or to what the runtime writes in them, can break Spinto without breaking the framework's own API. `capabilities().schema` and each run's `runtime-agreement` check exist to catch that at runtime. The overview, the runs list and the environment name a column that's missing, and never show the gap as no runs. `tests/schema_drift.rs` renames one of the runtime's columns and drops two of Spinto's own to prove it.
 

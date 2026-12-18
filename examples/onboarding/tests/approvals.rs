@@ -108,7 +108,8 @@ async fn a_decision_posted_from_another_site_is_refused(app: Application) -> lar
         .header("sec-fetch-site", "cross-site")
         .form([("decision", "approve")])
         .await
-        .assert_status(419);
+        // `laravel-rust` 0.4 answers a CSRF token mismatch with 403 Forbidden, where 0.1 answered 419.
+        .assert_status(403);
 
     assert!(workflow::waiting_for(approval(customer.id)).await?.is_some());
 

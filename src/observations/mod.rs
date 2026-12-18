@@ -45,11 +45,12 @@ pub const FLUSH_EVERY: Duration = Duration::from_secs(2);
 /// How often each queue worker checks in. A worker is not seen once it misses two check-ins.
 pub const CHECK_IN_EVERY: Duration = Duration::from_secs(30);
 
+laravel::db::migrations!(fn migrations = "database/migrations");
+
 /// Register the observer: Spinto's migrations, the listeners, the layer, the ticks and the
 /// hourly prune.
 pub(crate) fn register(app: &mut Registrar, _settings: &SpintoConfig) {
-    app.migrations()
-        .add(laravel::db::migrations!("database/migrations"));
+    app.migrations().add(migrations());
     app.logging()
         .layer(layer::layer::<tracing_subscriber::Registry>());
 

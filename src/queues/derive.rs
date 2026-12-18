@@ -511,10 +511,50 @@ pub fn worker_actions(workers: &[Worker]) -> Vec<Action> {
     actions
 }
 
+/// What `laravel::queue::find_batch` returned for one batch, copied field by field.
+///
+/// `laravel-rust` 0.4 keeps `Batch`'s constructor for the framework, so a test can't build a
+/// `Batch`. The comparison reads this copy instead, which a test can build, and the real `Batch`
+/// is copied into it by [`RuntimeBatch::from`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeBatch {
+    /// The name the batch was dispatched with, if any.
+    pub name: Option<String>,
+    /// The number of jobs in the batch.
+    pub total_jobs: u64,
+    /// The number of the batch's jobs that haven't succeeded or been skipped, failed ones included.
+    pub pending_jobs: u64,
+    /// The number of the batch's jobs that have failed for good.
+    pub failed_jobs: u64,
+    /// The number of the batch's jobs that have succeeded or been skipped.
+    pub processed_jobs: u64,
+    /// When the batch was dispatched.
+    pub created_at: Timestamp,
+    /// When the batch was cancelled, if it was.
+    pub cancelled_at: Option<Timestamp>,
+    /// When every job of the batch had run, if they have.
+    pub finished_at: Option<Timestamp>,
+}
+
+impl From<&Batch> for RuntimeBatch {
+    fn from(found: &Batch) -> Self {
+        Self {
+            name: found.name().map(str::to_owned),
+            total_jobs: found.total_jobs(),
+            pending_jobs: found.pending_jobs(),
+            failed_jobs: found.failed_jobs(),
+            processed_jobs: found.processed_jobs(),
+            created_at: found.created_at(),
+            cancelled_at: found.cancelled_at(),
+            finished_at: found.finished_at(),
+        }
+    }
+}
+
 /// Whether `laravel::queue::find_batch` returns what Spinto read from `job_batches`.
 pub fn batch_agreement(
     batch: &BatchSummary,
-    found: &Result<Option<Batch>, String>,
+    found: &Result<Option<RuntimeBatch>, String>,
 ) -> EvidenceCheck {
     let check = |outcome, detail: String| EvidenceCheck {
         id: "runtime-agreement".into(),
@@ -552,43 +592,43 @@ pub fn batch_agreement(
     differ(
         "name",
         format!("{:?}", batch.name.as_value()),
-        format!("{:?}", found.name().map(redact_text)),
+        format!("{:?}", found.name.as_deref().map(redact_text)),
     );
     differ(
         "total jobs",
         batch.total_jobs.to_string(),
-        found.total_jobs().to_string(),
+        found.total_jobs.to_string(),
     );
     // The runtime's pending count includes the failed jobs.
     differ(
         "pending jobs, failed included",
         (batch.pending_jobs + batch.failed_jobs).to_string(),
-        found.pending_jobs().to_string(),
+        found.pending_jobs.to_string(),
     );
     differ(
         "failed jobs",
         batch.failed_jobs.to_string(),
-        found.failed_jobs().to_string(),
+        found.failed_jobs.to_string(),
     );
     differ(
         "processed jobs",
         batch.processed_jobs.to_string(),
-        found.processed_jobs().to_string(),
+        found.processed_jobs.to_string(),
     );
     differ(
         "created at",
         batch.created_at.to_string(),
-        found.created_at().to_string(),
+        found.created_at.to_string(),
     );
     differ(
         "cancelled at",
         format!("{:?}", batch.cancelled_at.as_value()),
-        format!("{:?}", found.cancelled_at()),
+        format!("{:?}", found.cancelled_at),
     );
     differ(
         "finished at",
         format!("{:?}", batch.finished_at.as_value()),
-        format!("{:?}", found.finished_at()),
+        format!("{:?}", found.finished_at),
     );
 
     if differences.is_empty() {

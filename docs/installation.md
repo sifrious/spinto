@@ -12,7 +12,8 @@
 ## Requirements
 
 - Rust 1.99 or later, for the 2024 edition.
-- A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.1.4. The [compatibility table](compatibility/laravel-rust.md#supported-versions) says what was checked against what.
+- A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.4. The [compatibility table](compatibility/laravel-rust.md#supported-versions) says what was checked against what. An application on `laravel-rust` 0.1 uses Spinto 0.1.
+- A C compiler, which Rust already needs. `laravel-rust` 0.4 brings in `aws-lc-sys` for TLS, and its build can also use CMake when CMake is installed.
 - The `database` workflow store. Spinto lists runs by reading its tables; with the `memory` store it can still open one run by its ID.
 - Node.js 22 only if you build Spinto from a clone. The published crate already includes the frontend.
 

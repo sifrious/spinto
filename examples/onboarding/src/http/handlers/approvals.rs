@@ -18,7 +18,7 @@ struct Waiting {
 #[laravel::input]
 #[validate(authorize(CustomerPolicy::decide, route("customer")))]
 pub struct Decide {
-    #[validate(required, one_of("approve", "reject"))]
+    #[validate(required, one_of(["approve", "reject"]))]
     decision: String,
     #[validate(required_if(decision, "reject"), max_length(200))]
     reason: Option<String>,

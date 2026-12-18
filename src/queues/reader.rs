@@ -46,6 +46,15 @@ pub struct Queues {
 }
 
 impl Queues {
+    /// What `laravel::queue::find_batch` returns for the batch, copied for the agreement check, with
+    /// the error as text when the runtime can't answer.
+    async fn runtime_batch(batch_id: BatchId) -> Result<Option<derive::RuntimeBatch>, String> {
+        laravel::queue::find_batch(batch_id)
+            .await
+            .map(|found| found.as_ref().map(derive::RuntimeBatch::from))
+            .map_err(|error| error.to_string())
+    }
+
     pub fn new() -> Self {
         Self { now: None }
     }
@@ -299,9 +308,7 @@ impl Queues {
         let Some((mut summary, mut by_status)) = self.batch_counts(&id).await? else {
             return Ok(None);
         };
-        let mut found = laravel::queue::find_batch(batch_id)
-            .await
-            .map_err(|error| error.to_string());
+        let mut found = Self::runtime_batch(batch_id).await;
         let mut agreement = derive::batch_agreement(&summary, &found);
         let mut members = derive::members_agreement(&summary, &by_status);
         // A worker may settle a member between the reads, so read an unfinished batch once more.
@@ -310,9 +317,7 @@ impl Queues {
             && let Some(again) = self.batch_counts(&id).await?
         {
             (summary, by_status) = again;
-            found = laravel::queue::find_batch(batch_id)
-                .await
-                .map_err(|error| error.to_string());
+            found = Self::runtime_batch(batch_id).await;
             agreement = derive::batch_agreement(&summary, &found);
             members = derive::members_agreement(&summary, &by_status);
             for check in [&mut agreement, &mut members] {
