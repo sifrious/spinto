@@ -25,7 +25,33 @@ Spinto has no public API to list runs to build on, so it reads the `database` wo
 <a name="what-was-run"></a>
 ## What Was Run
 
-One Mac, 2 December 2026. The names are the checks of `scripts/verify/release.sh`, which [Release verification](../verification/release.md) explains.
+The names are the checks of `scripts/verify/release.sh`, which [Release verification](../verification/release.md) explains. Each table is one Mac on one day.
+
+### Spinto 0.2.0 on `laravel-rust` 0.4.0
+
+25 December 2026. `release.sh` ran every check but `minimal-host`, which `scripts/verify/fresh-host.sh` ran separately with `APPLICATION=minimal`. Its verdict was `fail`: the four failures are in the table.
+
+| What | Version | Checked by | Result |
+| --- | --- | --- | --- |
+| Operating system | macOS 27, Apple silicon | everything below | Run |
+| Rust | 1.100.1, edition 2024 | `clippy`, `build`, `features`, `package` | Passed. 1.99 wasn't run |
+| Node.js | 22.22.3 | `frontend`, `types`, `vitest` | Passed |
+| Workspace tests | | `test` | Failed in that run: `adversarial_text_is_redacted_in_proportional_time`, a timing test, on a heavily loaded machine. Its file, `tests/reader_redaction.rs`, passed 14 of 14 run again by itself |
+| PostgreSQL | 16.15 | `real-*`, `recovery`, `demo`, `lapsed-run`, `app`, `mcp`, `read-only` | Passed, with real workers |
+| SQLite | the one `laravel-rust` bundles | `sqlite` | Passed, with a real worker |
+| The `database` queue driver | | `real-queues_postgres`, `sqlite` | Passed, with a real worker |
+| MySQL and MariaDB, a Redis server, Amazon SQS | | | Not run |
+| Chromium | Playwright's | `preview`, `app`, `exports`, each with axe | Passed. Firefox and Safari weren't run |
+| An upgrade from 0.1.0 on `laravel-rust` 0.1.4, and back | | `fresh-host.sh`, `APPLICATION=minimal` | Passed, on PostgreSQL, with the small application rewritten for each line |
+| A new application from `laravel new <name> --rust` | | `laravel-new` | Blocked: the Laravel CLI for Rust wasn't installed |
+| Migrations 0.1.0 shipped | | `since-release` | Failed: both of Spinto's migrations changed, to take 0.4's `Transaction` |
+| Known advisories for the crate | | `audit-crate` | Blocked: `cargo audit` wasn't installed |
+| Known advisories for the lockfiles | npm's list | `audit-workspace`, `audit-example` | Failed: `jsdom` and `parse5` in the workspace, `es-toolkit` and `semver` in the example |
+| Linux, Windows, Laravel Cloud | | | Not run |
+
+### Spinto 0.1.0 on `laravel-rust` 0.1.4
+
+2 December 2026.
 
 | What | Version | Checked by | Result |
 | --- | --- | --- | --- |
