@@ -11,9 +11,10 @@
 #   APPLICATION=minimal  writes a small application itself instead. It proves less, because it isn't what a
 #                 newcomer has, so `laravel-new` is then recorded as `notRun` and summary.json says which
 #                 application it was.
-#   FROM          the release to upgrade from and roll back to (default: v0.1.0). When it locks another laravel-rust
-#                 line than this commit (0.1 and 0.4, say), the application is rewritten for each line before the
-#                 release is built into it. That needs APPLICATION=minimal: otherwise those steps are blocked.
+#   FROM          the release to upgrade from and roll back to (default: v0.1.0). The application APPLICATION=minimal
+#                 writes is built with exactly the laravel-rust each release's Cargo.lock holds, so it's rewritten
+#                 between two that differ. A `laravel new` application isn't, so when the two are on different
+#                 lines (0.1 and 0.4, say), those steps are blocked.
 #   POSTGRES      the server to make scratch databases on (default: PGUSER, or your user name, at 127.0.0.1)
 #
 # It works on clones in a temporary directory, makes its own databases, and removes all of them when it
@@ -52,6 +53,9 @@ FROM_RUNTIME="$(runtime_of "$FROM_COMMIT")"
 # Set when the two releases can't be built into one application as it is.
 CROSSING=""
 [ "$(line_of "$FROM_RUNTIME")" = "$(line_of "$TO_RUNTIME")" ] || CROSSING=yes
+# Set when the application has to be written again between them: the one this script writes pins its laravel-rust.
+MOVING="$CROSSING"
+[ "$APPLICATION" != minimal ] || [ "$FROM_RUNTIME" = "$TO_RUNTIME" ] || MOVING=yes
 # laravel-rust 0.4 connects as `postgres` when the URL names no role, and psql as you. The URL names one, so both agree.
 PG="${POSTGRES:-postgres://${PGUSER:-$(id -un)}@127.0.0.1}"
 
@@ -98,7 +102,8 @@ laravel_new() (
 # The clone the application depends on, as docs/installation.md has it.
 clone() ( plain_git && git clone -q --template= "$REPO" "$WORK/spinto" )
 
-# minimal_host <laravel-rust version>: writes the application, or writes it again for another line.
+# minimal_host <laravel-rust version> <commit>: writes the application, or writes it again for another version. It
+# starts from the commit's Cargo.lock, so it gets the versions that commit was released with, not the newest ones.
 minimal_host() (
   mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations" || exit 1
   enter "$HOST_DIR"
@@ -116,9 +121,10 @@ name = "app"
 [workspace]
 
 [dependencies]
-laravel-rust = { version = "$1", features = ["database-postgres", "database-sqlite"] }
+laravel-rust = { version = "=$1", features = ["database-postgres", "database-sqlite"] }
 serde = { version = "1", features = ["derive"] }
 TOML
+  git -C "$REPO" show "$2:Cargo.lock" > Cargo.lock && echo "$1" > "$WORK/asked" || exit 1
   printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs || exit 1
   printf 'fn main() -> std::process::ExitCode {\n    app::configure().run()\n}\n' > src/main.rs || exit 1
   # 0.1 takes the migrations as an expression; 0.2 and later want them declared at module level.
@@ -176,19 +182,26 @@ install() (
   [ -z "$changed" ] || { echo "the build changed the source:"; echo "$changed"; exit 1; }
   enter "$HOST_DIR"
   rm -f "$BIN" && cargo build --bin spinto-host && [ -x "$BIN" ] || exit 1
+  # What was built is what Cargo.lock says, for laravel-rust and every crate of its own.
+  if [ "$APPLICATION" = minimal ]; then
+    built="$(sed -n '/^name = "laravel-rust[a-z-]*"$/{n;s/^version = "\(.*\)"$/\1/p;}' Cargo.lock | sort -u | paste -sd' ' -)"
+    [ "$built" = "$(cat "$WORK/asked")" ] \
+      || { echo "the application is for laravel-rust $(cat "$WORK/asked"), and its Cargo.lock holds: ${built:-none}"; exit 1; }
+    echo "built with laravel-rust $built"
+  fi
   "$BIN" migrate --force && "$BIN" migrate:status
 )
 
-# install_release <commit> <laravel-rust version>: install, after moving the application to that release's line when
-# the two releases are on different ones, which is what an application's owner has to do to take either step.
+# install_release <commit> <laravel-rust version>: install, after moving the application to that release's laravel-rust
+# when the two releases differ, which is what an application's owner has to do to take either step across two lines.
 install_release() (
-  if [ -n "$CROSSING" ]; then
+  if [ -n "$MOVING" ]; then
     [ "$APPLICATION" = minimal ] \
       || missing "$FROM is on laravel-rust $FROM_RUNTIME and this commit on $TO_RUNTIME: one application can't hold both, and only the one APPLICATION=minimal writes is moved between them"
-    minimal_host "$2" && add_spinto && rm -f "$HOST_DIR/Cargo.lock" || exit 1
+    minimal_host "$2" "$1" && add_spinto || exit 1
   fi
   install "$1" || exit 1
-  [ -z "$CROSSING" ] || echo "note: the application was rewritten for laravel-rust $2"
+  [ -z "$MOVING" ] || echo "note: the application was rewritten for laravel-rust $2, and built with it"
 )
 
 new_database() {
@@ -299,7 +312,7 @@ step() {
 step prerequisites prerequisites
 case "$APPLICATION" in
   laravel-new) step laravel-new laravel_new ;;
-  minimal) step minimal minimal_host "$TO_RUNTIME" ;;
+  minimal) step minimal minimal_host "$TO_RUNTIME" "$SHA" ;;
 esac
 step clone clone
 step add-spinto add_spinto

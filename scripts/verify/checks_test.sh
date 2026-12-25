@@ -409,7 +409,9 @@ case "$call" in
   "cargo build --locked"*) [ "$CARGO_TARGET_DIR" = "$PWD/target" ] && mkdir -p target/debug && ln -sf "$BOX/bin/app" target/debug/onboarding ;;
   "cargo build"*)
     # The application each build is of: the laravel-rust it asks for, and how its migrations are declared.
-    asks="$(sed -n 's/^laravel-rust = { version = "\([^"]*\)".*/\1/p' Cargo.toml)"
+    asks="$(sed -n 's/^laravel-rust = { version = "=\([^"]*\)".*/\1/p' Cargo.toml)"
+    # A crate of the runtime that resolved to another version than the one the application is for.
+    [ "$what" != floats ] || perl -0pi -e 's/(name = "laravel-rust-workflow"\nversion = ")[^"]+/${1}9.9.9/' Cargo.lock
     declared=module
     grep -q 'with_migrations(laravel::db::migrations!' src/app.rs 2> /dev/null && declared=expression
     grep -q 'spinto::Spinto::new' src/app.rs 2> /dev/null || declared=without-spinto
@@ -616,8 +618,10 @@ host h-pass
 host h-page 'host serve.*=breaks'
 host h-program 'cargo build.* @new=nothing'
 # This commit locks another laravel-rust line than the release does.
-RELINE="perl -0pi -e 's/(name = \"laravel-rust\"\nversion = \")[^\"]+/\${1}0.1.9/' Cargo.lock"
+RELINE="perl -0pi -e 's/(name = \"laravel-rust[a-z-]*\"\nversion = \")[^\"]+/\${1}0.1.9/g' Cargo.lock"
 BEFORE="$RELINE" host h-cross
+BEFORE="$RELINE" host h-cross-floats 'cargo build.* @old=floats'
+host h-floats 'cargo build.* @new=floats'
 wait
 
 expect "every stand-in is fine: exit code and verdict" "$(cat "$WORK/g-pass/exit") $(saw g-pass 's["verdict"]')" "0 pass"
@@ -725,6 +729,8 @@ applications() { paste -sd' ' - < "$WORK/$1/applications"; }
 expect "on one line, every release is built into one application" "$(applications h-pass)" "$RELEASED:module $RELEASED:module $RELEASED:module $RELEASED:module"
 expect "across lines, the application moves with each release" "$(cat "$WORK/h-cross/exit") $(saw h-cross 's["counts"]["pass"]') $(applications h-cross)" \
   "2 17 0.1.9:expression $RELEASED:module 0.1.9:expression $RELEASED:module"
+expect "a release built with another laravel-rust than it was released with fails" "$(step h-cross-floats)" "['upgrade-from']"
+expect "and so does the commit"                        "$(step h-floats)"      "['install']"
 expect "one that laravel new made isn't moved: the upgrade is blocked, and says why" "$(cat "$WORK/h-cross-new/exit") $(saw h-cross-new 'r["install-browse"], r["upgrade-from"], r["rollback-browse"], "one application can" in notes["upgrade-from"]')" \
   "2 ('pass', 'blocked', 'blocked', True)"
 expect "npm ci fails at the release"                   "$(step h-npm-ci)"      "['upgrade-from']"
