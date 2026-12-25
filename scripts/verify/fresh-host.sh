@@ -11,7 +11,9 @@
 #   APPLICATION=minimal  writes a small application itself instead. It proves less, because it isn't what a
 #                 newcomer has, so `laravel-new` is then recorded as `notRun` and summary.json says which
 #                 application it was.
-#   FROM          the release to upgrade from and roll back to (default: v0.1.0)
+#   FROM          the release to upgrade from and roll back to (default: v0.1.0). When it locks another laravel-rust
+#                 line than this commit (0.1 and 0.4, say), the application is rewritten for each line before the
+#                 release is built into it. That needs APPLICATION=minimal: otherwise those steps are blocked.
 #   POSTGRES      the server to make scratch databases on (default: postgres://127.0.0.1)
 #
 # It works on clones in a temporary directory, makes its own databases, and removes all of them when it
@@ -40,6 +42,16 @@ VERIFY="$REPO/scripts/verify"
 FROM="${FROM:-v0.1.0}"
 # What the name means here: it may be another commit in the clone.
 FROM_COMMIT="$(git -C "$REPO" rev-parse -q --verify "$FROM^{commit}")"
+# The laravel-rust a commit locks, and its line: what Cargo treats as compatible.
+runtime_of() {
+  git -C "$REPO" show "$1:Cargo.lock" 2> /dev/null | sed -n '/^name = "laravel-rust"$/{n;s/^version = "\(.*\)"$/\1/p;}'
+}
+line_of() { case "$1" in 0.*) echo "${1%.*}" ;; *) echo "${1%%.*}" ;; esac; }
+TO_RUNTIME="$(runtime_of "$SHA")"
+FROM_RUNTIME="$(runtime_of "$FROM_COMMIT")"
+# Set when the two releases can't be built into one application as it is.
+CROSSING=""
+[ "$(line_of "$FROM_RUNTIME")" = "$(line_of "$TO_RUNTIME")" ] || CROSSING=yes
 PG="${POSTGRES:-postgres://127.0.0.1}"
 
 make_folder fresh-host || exit 1
@@ -67,7 +79,8 @@ prerequisites() (
   psql "$PG/postgres" -tAc 'select version()' || missing "no PostgreSQL server at $PG"
   [ -n "$FROM_COMMIT" ] || missing "no release $FROM in this clone; fetch its tags"
   [ "$FROM_COMMIT" != "$SHA" ] || missing "$FROM is this commit, and upgrading from it to itself proves nothing"
-  echo "note: upgrades from $FROM, commit $FROM_COMMIT"
+  [ -n "$TO_RUNTIME" ] && [ -n "$FROM_RUNTIME" ] || { echo "Cargo.lock doesn't say which laravel-rust is locked"; exit 1; }
+  echo "note: upgrades from $FROM, commit $FROM_COMMIT, laravel-rust $FROM_RUNTIME to $TO_RUNTIME"
 )
 
 # `laravel new <name> --rust`, the way a newcomer starts.
@@ -84,10 +97,12 @@ laravel_new() (
 # The clone the application depends on, as docs/installation.md has it.
 clone() ( plain_git && git clone -q --template= "$REPO" "$WORK/spinto" )
 
+# minimal_host <laravel-rust version>: writes the application, or writes it again for another line.
 minimal_host() (
   mkdir -p "$HOST_DIR/src" "$HOST_DIR/database/migrations" || exit 1
   enter "$HOST_DIR"
-  cat > Cargo.toml <<'TOML' || exit 1
+  [ ! -f "$REPO/rust-toolchain.toml" ] || cp "$REPO/rust-toolchain.toml" . || exit 1
+  cat > Cargo.toml <<TOML || exit 1
 [package]
 name = "spinto-host"
 version = "0.1.0"
@@ -100,12 +115,24 @@ name = "app"
 [workspace]
 
 [dependencies]
-laravel-rust = { version = "0.4.0", features = ["database-postgres", "database-sqlite"] }
+laravel-rust = { version = "$1", features = ["database-postgres", "database-sqlite"] }
 serde = { version = "1", features = ["derive"] }
 TOML
   printf 'mod app;\n\npub use app::configure;\n' > src/lib.rs || exit 1
   printf 'fn main() -> std::process::ExitCode {\n    app::configure().run()\n}\n' > src/main.rs || exit 1
-  cat > src/app.rs <<'RUST' || exit 1
+  # 0.1 takes the migrations as an expression; 0.2 and later want them declared at module level.
+  if [ "$(line_of "$1")" = 0.1 ]; then
+    cat > src/app.rs <<'RUST' || exit 1
+use laravel::Application;
+use laravel::foundation::ApplicationBuilder;
+
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(laravel::db::migrations!("database/migrations"))
+}
+RUST
+  else
+    cat > src/app.rs <<'RUST' || exit 1
 use laravel::Application;
 use laravel::foundation::ApplicationBuilder;
 
@@ -116,6 +143,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
 }
 RUST
+  fi
   echo 'laravel::cache::tables!();' > database/migrations/0001_01_01_000001_create_cache_table.rs || exit 1
   echo 'laravel::queue::tables!();' > database/migrations/0001_01_01_000002_create_jobs_table.rs
 )
@@ -148,6 +176,18 @@ install() (
   enter "$HOST_DIR"
   rm -f "$BIN" && cargo build --bin spinto-host && [ -x "$BIN" ] || exit 1
   "$BIN" migrate --force && "$BIN" migrate:status
+)
+
+# install_release <commit> <laravel-rust version>: install, after moving the application to that release's line when
+# the two releases are on different ones, which is what an application's owner has to do to take either step.
+install_release() (
+  if [ -n "$CROSSING" ]; then
+    [ "$APPLICATION" = minimal ] \
+      || missing "$FROM is on laravel-rust $FROM_RUNTIME and this commit on $TO_RUNTIME: one application can't hold both, and only the one APPLICATION=minimal writes is moved between them"
+    minimal_host "$2" && add_spinto && rm -f "$HOST_DIR/Cargo.lock" || exit 1
+  fi
+  install "$1" || exit 1
+  [ -z "$CROSSING" ] || echo "note: the application was rewritten for laravel-rust $2"
 )
 
 new_database() {
@@ -258,7 +298,7 @@ step() {
 step prerequisites prerequisites
 case "$APPLICATION" in
   laravel-new) step laravel-new laravel_new ;;
-  minimal) step minimal minimal_host ;;
+  minimal) step minimal minimal_host "$TO_RUNTIME" ;;
 esac
 step clone clone
 step add-spinto add_spinto
@@ -271,12 +311,12 @@ step install-browse browse install install-run
 
 # $FROM to this commit, and back, on one database that each version's worker writes to.
 new_database || exit 1
-step upgrade-from install "$FROM_COMMIT"
+step upgrade-from install_release "$FROM_COMMIT" "$FROM_RUNTIME"
 step upgrade-from-run work upgrade-from-run
-step upgrade install "$SHA"
+step upgrade install_release "$SHA" "$TO_RUNTIME"
 step upgrade-run work upgrade-run
 step upgrade-browse browse upgrade upgrade-from-run upgrade-run
-step rollback install "$FROM_COMMIT"
+step rollback install_release "$FROM_COMMIT" "$FROM_RUNTIME"
 step rollback-run work rollback-run
 step rollback-browse browse rollback upgrade-from-run upgrade-run rollback-run
 
