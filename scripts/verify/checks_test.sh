@@ -407,7 +407,16 @@ case "$what" in
 esac
 case "$call" in
   "cargo build --locked"*) [ "$CARGO_TARGET_DIR" = "$PWD/target" ] && mkdir -p target/debug && ln -sf "$BOX/bin/app" target/debug/onboarding ;;
-  "cargo build"*) mkdir -p "$CARGO_TARGET_DIR/debug" && cp ../spinto/dist/app.js "$BOX/served.js" && ln -s "$BOX/bin/app" "$CARGO_TARGET_DIR/debug/spinto-host" ;;
+  "cargo build"*)
+    # The application each build is of: the laravel-rust it asks for, and how its migrations are declared.
+    asks="$(sed -n 's/^laravel-rust = { version = "=\([^"]*\)".*/\1/p' Cargo.toml)"
+    # A crate of the runtime that resolved to another version than the one the application is for.
+    [ "$what" != floats ] || perl -0pi -e 's/(name = "laravel-rust-workflow"\nversion = ")[^"]+/${1}9.9.9/' Cargo.lock
+    declared=module
+    grep -q 'with_migrations(laravel::db::migrations!' src/app.rs 2> /dev/null && declared=expression
+    grep -q 'spinto::Spinto::new' src/app.rs 2> /dev/null || declared=without-spinto
+    [ -z "$asks" ] || echo "$asks:$declared" >> "$BOX/applications"
+    mkdir -p "$CARGO_TARGET_DIR/debug" && cp ../spinto/dist/app.js "$BOX/served.js" && ln -s "$BOX/bin/app" "$CARGO_TARGET_DIR/debug/spinto-host" ;;
   "cargo package"*--list*)
     for file in dist/app.js dist/app.css dist/THIRD-PARTY-NOTICES.md LICENSE.md README.md build.rs src/lib.rs; do
       [ "$what" = "no-$file" ] || echo "$file"
@@ -608,6 +617,11 @@ export APPLICATION=minimal
 host h-pass
 host h-page 'host serve.*=breaks'
 host h-program 'cargo build.* @new=nothing'
+# This commit locks another laravel-rust line than the release does.
+RELINE="perl -0pi -e 's/(name = \"laravel-rust[a-z-]*\"\nversion = \")[^\"]+/\${1}0.1.9/g' Cargo.lock"
+BEFORE="$RELINE" host h-cross
+BEFORE="$RELINE" host h-cross-floats 'cargo build.* @old=floats'
+host h-floats 'cargo build.* @new=floats'
 wait
 
 expect "every stand-in is fine: exit code and verdict" "$(cat "$WORK/g-pass/exit") $(saw g-pass 's["verdict"]')" "0 pass"
@@ -702,12 +716,23 @@ host h-new-other 'laravel new.*=another'
 host h-new-linked 'laravel new.*=linked'
 host h-start 'host verify:start.*=1'
 host h-real
+BEFORE="$RELINE" host h-cross-new
 wait
 unset APPLICATION
 # step <name>: the step that failed, and what's changed in the repository under test.
 step() { echo "$(saw "$1" '[name for name in r if r[name] == "fail"]')$(git -C "$WORK/$1/repo" status --porcelain)$(ls "$WORK/$1/tmp")"; }
 expect "a new application, when nothing fails"         "$(cat "$WORK/h-real/exit") $(saw h-real 's["verdict"], s["counts"]["pass"]')" "0 ('pass', 17)"
 expect "a small one, which isn't laravel-new"          "$(cat "$WORK/h-pass/exit") $(saw h-pass 's["verdict"], s["counts"]["pass"], notes')" "2 ('incomplete', 17, {'laravel-new': 'APPLICATION=minimal: the application is one this script writes'})"
+RELEASED="$(sed -n '/^name = "laravel-rust"$/{n;s/^version = "\(.*\)"$/\1/p;}' "$VERIFY/../../Cargo.lock")"
+# applications <name>: what each build of fresh-host.sh's application asked for, in order.
+applications() { paste -sd' ' - < "$WORK/$1/applications"; }
+expect "on one line, every release is built into one application" "$(applications h-pass)" "$RELEASED:module $RELEASED:module $RELEASED:module $RELEASED:module"
+expect "across lines, the application moves with each release" "$(cat "$WORK/h-cross/exit") $(saw h-cross 's["counts"]["pass"]') $(applications h-cross)" \
+  "2 17 0.1.9:expression $RELEASED:module 0.1.9:expression $RELEASED:module"
+expect "a release built with another laravel-rust than it was released with fails" "$(step h-cross-floats)" "['upgrade-from']"
+expect "and so does the commit"                        "$(step h-floats)"      "['install']"
+expect "one that laravel new made isn't moved: the upgrade is blocked, and says why" "$(cat "$WORK/h-cross-new/exit") $(saw h-cross-new 'r["install-browse"], r["upgrade-from"], r["rollback-browse"], "one application can" in notes["upgrade-from"]')" \
+  "2 ('pass', 'blocked', 'blocked', True)"
 expect "npm ci fails at the release"                   "$(step h-npm-ci)"      "['upgrade-from']"
 expect "the release's frontend doesn't build"          "$(step h-npm-build)"   "['upgrade-from']"
 expect "the same, after it wrote the files"            "$(step h-npm-late)"    "['upgrade-from']"
