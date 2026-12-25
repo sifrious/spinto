@@ -4,7 +4,7 @@ Spinto is a dashboard for [Laravel for Rust](https://laravel.com/rust/docs) dura
 
 ## Requirements
 
-- Rust 1.99 or later, for the 2024 edition: `rustup update stable` gets it, and `rustc --version` says what you have.
+- Rust with rustup. The repository pins 1.100.1 in `rust-toolchain.toml`, which rustup installs on your first build there. An application of your own needs 1.99 or later.
 - Node.js 22, to build Spinto's frontend once.
 - PostgreSQL, for the example application, running on this machine with a role that can create databases.
 - For your own application: [Laravel for Rust](https://laravel.com/rust/docs) 0.4, with the `database` workflow store. An application on 0.1 uses Spinto 0.1.
@@ -27,7 +27,7 @@ The repository includes `examples/onboarding`, a Laravel for Rust application wi
 createdb spinto_quickstart
 ```
 
-The example's `.env.example` points at that database, and connects as the role named after your user, which Homebrew and Postgres.app create. With another role, or a password, set `DATABASE_URL=postgres://role:password@127.0.0.1/spinto_quickstart` in the `.env` you're about to make. If `createdb` says your role doesn't exist, `sudo -u postgres createuser --createdb --pwprompt "$USER"` creates it on most Linux distributions.
+The example's `.env.example` points at that database but names no role, and `laravel-rust` 0.4 connects as `postgres` when the URL has none. In the `.env` you're about to make, name your role: `DATABASE_URL=postgres://role@127.0.0.1/spinto_quickstart`, or `postgres://role:password@127.0.0.1/spinto_quickstart` with a password. Homebrew and Postgres.app create a role named after your user, which `whoami` prints. If `createdb` says your role doesn't exist, `sudo -u postgres createuser --createdb --pwprompt "$USER"` creates it on most Linux distributions.
 
 Then build the example and start a run:
 
@@ -35,6 +35,7 @@ Then build the example and start a run:
 cargo build
 cd examples/onboarding
 cp .env.example .env
+# Now name your role in DATABASE_URL, in .env.
 ../../target/debug/onboarding key:generate # sets APP_KEY, which sessions need
 ../../target/debug/onboarding migrate
 ../../target/debug/onboarding db:seed      # prints the demo operator's password
@@ -66,13 +67,14 @@ dropdb spinto_quickstart
 
 ## Add Spinto to your application
 
-Spinto 0.1.0 is on [crates.io](https://crates.io/crates/spinto). Add it to your application:
+Spinto 0.2.0, the version for `laravel-rust` 0.4, isn't on [crates.io](https://crates.io/crates/spinto) yet. Until it is, depend on the clone you made above, in your application's `Cargo.toml`. With the clone beside your application:
 
-```shell
-cargo add spinto
+```toml
+[dependencies]
+spinto = { path = "../spinto" }
 ```
 
-The published crate already includes the built frontend.
+An application on `laravel-rust` 0.1 runs `cargo add spinto@0.1` instead.
 
 Register the provider in your application's builder:
 

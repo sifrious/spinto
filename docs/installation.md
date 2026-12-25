@@ -11,7 +11,7 @@
 <a name="requirements"></a>
 ## Requirements
 
-- Rust 1.99 or later, for the 2024 edition.
+- Rust 1.99 or later, for the 2024 edition. A clone of Spinto pins 1.100.1 in `rust-toolchain.toml`, which rustup installs the first time you build in the clone.
 - A [Laravel for Rust](https://laravel.com/rust/docs) application on `laravel-rust` 0.4. The [compatibility table](compatibility/laravel-rust.md#supported-versions) says what was checked against what. An application on `laravel-rust` 0.1 uses Spinto 0.1.
 - A C compiler, which Rust already needs. `laravel-rust` 0.4 brings in `aws-lc-sys` for TLS, and its build can also use CMake when CMake is installed.
 - The `database` workflow store. Spinto lists runs by reading its tables; with the `memory` store it can still open one run by its ID.
@@ -20,13 +20,26 @@
 <a name="adding-spinto"></a>
 ## Adding Spinto to an application
 
-Spinto 0.1.0 is on [crates.io](https://crates.io/crates/spinto). Add it to your application:
+Spinto 0.2.0, the version for `laravel-rust` 0.4, isn't on [crates.io](https://crates.io/crates/spinto) yet. Until it is, clone Spinto beside your application and build its frontend once:
 
 ```shell
-cargo add spinto
+git clone https://github.com/sifrious/spinto.git ../spinto
+cd ../spinto
+npm ci && npm run build
 ```
 
-The published crate already includes the built frontend. If you're working on Spinto itself, you can still depend on a local clone: build the frontend with `npm ci && npm run build`, then set `spinto = { path = "../spinto" }`.
+Then depend on the clone in your application's `Cargo.toml`:
+
+```toml
+[dependencies]
+spinto = { path = "../spinto" }
+```
+
+An application on `laravel-rust` 0.1 uses the published 0.1.0, which already includes the built frontend:
+
+```shell
+cargo add spinto@0.1
+```
 
 And register the provider in your application's builder:
 
@@ -97,11 +110,13 @@ Spinto refuses to boot with a setting it can't follow, such as an unknown payloa
 <a name="upgrading"></a>
 ## Upgrading
 
-Read the new version's section of [CHANGELOG.md](../CHANGELOG.md). Then put the clone at that version, build its frontend, build your application and run its migrations:
+Read the new version's section of [CHANGELOG.md](../CHANGELOG.md). Spinto 0.2.0 needs `laravel-rust` 0.4, and Spinto 0.1.0 needs 0.1, so going from one to the other moves your application to the other line too. Change your application's `laravel-rust` requirement and its code as Laravel for Rust asks, and if you added 0.1.0 from crates.io, depend on a clone instead.
+
+Then put the clone at the new version, build its frontend, build your application and run its migrations. 0.2.0 isn't tagged yet, so it's the `main` branch:
 
 ```shell
 cd ../spinto
-git fetch --tags && git checkout v0.2.0
+git fetch origin && git checkout origin/main
 npm ci && npm run build
 cd ../your-app
 cargo build
@@ -110,12 +125,12 @@ cargo run -- migrate
 
 Deploy the way you always do: run the migrations, then start the new servers and workers. The worker records Spinto's observations, so restart your workers too, with `queue:restart` if something supervises them. A worker that's still running the earlier version keeps recording what that version records, and its runs show up like the others.
 
-Upgrading changes Spinto's own tables at most. It never touches a run, a job or a batch.
+Spinto's migrations change its own two tables at most. They never touch a run, a job or a batch.
 
 <a name="rolling-back"></a>
 ## Rolling back
 
-Put the clone back at the earlier version, build, and restart the servers and workers:
+Put the clone back at the earlier version and build, then restart the servers and workers. Going back to 0.1.0 also means putting your application back on `laravel-rust` 0.1, in its `Cargo.toml` and in its code:
 
 ```shell
 cd ../spinto
@@ -127,7 +142,7 @@ cargo build
 
 Leave the database as it is. Laravel for Rust's migrations only go forward, and the earlier version ignores a column or a table it doesn't know. Every record it wrote and every record the newer version wrote stays readable. A release that can't be rolled back this way says so in its changelog.
 
-[`scripts/verify/fresh-host.sh`](verification/release.md#new-application) does exactly this before a release: it installs the last release in an application, runs a workflow and a batch, upgrades, runs them again, rolls back and runs them once more, all on one database, and checks every record on each side.
+[`scripts/verify/fresh-host.sh`](verification/release.md#new-application) checks this before a release: it installs the last release in an application, runs a workflow and a batch, upgrades, runs them again, rolls back and runs them once more, all on one database, and checks those records on each side. Across the 0.1 and 0.4 lines it does so only with `APPLICATION=minimal`, a small application it can rewrite for each line. It says nothing about your application's own code and tables.
 
 <a name="example-application"></a>
 ## Trying it with the example application
@@ -138,5 +153,6 @@ To fill a database of its own with every state Spinto shows (a run in each statu
 
 ```shell
 createdb spinto_demo
-DATABASE_URL=postgres://127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo
+# Name your PostgreSQL role: laravel-rust 0.4 connects as `postgres` when the URL names none.
+DATABASE_URL=postgres://$USER@127.0.0.1/spinto_demo scripts/demo/launch.sh ~/spinto-demo
 ```
