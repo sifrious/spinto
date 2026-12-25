@@ -7,8 +7,8 @@
 #   ONLY="npm-ci frontend clippy" scripts/verify/release.sh <evidence-dir>
 #              runs the checks you name, so name what they need too; the others are `notRun`
 #
-#   POSTGRES   the server to make scratch databases on (default: postgres://127.0.0.1). The role needs
-#              CREATEDB. The script makes its own databases and drops only those.
+#   POSTGRES   the server to make scratch databases on (default: PGUSER, or your user name, at 127.0.0.1).
+#              The role needs CREATEDB. The script makes its own databases and drops only those.
 #   FROM       the release to compare with and to upgrade from (default: v0.1.0), or another commit of this checkout
 #   LARAVEL_CLI   passed on to fresh-host.sh
 #
@@ -51,7 +51,8 @@ OWN_CLONE=yes
 # shellcheck source=scripts/verify/checks.sh
 source "$HERE/checks.sh" || exit 1
 cd "$REPO" || exit 1
-PG="${POSTGRES:-postgres://127.0.0.1}"
+# laravel-rust 0.4 connects as `postgres` when the URL names no role, and psql as you. The URL names one, so both agree.
+PG="${POSTGRES:-postgres://${PGUSER:-$(id -un)}@127.0.0.1}"
 mkdir "$OUT/live" "$OUT/fixture" || exit 1
 
 APP="$REPO/examples/onboarding"

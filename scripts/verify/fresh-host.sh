@@ -14,7 +14,7 @@
 #   FROM          the release to upgrade from and roll back to (default: v0.1.0). When it locks another laravel-rust
 #                 line than this commit (0.1 and 0.4, say), the application is rewritten for each line before the
 #                 release is built into it. That needs APPLICATION=minimal: otherwise those steps are blocked.
-#   POSTGRES      the server to make scratch databases on (default: postgres://127.0.0.1)
+#   POSTGRES      the server to make scratch databases on (default: PGUSER, or your user name, at 127.0.0.1)
 #
 # It works on clones in a temporary directory, makes its own databases, and removes all of them when it
 # ends. summary.json holds every check. It exits 1 when one failed and 2 when one was blocked. environment.sh drops
@@ -52,7 +52,8 @@ FROM_RUNTIME="$(runtime_of "$FROM_COMMIT")"
 # Set when the two releases can't be built into one application as it is.
 CROSSING=""
 [ "$(line_of "$FROM_RUNTIME")" = "$(line_of "$TO_RUNTIME")" ] || CROSSING=yes
-PG="${POSTGRES:-postgres://127.0.0.1}"
+# laravel-rust 0.4 connects as `postgres` when the URL names no role, and psql as you. The URL names one, so both agree.
+PG="${POSTGRES:-postgres://${PGUSER:-$(id -un)}@127.0.0.1}"
 
 make_folder fresh-host || exit 1
 WORK="$FOLDER"
